@@ -2,14 +2,26 @@ import type { Server, Socket } from "socket.io";
 import type { Request } from "express";
 import { getAuthenticatedAccount, getAccountSummaryById } from "../../platform/accounts.js";
 import { getPublicAccessState } from "../../platform/publicAccess.js";
+import { finalizeSession, type ArchiveStatus } from "../../platform/sessionArchive.js";
 import { TicTacToeCouchRoom, type CouchActor, type CouchPair } from "./couchRoom.js";
 
-type Entry={room:TicTacToeCouchRoom;pairingCode:string;hostSocketId:string;updatedAt:number};
+type Payload=ReturnType<TicTacToeCouchRoom["archivePayload"]>;
+type Entry={room:TicTacToeCouchRoom;pairingCode:string;hostSocketId:string;updatedAt:number;archivePending?:Promise<void>;archiveRetry?:{status:ArchiveStatus;payload:Payload}};
+function saveTerminal(e:Entry,status:ArchiveStatus):Promise<void>{
+ if(e.archivePending)return e.archivePending;
+ const record=e.archiveRetry??{status,payload:e.room.archivePayload()};e.archiveRetry=record;
+ const p=record.payload;
+ const task=finalizeSession("tic-tac-toe",p.code,p.createdAt,record.status,p,{winner:p.winnerPlayerId,matchMode:"casual",playStyle:"couch-coop",format:p.size+"x"+p.size})
+  .then(()=>{e.archiveRetry=undefined;}).finally(()=>{e.archivePending=undefined;});
+ e.archivePending=task;return task;
+}
+function saveClosure(e:Entry){if(e.room.snapshot().phase==="closed")void saveTerminal(e,"host-ended").catch(error=>console.error("Tic-Tac-Toe closure archive failed",error));}
+
 const rooms=new Map<string,Entry>();
 const MAX_ROOMS=256;
 const CLOSED_TTL=30*60*1000;
 export const ticTacToeCouchEnabled=()=>process.env.HGR_COUCH_COOP_PILOT==="1"&&process.env.HGR_TIC_TAC_TOE_COUCH_DEV==="1";
-function prune(){const now=Date.now();for(const [code,e] of rooms){const s=e.room.snapshot();if((s.phase==="finished"||s.phase==="closed")&&now-e.updatedAt>CLOSED_TTL)rooms.delete(code);}}
+function prune(){const now=Date.now();for(const [code,e] of rooms){const s=e.room.snapshot();if(!e.archivePending&&!e.archiveRetry&&(s.phase==="finished"||s.phase==="closed")&&now-e.updatedAt>CLOSED_TTL)rooms.delete(code);}}
 function identity(socket:Socket):CouchActor|null{
  const account=getAuthenticatedAccount(socket.request as Request);
  return account?{accountId:account.id,socketId:socket.id,beta:socket.data.betaMode===true}:null;
@@ -39,7 +51,7 @@ export function ticTacToeGuestStatus(pairingCode:string,id:string){
 }
 export function withdrawTicTacToeGuest(io:Server,socket:Socket,roomCode:string){
  const actor=identity(socket),e=rooms.get(roomCode);if(!actor||actor.beta||!e||e.room.accountIds()[1]!==actor.accountId)return false;
- try{e.room.withdraw(actor);push(io,e);return true;}catch{return false;}
+ try{e.room.withdraw(actor);push(io,e);saveClosure(e);return true;}catch{return false;}
 }
 export function registerTicTacToeCouchSockets(io:Server,socket:Socket,hasReservedGame:(id:string,exceptCode?:string)=>boolean){
  const reject=()=>({ok:false,reason:"Tic-Tac-Toe session unavailable."});
@@ -56,17 +68,31 @@ export function registerTicTacToeCouchSockets(io:Server,socket:Socket,hasReserve
     const state=e.room.recover(actor,p.token);e.hostSocketId=socket.id;push(io,e);return ack({ok:true,state});
    }
    if(!e.room.isHost(actor))return ack(reject());
-   if(action==="withdraw"){const state=e.room.withdraw(actor);push(io,e);return ack({ok:true,state});}
+   if(action==="withdraw"){const state=e.room.withdraw(actor);push(io,e);saveClosure(e);return ack({ok:true,state});}
    if(typeof p.sequence!=="number")return ack(reject());
    if(action==="start"){
+    if(e.archivePending||e.archiveRetry){const retry=e.archiveRetry?.status??"completed";void saveTerminal(e,retry).then(()=>ack({ok:false,reason:"Previous result saved. Select Play again."}),()=>ack({ok:false,reason:"Previous result is not yet saved. Try again."}));return;}
     if(!bothAvailable())return ack({ok:false,reason:"One of the paired accounts has another unfinished game."});
     const state=e.room.start(actor,p.sequence);push(io,e);return ack({ok:true,state});
    }
    if(action==="move"&&typeof p.index==="number"){
-    const state=e.room.move(actor,p.index,p.sequence);push(io,e);return ack({ok:true,state});
+    const state=e.room.move(actor,p.index,p.sequence);push(io,e);if(state.phase==="finished"){void saveTerminal(e,"completed").then(()=>ack({ok:true,state}),()=>ack({ok:false,reason:"Result archive unavailable. Retry before rematch.",state}));return;}return ack({ok:true,state});
    }
    return ack(reject());
   }catch{return ack(reject());}
  });
  socket.on("disconnect",()=>{for(const e of rooms.values())if(e.hostSocketId===socket.id){e.room.disconnect(socket.id);e.hostSocketId="";e.updatedAt=Date.now();}});
+}
+
+/** Control bulk snapshot includes disconnected active developer rooms. */
+export function getTicTacToeCouchBulkRoomState(){
+ const active=[...rooms.values()].filter(e=>["lobby","playing"].includes(e.room.snapshot().phase));
+ return {count:active.length,protected:0,rooms:active.map(e=>({game:"tic-tac-toe",code:e.room.code,createdAt:e.room.createdAt,startedAt:e.room.archivePayload().startedAt}))};
+}
+export function getTicTacToeCouchRoomCount(){return getTicTacToeCouchBulkRoomState().count;}
+export async function closeTicTacToeCouchRoom(io:Server,code:string,createdAt:number,_reason:string):Promise<boolean>{
+ const e=rooms.get(code);
+ if(!e||e.room.createdAt!==createdAt||!["lobby","playing"].includes(e.room.snapshot().phase))return false;
+ e.room.closeByOwner();push(io,e);
+ await saveTerminal(e,"incomplete");return true;
 }
