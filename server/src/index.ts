@@ -32,7 +32,7 @@ import { registerDisconnectHandler } from "./games/mega-board/handlers/disconnec
 import { registerDepotHandlers } from "./games/mega-board/handlers/depotHandlers.js";
 import { registerGameplayHandlers } from "./games/mega-board/handlers/gameplayHandlers.js";
 import { registerJailHandlers } from "./games/mega-board/handlers/jailHandlers.js";
-import { hasTicTacToeCouchReservation, registerTicTacToeCouchSockets } from "./games/tic-tac-toe/couchSockets.js";
+import { hasTicTacToeCouchReservation, registerTicTacToeCouchSockets, getTicTacToeCouchBulkRoomState, getTicTacToeCouchRoomCount, closeTicTacToeCouchRoom } from "./games/tic-tac-toe/couchSockets.js";
 import { registerLobbyHandlers } from "./games/mega-board/handlers/lobbyHandlers.js";
 import { registerMegaSavedGameHandlers } from "./games/mega-board/handlers/savedGameHandlers.js";
 import { registerMegaSpaceHandlers } from "./games/mega-board/handlers/megaSpaceHandlers.js";
@@ -523,7 +523,7 @@ const getMegaBoardLiveRoomSummaries = () => [...rooms.values()]
     spectatable: room.started,
   }));
 
-const authoritativeRoomCount = () => getMegaBoardLiveRoomCount() + getPokerRoomCount() + getBlackjackRoomCount() + getWhotRoomCount() + getLudoRoomCount() + getConnectFourRoomCount() + getHiddenDictatorRoomCount() + getWordArenaRoomCount() + getClassicRoomCount() + getAyoRoomCount() + getSparRoomCount() + getWordBoardRoomCount();
+const authoritativeRoomCount = () => getMegaBoardLiveRoomCount() + getPokerRoomCount() + getBlackjackRoomCount() + getWhotRoomCount() + getLudoRoomCount() + getConnectFourRoomCount() + getHiddenDictatorRoomCount() + getWordArenaRoomCount() + getClassicRoomCount() + getAyoRoomCount() + getSparRoomCount() + getWordBoardRoomCount() + getTicTacToeCouchRoomCount();
 configureMaintenanceRoomCount(authoritativeRoomCount);
 const getBulkRoomState = () => {
   const mega = [...rooms.values()];
@@ -532,7 +532,7 @@ const getBulkRoomState = () => {
     getSoloTournamentBoundRoom(room.code) || getGuildFixtureBoundRoom(room.code)).length;
   const states = [ { count: megaOpen.length, protected: megaProtected,
     rooms: megaOpen.map(room => ({ game: "mega-board", code: room.code, createdAt: room.createdAt, startedAt: room.gameState?.gameStartedAt ?? null })) },
-    getPokerBulkRoomState(), getLudoBulkRoomState(), getConnectFourBulkRoomState(), getHiddenDictatorBulkRoomState(), getWordArenaBulkRoomState(), getClassicBulkRoomState(), getAyoBulkRoomState(), getSparBulkRoomState(), getWordBoardBulkRoomState(), getBlackjackBulkRoomState(), getWhotBulkRoomState() ];
+    getPokerBulkRoomState(), getLudoBulkRoomState(), getConnectFourBulkRoomState(), getHiddenDictatorBulkRoomState(), getWordArenaBulkRoomState(), getClassicBulkRoomState(), getAyoBulkRoomState(), getSparBulkRoomState(), getWordBoardBulkRoomState(), getBlackjackBulkRoomState(), getWhotBulkRoomState(), getTicTacToeCouchBulkRoomState() ];
   const targets = states.flatMap(state => state.rooms);
   const snapshotId = createHash("sha256").update(JSON.stringify(targets.map(room => JSON.stringify([room.game, room.code, room.createdAt, room.startedAt])).sort())).digest("hex");
   return { count: targets.length, protected: states.reduce((total, state) => total + state.protected, 0), snapshotId, targets };
@@ -562,6 +562,7 @@ async function closeMegaBoardRoom(code: string, createdAt: number, reason: strin
 }
 function closeRoomByIdentity(game: string, code: string, createdAt: number, reason: string): Promise<boolean> {
     if (game === "mega-board") return closeMegaBoardRoom(code, createdAt, reason);
+    if (game === "tic-tac-toe") return closeTicTacToeCouchRoom(io, code, createdAt, reason);
     if (game === "ludo") return closeLudoRoom(io, code, createdAt, reason);
     if (game === "connect-four") return closeConnectFourRoom(io, code, createdAt, reason);
     if (game === "poker") return closePokerRoom(io, code, createdAt, reason);
