@@ -14,7 +14,7 @@ const { rooms } = await import('../server/src/games/mega-board/state/rooms.ts');
 const { flushRoomSave } = await import('../server/src/games/mega-board/utils/persistence.ts');
 const http = createServer();
 const io = new Server(http);
-let mode = 'normal', drop = false, finishLate;
+let mode = 'normal', drop = false, finishLate, reservationActive = false;
 io.on('connection', socket => {
   const originalOn = socket.on.bind(socket);
   socket.on = (event, handler) => originalOn(event, event === 'game:create' ? (payload, ack) => handler(payload, response => {
@@ -25,7 +25,7 @@ io.on('connection', socket => {
     if (mode === 'stall') return new Promise(resolve => { finishLate = resolve; });
     if (mode === 'reject') throw Error('storage unavailable');
     return { preferences: { 'mega-board': 'muted-tournament-board' }, entitlements: [] };
-  });
+  }, () => !reservationActive);
 });
 await new Promise(resolve => http.listen(0, '127.0.0.1', resolve));
 const clients = [];
@@ -77,6 +77,16 @@ try {
   assert.equal(stalled.ok,true);assert.equal(stalled.room.boardStyle,'classic-board');
   finishLate({preferences:{'mega-board':'tycoon-board'},entitlements:[]});
   await new Promise(r=>setTimeout(r,20));assert.equal(rooms.get('ACK002').boardStyle,'classic-board');
+  // A pairing reservation can arise after socket admission, during async cosmetics.
+  mode='stall';finishLate=undefined;
+  const racing=ack(host,{code:'ACK008',playerName:'Host'});
+  for(let i=0;i<100&&!finishLate;i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(typeof finishLate,'function','creation reached the asynchronous lookup');
+  reservationActive=true;finishLate(null);
+  const blocked=await racing;assert.equal(blocked.ok,false);assert.match(blocked.reason,/Couch Co-op/);
+  assert.equal(rooms.has('ACK008'),false,'reservation prevents late insertion');
+  reservationActive=false;mode='normal';
+  assert.equal((await ack(host,{code:'ACK008',playerName:'Host'})).ok,true,'same request succeeds after reservation is released');
   mode='reject';assert.equal((await ack(host,{code:'ACK003',playerName:'Host'})).ok,true);
   mode='normal';drop=true;
   const lost=submitHarness(host,'ACK004');lost.submit();await settled(lost);
