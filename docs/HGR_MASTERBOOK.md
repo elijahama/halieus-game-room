@@ -47,6 +47,13 @@ Added real Socket.IO/HTTP integration regression with an isolated temp data dire
 - Added an isolated Chromium desktop (1440×900) and phone (390×844) pairing-panel acceptance fixture, using actual React panel, QR generation, real server and two separate authenticated browser contexts. Checks link fragment prefill, explicit request, automatic polling, approval, reload recovery, withdrawal and horizontal overflow. Included in canonical test:couch chain. This is panel-level browser coverage, not whole-app navigation or physical-device QR scanning.
 - Batch 2E CI runs 46179032295 and 46179098441 were still queued at the time of this batch. New acceptance tests are committed, not confirmed passing. Remaining: latest full CI, audit other async/legacy paths for conflicts, whole-app mobile/desktop and physical QR/device validation. Keep pilot default-off; no merge, deployment, version change or branding edits.
 
+## 4.9 Couch Co-op pilot — consent lifecycle acceptance
+
+- Normal completed Connect Four series retain the paired roster for an optional rematch. Either linked account withdrawing consent closes that roster; an explicit host End Match also closes it. Re-pairing is required for another series after closure. This is a conservative consent-lifecycle implementation decision, not a new reward rule.
+- The public room state exposes only a consent-closed boolean, not account identity or pairing secrets. Finished results remain intact when consent is withdrawn; the host receives the changed state, sees Pairing ended, and loses the rematch action. Server recovery/rematch guards remain authoritative.
+- Runtime coverage adds withdrawal after completion and explicit host termination. The isolated real-account desktop/mobile browser fixture now mounts the real Connect Four screen, plays a complete series, and checks result preservation and rematch suppression after mobile withdrawal.
+- These changes are committed to the draft pilot branch. CI was queued at the time of this audit; new runtime/browser results remain unverified. Physical-device QR scanning, whole-app navigation and latest full CI remain release gates. Pilot stays default-off; no production deployment.
+
 ## 4.8.6 candidate stylesheet ordering — 27 November 2026
 
 Both CI platforms passed the corrected game creation fixture and stopped at the protected intro stylesheet ordering assertion. Keep intro viewport hotfix last in main CSS imports, following the new mode picker and desktop scaling CSS. Retain the original safeguard unchanged. Validate actual intro centering and setup/lobby at the existing and reduced viewport sizes before publishing the next candidate.
