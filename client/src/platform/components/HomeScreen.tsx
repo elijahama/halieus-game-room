@@ -3,6 +3,7 @@ import { ActiveMatchNotice } from "./ActiveMatchNotice";
 import type { ActiveMatch } from "../../../../shared/platform/active-match";
 import { AdminControlLauncher } from "../control/AdminControlLauncher";
 import { PreGameShell } from "./PreGameShell";
+import { TicTacToeCouchPreview, readTicTacToePairingLink } from "../../games/tic-tac-toe/TicTacToeCouchPreview";
 import { CouchPairingPanel, readCouchPairingLink, useCouchCapability, type CouchRoomResponse } from "./CouchPairingPanel";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -271,6 +272,10 @@ export function HomeScreen(props: HomeScreenProps) {
   const megaSelected = selectedGame === "mega-board";
   const connectFourSelected = selectedGame === "connect-four";
   const couchEnabled = useCouchCapability(account?.id, betaMode, connectionStatus);
+  const ticTacToeEnabled = useCouchCapability(account?.id,betaMode,connectionStatus,"tic-tac-toe");
+  const [ticTacToeOpen,setTicTacToeOpen]=useState(false);
+  const [ticTacToeIncoming,setTicTacToeIncoming]=useState(readTicTacToePairingLink);
+  useEffect(()=>{if(ticTacToeEnabled&&account?.id&&ticTacToeIncoming){setTicTacToeOpen(true);}},[ticTacToeEnabled,account?.id,ticTacToeIncoming]);
   const [couchSelected,setCouchSelected] = useState(false);
   const [incomingCouchCode,setIncomingCouchCode] = useState(readCouchPairingLink);
   const [couchLinkOpened,setCouchLinkOpened] = useState(false);
@@ -1174,6 +1179,7 @@ export function HomeScreen(props: HomeScreenProps) {
       ? document.fullscreenElement
       : document.body;
 
+  const ticTacToeOverlay = ticTacToeOpen && ticTacToeEnabled && account?.id && overlayHost ? createPortal(<div className="halieus-create-backdrop halieus-viewport-overlay"><TicTacToeCouchPreview key={account.id} accountId={account.id} initialGuestCode={ticTacToeIncoming} onClose={()=>{setTicTacToeOpen(false);setTicTacToeIncoming("");if(readTicTacToePairingLink())window.history.replaceState(null,"",window.location.pathname+window.location.search);}}/></div>,overlayHost):null;
   const createOverlay = createOpen && overlayHost ? createPortal(
     <div className="halieus-create-backdrop halieus-viewport-overlay" role="presentation" onMouseDown={(event) => event.currentTarget === event.target && setCreateOpen(false)}>
       <PreGameShell game={selectedGame} onClose={() => setCreateOpen(false)} style={{ ["--game-create-accent" as string]: gameAccent }}>
@@ -1622,7 +1628,7 @@ export function HomeScreen(props: HomeScreenProps) {
             onCategoryChange={setGameLibraryCategory} />
           <div className="halieus-games-layout is-library-only">
             <div className="halieus-game-library is-categorized" id="hgr-filtered-game-library">{matchingLibraryGames.length === 0 && <div className="hgr-library-search-empty" role="status"><strong>No matching games</strong><span>Try another game name or category. The Coming Next roadmap is shown separately.</span><button type="button" onClick={() => { setGameLibrarySearch(""); setGameLibraryCategory("all"); }}>Show all games</button></div>}{GAME_GROUPS.map((group) => { const games = GAMES.filter((game) => game.category === group.id).filter((game) => matchingLibraryIds.has(game.id)); if (!games.length) return null; return <section key={group.id} className={`halieus-game-category category-${group.id}`}><header><div><h2>{group.label}</h2><span>{group.description}</span></div><b>{games.length}</b></header><div>{games.map((game) => <button type="button" key={game.id} style={{ ["--game-card-accent" as string]: game.accent }} className={`halieus-library-card tone-${game.tone} ${selectedGame === game.id ? "is-selected" : ""}`} onClick={() => openCreate(game.id)}><span className="halieus-library-status">{game.status === "beta" ? "Beta" : "Available"}</span><span className="halieus-library-art"><GameBrandIcon game={game.id} /></span><span><strong>{game.name}</strong><small>{game.subtitle}</small></span><i>Create room →</i></button>)}</div></section>; })}</div>
-            <section className="halieus-future-games" aria-label="Games in development"><header><div><p>IN DEVELOPMENT</p><h2>Coming next</h2><span>These are the requested replacement modules. They are visible as roadmap items only until real rooms, gameplay and QA exist.</span></div><b>{FUTURE_GAME_QUEUE.length}</b></header><div>{FUTURE_GAME_QUEUE.map((game) => <article key={game.name}><span aria-hidden="true">{game.glyph}</span><div><strong>{game.name}</strong><small>{game.subtitle}</small></div><b>Planned</b></article>)}</div></section>
+            <section className="halieus-future-games" aria-label="Games in development"><header><div><p>IN DEVELOPMENT</p><h2>Coming next</h2><span>These are the requested replacement modules. They are visible as roadmap items only until real rooms, gameplay and QA exist.</span></div><b>{FUTURE_GAME_QUEUE.length}</b></header><div>{FUTURE_GAME_QUEUE.map((game) => <article key={game.name}><span aria-hidden="true">{game.glyph}</span><div><strong>{game.name}</strong><small>{game.subtitle}</small></div>{game.name==="Tic-Tac-Toe"&&ticTacToeEnabled?<button type="button" className="button-outline" onClick={()=>setTicTacToeOpen(true)}>Open preview</button>:<b>Planned</b>}</article>)}</div></section>
           </div>
         </section>}
 
@@ -1830,6 +1836,7 @@ export function HomeScreen(props: HomeScreenProps) {
       )}
       {inboxOverlay}
       {createOverlay}
+      {ticTacToeOverlay}
       {joinOverlay}
       {genericRankedLeaderboardOverlay}
     </main>
