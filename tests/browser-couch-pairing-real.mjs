@@ -25,7 +25,7 @@ try{
  const host=await post("/auth/setup-owner",{bootstrapCode:bootstrap,username:"browserhost",displayName:"Browser Host",password:"isolated-browser-test-password"});
  const invite=await post("/admin/invites",{label:"Browser guest"},host.cookie);
  const guest=await post("/auth/redeem-invite",{inviteCode:invite.result.code,username:"browserguest",displayName:"Browser Guest",password:"isolated-browser-test-password"});
- const bundled=await build({entryPoints:[resolve(root,"tests/fixtures/couch-pairing-real.tsx")],bundle:true,jsx:"automatic",platform:"browser",format:"iife",write:false,define:{"import.meta.env":"{}","process.env.NODE_ENV":'"production"'},logLevel:"silent"});
+ const bundled=await build({entryPoints:[resolve(root,"tests/fixtures/couch-pairing-real.tsx")],bundle:true,jsx:"automatic",platform:"browser",format:"iife",write:false,loader:{".svg":"dataurl",".png":"dataurl"},define:{"import.meta.env":"{}","process.env.NODE_ENV":'"production"'},logLevel:"silent"});
  const main=await readFile(resolve(root,"client/src/main.tsx"),"utf8");
  const css=(await Promise.all(["index.css",...Array.from(main.matchAll(/import "\.\/styles\/([^"]+\.css)";/g),m=>"styles/"+m[1])].map(p=>readFile(resolve(root,"client/src",p),"utf8")))).join("\n");
  browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
@@ -53,17 +53,31 @@ try{
  await mobile.page.getByText("Awaiting host approval",{exact:true}).waitFor();
  await primary.page.getByText("Browser Guest",{exact:true}).waitFor({timeout:15000});
  await primary.page.getByRole("button",{name:"Approve and enter lobby"}).click();
- await primary.page.getByText("Lobby ready: Browser Host / Browser Guest",{exact:true}).waitFor();
+ await primary.page.getByRole("button",{name:"Start match"}).waitFor();
+ await primary.page.getByText("Browser Host",{exact:true}).waitFor();
+ await primary.page.getByText("Browser Guest",{exact:true}).waitFor();
  await mobile.page.getByText("Account linked",{exact:true}).waitFor({timeout:15000});
  for(const p of [primary.page,mobile.page]){
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"no horizontal viewport overflow");
  }
+ await primary.page.getByRole("button",{name:"Start match"}).click();
+ const board=primary.page.getByRole("grid",{name:"Connect Four board"});
+ await board.waitFor();
+ for(const [index,column] of [1,2,1,2,1,2,1].entries()){
+  await board.getByRole("button",{name:"Column "+column,exact:true}).first().click();
+  if(index<6)await primary.page.waitForFunction(n=>document.querySelectorAll(".connect-four-cell span.is-red,.connect-four-cell span.is-yellow").length===n,index+1);
+ }
+ await primary.page.getByText("Browser Host wins the series",{exact:true}).waitFor();
+ await primary.page.getByRole("button",{name:/Play another series/}).waitFor();
  await mobile.page.reload();
  await mobile.page.getByText("Account linked",{exact:true}).waitFor({timeout:15000});
  await mobile.page.getByRole("button",{name:"Withdraw account consent"}).click();
  await mobile.page.getByText("Consent withdrawn",{exact:true}).waitFor();
+ await primary.page.getByText(/Pairing ended/).waitFor();
+ assert.equal(await primary.page.getByRole("button",{name:/Play another series/}).count(),0);
+ await primary.page.getByText("Browser Host wins the series",{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
- console.log("PASS actual Couch pairing panel: desktop + phone viewport, real accounts/socket, QR generation, link prefill, approval, reload and withdrawal");
+ console.log("PASS actual Couch pairing panel: desktop + phone viewport, real accounts/socket, QR generation, link prefill, approval, actual game, completed result, reload and withdrawal");
 }finally{
  await browser?.close();
  if(child.exitCode===null){child.kill();await Promise.race([new Promise(r=>child.once("exit",r)),wait(2000)]);}
