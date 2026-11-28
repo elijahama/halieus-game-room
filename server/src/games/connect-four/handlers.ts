@@ -1,4 +1,4 @@
-import {getProgressionSocketIdentity, publicProgressionPlayer, verifiedRoomAccountIds } from "../../platform/progression.js";
+import {getProgressionSocketIdentity, publicProgressionPlayer, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -134,6 +134,20 @@ export function getConnectFourLiveRoomSummaries(): HalieusLiveRoomSummary[] {
 export function hasConnectFourRecoverySeat(code: string, token: string): boolean {
   const room = rooms.get(code);
   return !!room && !!token && !room.couch?.withdrawn && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasConnectFourReservedAccount(accountId: string, exceptCode?: string): boolean {
+  const open = [...rooms.values()].filter(room => room.phase !== "finished");
+  return open.some(room => room.code !== exceptCode && roomHasReservedAccount(room.players, accountId));
+}
+/** Active shared-screen reservations survive transport disconnects. */
+export function getConnectFourCouchReservation(accountId: string): {code:string;hostAccountId:string}|null {
+  const room=[...rooms.values()].find(r=>r.phase!=="finished"&&r.couch&&!r.couch.withdrawn&&[r.couch.hostAccountId,r.couch.guestAccountId].includes(accountId));
+  return room?.couch?{code:room.code,hostAccountId:room.couch.hostAccountId}:null;
+}
+export function getConnectFourCouchAccounts(roomCode: unknown): string[] {
+  const room=rooms.get(code(roomCode));
+  return room?.couch&&!room.couch.withdrawn?[room.couch.hostAccountId,room.couch.guestAccountId]:[];
 }
 export function getConnectFourBulkRoomState() {
   const open = [...rooms.values()].filter(room => room.phase !== "finished");
