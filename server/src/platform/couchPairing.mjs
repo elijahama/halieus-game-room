@@ -45,6 +45,11 @@ export class CouchPairingRegistry {
     const pair = this.pending.get(code);
     return pair && pair.hostAccountId === hostAccountId ? {...pair} : null;
   }
+  guestPending(code, guestAccountId) {
+    this.prune();
+    const pair = this.pending.get(code);
+    return !!pair && pair.guestAccountId === guestAccountId;
+  }
   approve(code, hostAccountId, bind = () => true) {
     const pair = this.inspect(code, hostAccountId);
     if (!pair || !pair.guestAccountId) return null;
