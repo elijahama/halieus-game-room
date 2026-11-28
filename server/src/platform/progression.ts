@@ -24,6 +24,16 @@ export function verifiedRoomAccountIds(
   }
   return [...accountIds];
 }
+/** Internal reservation check includes disconnected recoverable seats. Never expose IDs publicly. */
+export function roomHasReservedAccount(players: ReadonlyArray<{ id: string; isAi?: boolean; hasLeft?: boolean }>, accountId: string): boolean {
+  return players.some(player => {
+    if (player.isAi || player.hasLeft) return false;
+    const stored = (player as typeof player & { progressionIdentity?: Identity; replayAccountId?: string }).progressionIdentity;
+    const live = getProgressionSocketIdentity(player.id);
+    return stored?.accountId === accountId || live?.accountId === accountId ||
+      (player as typeof player & { replayAccountId?: string }).replayAccountId === accountId;
+  });
+}
 /** Mutate server-owned players only, before persistence/archiving. Never infer identity from a name. */
 export function captureProgression(payload: any): void {
   const state = payload?.gameState ?? payload;
