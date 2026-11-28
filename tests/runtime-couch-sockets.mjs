@@ -46,6 +46,29 @@ try{
  assert.equal((await ack(guestSocket,"connect-four:drop",{code:room.code,column:0,expectedActionSequence:sequence})).ok,false);
  yes(await ack(hostSocket,"connect-four:drop",{code:room.code,column:0,expectedActionSequence:sequence}));
  assert.equal(state.currentTurnPlayerId,room.state.players[1].id);
+ // Both authenticated accounts are reserved, including a second socket.
+ for(const socket of [hostSocket,guestSocket,beta]){
+  const denied=await ack(socket,"ludo:create",{code:"ABC123",playerName:"Reserved",matchMode:"casual"});
+  assert.equal(denied.ok,false);assert.match(denied.reason,/Couch Co-op session/);
+ }
+ // Complete a legitimate seven-drop vertical win, then verify durable personal history.
+ for(const column of [1,0,1,0,1,0])yes(await ack(hostSocket,"connect-four:drop",{code:room.code,column,expectedActionSequence:state.actionLog.at(-1).sequence}));
+ assert.equal(state.phase,"finished");assert.equal(state.winnerPlayerId,room.state.players[0].id);
+ for(const [account,won] of [[owner,true],[guest,false]]){
+  const id=account.result.account.id;
+  let stats;
+  for(let attempt=0;attempt<40;attempt++){
+   const response=await fetch(base+"/accounts/players/"+encodeURIComponent(id)+"/stats",{headers:{cookie:account.cookie}});
+   const json=await response.json();assert.ok(response.ok,JSON.stringify(json));stats=json.stats;
+   if(stats.couchCoop?.played===1)break;
+   await wait(100);
+  }
+  assert.equal(stats.couchCoop?.played,1);assert.equal(stats.couchCoop.wins,won?1:0);assert.equal(stats.played,0);
+  assert.ok(stats.recent.some(item=>item.playStyle==="couch-coop"&&item.roomCode===room.code&&item.won===won));
+ }
+ // Same paired roster can rematch after the previous result is finalised.
+ yes(await ack(hostSocket,"connect-four:start",{code:room.code}));
+
  yes(await pair(guestSocket,"withdraw",{code}));
  assert.equal(state.phase,"finished");assert.equal(state.winnerPlayerId,null);
  assert.equal((await ack(hostSocket,"connect-four:start",{code:room.code})).ok,false);
