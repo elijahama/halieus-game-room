@@ -62,7 +62,24 @@ try{
  assert.equal(withdrawConnectFourCouchConsent(io,code,"account-guest"),true);
  assert.equal(call("returning","start",{code}).ok,false);
  assert.equal(call("returning","reconnect",{code,reconnectToken}).ok,false);
+ assert.equal(latest.get("returning").couchConsentWithdrawn,true);
  assert.equal(getConnectFourLiveRoomSummaries().length,0);
+ // Consent withdrawal after a completed match must retain its genuine result.
+ const later=bindConnectFourCouchRoom("returning",pair,names,1);assert.ok(later);
+ assert.equal(call("returning","start",{code:later.code}).ok,true);
+ for(const column of [0,1,0,1,0,1,0])assert.equal(call("returning","drop",{code:later.code,column,expectedActionSequence:latest.get("returning").actionLog.at(-1).sequence}).ok,true);
+ const completedWinner=latest.get("returning").winnerPlayerId;
+ assert.ok(completedWinner);
+ assert.equal(withdrawConnectFourCouchConsent(io,later.code,"account-guest"),true);
+ assert.equal(latest.get("returning").winnerPlayerId,completedWinner);
+ assert.equal(latest.get("returning").couchConsentWithdrawn,true);
+ assert.equal(call("returning","start",{code:later.code}).ok,false);
+ // Explicit host end closes the paired roster, unlike a normal completed match.
+ const ended=bindConnectFourCouchRoom("returning",pair,names,1);assert.ok(ended);
+ assert.equal(call("returning","end-game",{code:ended.code}).ok,true);
+ assert.equal(latest.get("returning").couchConsentWithdrawn,true);
+ assert.equal(call("returning","start",{code:ended.code}).ok,false);
+ assert.equal(call("returning","reconnect",{code:ended.code,reconnectToken:ended.reconnectToken}).ok,false);
  // Existing online room behavior is unchanged.
  assert.equal(call("host","create",{code:"ONL123",playerName:"Online host",matchMode:"ranked"}).ok,true);
  assert.equal(call("guest","join",{code:"ONL123",playerName:"Online guest"}).ok,true);
