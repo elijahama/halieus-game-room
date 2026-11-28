@@ -1,4 +1,4 @@
-import { verifiedRoomAccountIds } from "../../platform/progression.js";
+import { roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 // Halieus Game Room 3.6.7 — isolated WHOT rebuild engine.
 // This module is the active implementation; pre-3.6.7 source is retained only under docs/archive.
 import { randomBytes } from "node:crypto";
@@ -535,6 +535,11 @@ export function getWhotLiveRoomSummaries(): HalieusLiveRoomSummary[] {
 export function hasWhotRecoverySeat(code: string, token: string): boolean {
   const room = rooms.get(code);
   return !!room && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasWhotReservedAccount(accountId: string): boolean {
+  const open = [...rooms.values()].filter(room => room.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getWhotBulkRoomState() {
   const open = [...rooms.values()].filter(room => room.phase !== "finished");
