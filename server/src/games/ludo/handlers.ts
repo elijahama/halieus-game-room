@@ -1,4 +1,4 @@
-import { verifiedRoomAccountIds } from "../../platform/progression.js";
+import { roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -432,6 +432,11 @@ export function getLudoLiveRoomSummaries(): HalieusLiveRoomSummary[] {
 export function hasLudoRecoverySeat(code: string, token: string): boolean {
   const room = rooms.get(code);
   return !!room && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasLudoReservedAccount(accountId: string): boolean {
+  const open = [...rooms.values()].filter(room => room.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getLudoBulkRoomState() {
   const open = [...rooms.values()].filter(room => room.phase !== "finished");
