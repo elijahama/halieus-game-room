@@ -64,7 +64,9 @@ for(const name of [
   "server/src/games/spar/handlers.ts",
 ]) {
  const content=readFileSync(resolve(root,name),"utf8");
- assert.match(content,/verifiedAccountIds:\s*verifiedRoomAccountIds\(room\.players\)/,"All 15 games share verified presence: "+name);
+ if(name.endsWith("/connect-four/handlers.ts")) {
+  assert.match(content,/verifiedAccountIds:\s*room\.couch\?[\s\S]*?couchHost\(room,room\.couch\.hostSocketId\)[\s\S]*?:verifiedRoomAccountIds\(room\.players\)/,"Couch presence uses verified host binding; ordinary rooms retain verified socket presence");
+ } else assert.match(content,/verifiedAccountIds:\s*verifiedRoomAccountIds\(room\.players\)/,"All 15 games share verified presence: "+name);
 }
 const home=readFileSync(resolve(root,"client/src/platform/components/HomeScreen.tsx"),"utf8");
 assert.match(home,/inboxUnreadCount\(inboxTimeline, readInboxKeys, readGuildMessages\)/, "Read receipts must drive the combined unread badge");
