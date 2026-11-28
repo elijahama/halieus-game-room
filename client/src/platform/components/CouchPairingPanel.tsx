@@ -15,12 +15,16 @@ export function useCouchCapability(accountId:string|undefined,beta:boolean,conne
  },[accountId,beta,connectionStatus]);
  return enabled;
 }
+export function readCouchPairingLink():string {
+ try{return /^#couch=([0-9a-f]{10})$/i.exec(window.location.hash)?.[1]?.toUpperCase()??"";}catch{return "";}
+}
 type SavedPairing={role:"host"|"guest";code:string;expiresAt:number;status:string};
 function readPairing(accountId:string):SavedPairing|null{try{const value=JSON.parse(sessionStorage.getItem("hgr-couch-pairing:"+accountId)??"null");return value&&/^[0-9A-F]{10}$/.test(value.code)&&(value.role==="host"||value.role==="guest")?value:null;}catch{return null;}}
-export function CouchPairingPanel({accountId,bestOf,onPaired}:{accountId:string;bestOf:ConnectFourBestOf;onPaired:(room:CouchRoomResponse)=>void}){
+export function CouchPairingPanel({accountId,bestOf,onPaired,initialGuestCode=""}:{accountId:string;bestOf:ConnectFourBestOf;onPaired:(room:CouchRoomResponse)=>void;initialGuestCode?:string}){
  const [saved]=useState(()=>readPairing(accountId));
- const [role,setRole]=useState<"host"|"guest">(saved?.role??"host");
- const [code,setCode]=useState(saved?.code??"");
+ const incoming=initialGuestCode&&!saved?initialGuestCode:"";
+ const [role,setRole]=useState<"host"|"guest">(saved?.role??(incoming?"guest":"host"));
+ const [code,setCode]=useState(saved?.code??incoming);
  const [expiresAt,setExpiresAt]=useState(saved?.expiresAt??0);
  const [guest,setGuest]=useState<string|null>(null);
  const [status,setStatus]=useState(saved?.status??"");
@@ -32,7 +36,8 @@ export function CouchPairingPanel({accountId,bestOf,onPaired}:{accountId:string;
  useEffect(()=>{alive.current=true;return()=>{alive.current=false};},[]);
  useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>window.clearInterval(timer)},[]);
  const send=(action:string,payload:Record<string,unknown>,done:(reply:Reply)=>void)=>{
-  if(inFlight.current)return;
+  if(inFlight.current){setMessage("Checking pairing status. Please retry in a moment.");return;}
+  if(!socket.connected){setMessage("Reconnect to HGR before continuing.");return;}
   inFlight.current=true;setBusy(true);setMessage("");
   socket.timeout(5000).emit("couch:pair",action,payload,(error:unknown,result?:Reply)=>{
    inFlight.current=false;if(!alive.current)return;setBusy(false);
@@ -43,15 +48,31 @@ export function CouchPairingPanel({accountId,bestOf,onPaired}:{accountId:string;
  const changeRole=(next:"host"|"guest")=>{if(code&&(expiresAt||status==="pending"||status==="paired"))return;reset();setRole(next);};
  const formatted=code.length===10?code.slice(0,5)+"-"+code.slice(5):code;
  const expired=expiresAt>0&&clock>=expiresAt;
- useEffect(()=>{try{const key="hgr-couch-pairing:"+accountId;if(code.length===10&&(expiresAt||status==="pending"||status==="paired"))sessionStorage.setItem(key,JSON.stringify({role,code,expiresAt,status}));else sessionStorage.removeItem(key);}catch{/* browser storage is optional */}},[accountId,role,code,expiresAt,status]);
- useEffect(()=>{let active=true;setQr("");if(role==="host"&&expiresAt&&!expired&&code.length===10){void QRCode.toDataURL(formatted,{width:160,margin:2}).then(value=>{if(active)setQr(value);}).catch(()=>{});}return()=>{active=false;};},[role,code,expiresAt,expired,formatted]);
+ // Read-only polling reserves capacity for approval and withdrawal. Do not
+ // buffer requests while disconnected or poll in the background.
+ useEffect(()=>{
+  if(code.length!==10||!(role==="host"?expiresAt>0&&!expired:status==="pending"||status==="paired"))return;
+  let active=true;
+  const poll=()=>{
+   if(!socket.connected||document.visibilityState!=="visible"||inFlight.current)return;
+   inFlight.current=true;
+   socket.timeout(4000).emit("couch:pair",role==="host"?"inspect":"status",{code},(error:unknown,reply?:Reply)=>{
+    inFlight.current=false;if(!active||!alive.current||error||!reply?.ok)return;
+    if(role==="host")setGuest(reply.guestName??null);else setStatus(reply.status??"expired");
+   });
+  };
+  const timer=window.setInterval(poll,status==="paired"?15000:5000);
+  return()=>{active=false;window.clearInterval(timer);};
+ },[role,code,expiresAt,expired,status]);
+ useEffect(()=>{try{const key="hgr-couch-pairing:"+accountId;if(code.length===10&&(expiresAt||status==="pending"||status==="paired"||role==="guest"&&!status))sessionStorage.setItem(key,JSON.stringify({role,code,expiresAt,status}));else sessionStorage.removeItem(key);}catch{/* browser storage is optional */}},[accountId,role,code,expiresAt,status]);
+ useEffect(()=>{let active=true;setQr("");if(role==="host"&&expiresAt&&!expired&&code.length===10){const link=new URL("/",window.location.origin);link.hash="couch="+code;void QRCode.toDataURL(link.href,{width:160,margin:2}).then(value=>{if(active)setQr(value);}).catch(()=>{});}return()=>{active=false;};},[role,code,expiresAt,expired,formatted]);
  return <section className="modern-form" aria-label="Couch Co-op pairing">
   <div className="halieus-rule-note"><strong>Couch Co-op · Connect Four</strong><small>Two signed-in accounts, one shared board. Casual only; no Ranked or achievement rewards.</small></div>
   <div className="match-tabs is-two-mode" role="group" aria-label="Pairing role"><button type="button" className={role==="host"?"active":""} aria-pressed={role==="host"} disabled={busy||!!expiresAt||!!status} onClick={()=>changeRole("host")}>Host on this screen</button><button type="button" className={role==="guest"?"active":""} aria-pressed={role==="guest"} disabled={busy||!!expiresAt||!!status} onClick={()=>changeRole("guest")}>Link my account</button></div>
   {role==="host"? <>
    {!expiresAt?<button type="button" className="button-primary" disabled={busy} onClick={()=>send("create",{game:"connect-four",matchMode:"casual"},r=>{setCode(r.code??"");setExpiresAt(r.expiresAt??0);})}>Generate pairing code</button>:<>
     <div className="halieus-rule-note"><strong style={{fontSize:"1.5rem",letterSpacing:".08em",overflowWrap:"anywhere"}}>{formatted}</strong><small>{expired?"Code expired":Math.max(0,Math.ceil((expiresAt-clock)/1000))+" seconds remaining"} · Ask the other player to open Connect Four → Couch Co-op → Link my account on their phone.</small></div>
-    {qr&&!expired&&<div className="halieus-rule-note"><img src={qr} width={160} height={160} alt="Scan to copy the pairing code"/><small>Scan to read the code, then enter it on your phone.</small></div>}
+    {qr&&!expired&&<div className="halieus-rule-note"><img src={qr} width={160} height={160} alt="Scan to open the Couch Co-op account-link screen"/><small>Scan to open HGR and confirm the account link on your phone.</small></div>}
     {guest&&<div className="halieus-rule-note"><strong>{guest}</strong><small>Has requested to link their account.</small></div>}
     {!expired&&<><button type="button" className="button-outline" disabled={busy} onClick={()=>send("inspect",{code},r=>setGuest(r.guestName??null))}>Check for player</button><button type="button" className="button-primary" disabled={busy||!guest} onClick={()=>send("approve",{code,bestOf},r=>{if(r.room){try{sessionStorage.removeItem("hgr-couch-pairing:"+accountId);}catch{}onPaired(r.room);}else setMessage("No room was returned. Re-pair before playing.");})}>Approve and enter lobby</button></>}
     <button type="button" className="button-muted" disabled={busy} onClick={()=>expired?reset():send("cancel",{code},reset)}> {expired?"Reset":"Cancel pairing"}</button>
