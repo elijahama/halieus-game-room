@@ -753,7 +753,11 @@ io.on(
   registerAyoHandlers(io, socket);
   registerSparHandlers(io, socket);
   registerWordBoardHandlers(io, socket);
-  registerLobbyHandlers(io, socket);
+  registerLobbyHandlers(io, socket, undefined, currentSocket => {
+    if (process.env.HGR_COUCH_COOP_PILOT !== "1") return true;
+    const account = getAuthenticatedAccount(currentSocket.request as Request);
+    return !account || !getConnectFourCouchReservation(account.id);
+  });
   registerMegaSavedGameHandlers(io, socket);
   registerAiLobbyHandlers(io, socket);
   registerOrderHandlers(io, socket);
