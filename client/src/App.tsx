@@ -4473,6 +4473,7 @@ function handleLeaveSpectator() {
       onResumeLudoSession={() => { if (ludoSavedSession) recoverLudo(ludoSavedSession); }}
       onForgetLudoSession={() => { clearCardSession(LUDO_SESSION_KEY); setLudoSavedSession(null); setLudoRecoveryCode(""); setMessage("Saved Ludo seat forgotten."); }}
       onCreateConnectFour={createConnectFour}
+      onCouchPaired={response=>{const account=authStatus?.account;if(!account||!applyConnectFourResponse(response,account.displayName))setMessage("Unable to enter Couch Co-op lobby.");}}
       onCreateAyo={createAyo}
       onCreateSpar={createSpar}
       onJoinSpar={joinSpar}
