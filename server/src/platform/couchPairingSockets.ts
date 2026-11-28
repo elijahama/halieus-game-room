@@ -45,7 +45,7 @@ export function createCouchSocketRegistration(io:Server, isInLiveRoom:(accountId
     if(!statusAllowed(identity.id,context.source))return ack(unavailable());
     const code=codeOf(payload.code);if(!/^[0-9A-F]{10}$/.test(code))return ack(unavailable());
     const room=getConnectFourCouchGuestStatus(code,identity.id);
-    if(action==="withdraw")return ack(room&&withdrawConnectFourCouchConsent(io,room.roomCode,identity.id)?{ok:true}:unavailable());
+    if(action==="withdraw")return ack(room?(room.withdrawn||withdrawConnectFourCouchConsent(io,room.roomCode,identity.id)?{ok:true}:unavailable()):registry.guestPending(code,identity.id)&&registry.cancel(code,identity.id)?{ok:true}:unavailable());
     return ack(room?{ok:true,status:room.withdrawn?"withdrawn":"paired",phase:room.phase}:registry.guestPending(code,identity.id)?{ok:true,status:"pending"}:{ok:true,status:"expired"});
    }
    const result=boundary(context,action,payload);
