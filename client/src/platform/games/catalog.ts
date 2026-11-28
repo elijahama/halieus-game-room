@@ -51,6 +51,7 @@ export const ACTIVE_GAME_CATALOG = GAME_CATALOG.filter((game) => game.status !==
 export const ACTIVE_GAME_IDS = new Set<GameId>(ACTIVE_GAME_CATALOG.map((game) => game.id));
 
 export const FUTURE_GAME_QUEUE = [
+  { name: "Tic-Tac-Toe", subtitle: "3×3 · 4×4 · 5×5 shared-screen play", glyph: "×" },
   { name: "Villagers & Mafia", subtitle: "Social deduction", glyph: "◉" },
   { name: "Settlers", subtitle: "Original HGR settlement & trading", glyph: "⌂" },
   { name: "Spot the Match", subtitle: "Fast visual matching", glyph: "◎" },
