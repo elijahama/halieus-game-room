@@ -21,6 +21,10 @@ function copyState(state:GameState|null):GameState|null{
 }
 export class TicTacToeCouchRoom {
   readonly code=randomBytes(6).toString("hex").toUpperCase();
+  readonly createdAt=Date.now();
+  #startedAt:number|null=null;
+  #finishedAt:number|null=null;
+  #moves:{index:number;mark:Mark;sequence:number;at:number}[]=[];
   readonly #hostAccountId:string;
   readonly #guestAccountId:string;
   readonly #size:BoardSize;
@@ -59,6 +63,8 @@ export class TicTacToeCouchRoom {
     requireCondition(this.#phase==="lobby"||this.#phase==="finished","Series already running.");
     // Stable X/O seats; alternate the opening mark across completed series.
     this.#state=newGame(this.#size,"casual",this.#series%2===0?"X":"O");
+    this.#startedAt=Math.max(Date.now(),(this.#startedAt??this.createdAt)+1);
+    this.#finishedAt=null;this.#moves=[];
     this.#series++;this.#sequence++;this.#phase="playing";return this.snapshot();
   }
   move(actor:CouchActor,index:number,sequence:number):TicTacToeCouchSnapshot{
@@ -66,7 +72,8 @@ export class TicTacToeCouchRoom {
     requireCondition(this.#phase==="playing"&&this.#state,"No active series.");
     // The authoritative rules select the current mark. Clients never choose a seat.
     const next=play(this.#state,this.#state.next,index);
-    if(next.outcome!=="playing"){finalResultCandidate(next);this.#phase="finished";}
+    this.#moves.push({index,mark:this.#state.next,sequence:this.#sequence+1,at:Math.max(Date.now(),this.#startedAt!)});
+    if(next.outcome!=="playing"){finalResultCandidate(next);this.#phase="finished";this.#finishedAt=Math.max(Date.now(),this.#startedAt!); }
     this.#state=next;this.#sequence++;return this.snapshot();
   }
   disconnect(socketId:string):void{if(socketId===this.#hostSocketId){this.#hostSocketId=null;}}
@@ -85,6 +92,19 @@ export class TicTacToeCouchRoom {
       if(this.#phase!=="finished")this.#phase="closed";
     }
     return this.snapshot();
+  }
+  /** Private canonical session record; only the archive adapter may persist it. */
+  archivePayload(){
+    const state=this.snapshot();
+    return {...state,createdAt:this.createdAt,startedAt:this.#startedAt,finishedAt:this.#finishedAt,
+      winnerPlayerId:this.#seats.find(p=>p.mark===this.#state?.winner)?.id??null,
+      players:this.#seats.map((seat,i)=>({...seat,isAi:false,progressionIdentity:{accountId:this.accountIds()[i],beta:false,activePlayMs:0,lastActionAt:null,lastActionKey:null}})),
+      actionLog:this.#moves.map(m=>({...m,action:"place",playerId:this.#seats.find(p=>p.mark===m.mark)!.id}))};
+  }
+  /** Owner cancellation is not a win or a forfeit. */
+  closeByOwner(){
+    requireCondition(this.#phase==="lobby"||this.#phase==="playing","Room is not active.");
+    this.#withdrawn=true;this.#phase="closed";this.#sequence++;return this.snapshot();
   }
   /** Trusted coordinator only; never serialize account identities. */
   accountIds():readonly string[]{return [this.#hostAccountId,this.#guestAccountId];}
