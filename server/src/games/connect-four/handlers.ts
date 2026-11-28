@@ -6,7 +6,7 @@ import type { ConnectFourActionLogEntry, ConnectFourAiDifficulty, ConnectFourBes
 import { finalizeSession, recordWorkingSession } from "../../platform/sessionArchive.js";
 
 interface Player extends ConnectFourPublicPlayer { reconnectToken: string; progressionIdentity?: {accountId:string;beta:boolean;activePlayMs:number;lastActionAt:null;lastActionKey:null}; }
-interface CouchBinding { hostAccountId:string; guestAccountId:string; hostSocketId:string; withdrawn:boolean; }
+interface CouchBinding { hostAccountId:string; guestAccountId:string; hostSocketId:string; withdrawn:boolean; pairingCode?:string; }
 interface Room {
   code:string; createdAt:number; startedAt:number|null; updatedAt:number;
   couch?:CouchBinding;
@@ -37,7 +37,7 @@ function disconnectCouch(room:Room,socketId:string):boolean {
 /** Internal binder only. The trusted caller must verify both accounts, guest
  * consent, maintenance and cross-game exclusivity before invoking this function.
  * No live pairing endpoint is registered by this batch. */
-export function bindConnectFourCouchRoom(hostSocketId:string, pair:{hostAccountId:string;guestAccountId:string;game:string}, names:{host:string;guest:string}, requestedBestOf:unknown) {
+export function bindConnectFourCouchRoom(hostSocketId:string, pair:{hostAccountId:string;guestAccountId:string;game:string}, names:{host:string;guest:string}, requestedBestOf:unknown, pairingCode?:string) {
   const identity=getProgressionSocketIdentity(hostSocketId);
   if(pair.game!=="connect-four"||!identity||identity.beta||identity.accountId!==pair.hostAccountId||!pair.guestAccountId||pair.hostAccountId===pair.guestAccountId)return null;
   const accountIds=new Set([pair.hostAccountId,pair.guestAccountId]);
@@ -52,12 +52,19 @@ export function bindConnectFourCouchRoom(hostSocketId:string, pair:{hostAccountI
     id:"c4-local-"+randomBytes(16).toString("hex"),reconnectToken:i===0?randomBytes(24).toString("hex").toUpperCase():"",name:p.name,isHost:i===0,isAi:false,aiDifficulty:null,isConnected:true,seat:i,colour:i===0?"red":"yellow",result:null,seriesWins:0,
     progressionIdentity:{accountId:p.accountId,beta:false,activePlayMs:0,lastActionAt:null,lastActionKey:null}
   }));
-  const room:Room={code:c,createdAt,startedAt:null,updatedAt:createdAt,phase:"lobby",matchMode:"casual",bestOf:bo,targetWins:Math.floor(bo/2)+1,roundNumber:0,roundHistory:[],players,spectators:new Map(),board:Array(42).fill(0),currentTurnPlayerId:null,winnerPlayerId:null,roundWinnerPlayerId:null,draw:false,turnNumber:0,lastDropIndex:null,status:"Both accounts paired.",actionSequence:0,actionLog:[],couch:{hostAccountId:pair.hostAccountId,guestAccountId:pair.guestAccountId,hostSocketId,withdrawn:false}};
+  const room:Room={code:c,createdAt,startedAt:null,updatedAt:createdAt,phase:"lobby",matchMode:"casual",bestOf:bo,targetWins:Math.floor(bo/2)+1,roundNumber:0,roundHistory:[],players,spectators:new Map(),board:Array(42).fill(0),currentTurnPlayerId:null,winnerPlayerId:null,roundWinnerPlayerId:null,draw:false,turnNumber:0,lastDropIndex:null,status:"Both accounts paired.",actionSequence:0,actionLog:[],couch:{hostAccountId:pair.hostAccountId,guestAccountId:pair.guestAccountId,hostSocketId,withdrawn:false,pairingCode}};
   // Build acknowledgement before committing; pairing transport sends the first
   // snapshot after approval. No socket send or archive side effect in the binder.
   const response={ok:true,code:c,playerId:players[0].id,reconnectToken:players[0].reconnectToken,state:publicState(room,players[0].id,false)};
   rooms.set(c,room);
   return response;
+}
+/** Only the authenticated requesting guest can query this invitation's room.
+ * Pairing code is process-local and excluded from public and archived state. */
+export function getConnectFourCouchGuestStatus(pairingCode:string, accountId:string) {
+  const room=[...rooms.values()].find(r=>r.couch?.pairingCode===pairingCode&&r.couch.guestAccountId===accountId);
+  if(!room?.couch)return null;
+  return {roomCode:room.code,withdrawn:room.couch.withdrawn,phase:room.phase};
 }
 /** Only call with an account ID verified by the transport. Withdrawal never
  * manufactures a winner or authorizes the host to continue using that account. */
