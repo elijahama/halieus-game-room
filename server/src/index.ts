@@ -32,6 +32,7 @@ import { registerDisconnectHandler } from "./games/mega-board/handlers/disconnec
 import { registerDepotHandlers } from "./games/mega-board/handlers/depotHandlers.js";
 import { registerGameplayHandlers } from "./games/mega-board/handlers/gameplayHandlers.js";
 import { registerJailHandlers } from "./games/mega-board/handlers/jailHandlers.js";
+import { hasTicTacToeCouchReservation, registerTicTacToeCouchSockets } from "./games/tic-tac-toe/couchSockets.js";
 import { registerLobbyHandlers } from "./games/mega-board/handlers/lobbyHandlers.js";
 import { registerMegaSavedGameHandlers } from "./games/mega-board/handlers/savedGameHandlers.js";
 import { registerMegaSpaceHandlers } from "./games/mega-board/handlers/megaSpaceHandlers.js";
@@ -601,7 +602,8 @@ const hasReservedGame = (accountId: string, exceptCouchCode?: string): boolean =
   hasSparReservedAccount(accountId) ||
   hasWordBoardReservedAccount(accountId) ||
   hasBlackjackReservedAccount(accountId) ||
-  hasWhotReservedAccount(accountId);
+  hasWhotReservedAccount(accountId) ||
+  hasTicTacToeCouchReservation(accountId, exceptCouchCode);
 const registerCouchSocket = createCouchSocketRegistration(io, accountId => hasReservedGame(accountId));
 configureAccountAdminRuntimeControls({
   getRoomCount: authoritativeRoomCount,
@@ -663,6 +665,7 @@ io.on(
       if (typeof ack === "function") { ack({ ok: false, reason }); return; }
       next(new Error(reason));
     };
+    if (hasTicTacToeCouchReservation(account.id)) return deny("Finish or leave your Couch Co-op session before entering another game.");
     if (reservation && !sameHostRoom) return deny("Finish or leave your Couch Co-op session before entering another game.");
     if (event === "connect-four:start" || event === "connect-four:reconnect") {
       const accounts = getConnectFourCouchAccounts(roomCode);
@@ -748,6 +751,7 @@ io.on(
   registerLudoHandlers(io, socket);
   registerConnectFourHandlers(io, socket);
   registerCouchSocket(socket);
+  registerTicTacToeCouchSockets(io,socket,hasReservedGame);
   registerHiddenDictatorHandlers(io, socket);
   registerWordArenaHandlers(io, socket);
   registerAyoHandlers(io, socket);
@@ -756,7 +760,7 @@ io.on(
   registerLobbyHandlers(io, socket, undefined, currentSocket => {
     if (process.env.HGR_COUCH_COOP_PILOT !== "1") return true;
     const account = getAuthenticatedAccount(currentSocket.request as Request);
-    return !account || !getConnectFourCouchReservation(account.id);
+    return !account || (!getConnectFourCouchReservation(account.id) && !hasTicTacToeCouchReservation(account.id));
   });
   registerMegaSavedGameHandlers(io, socket);
   registerAiLobbyHandlers(io, socket);
