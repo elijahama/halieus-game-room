@@ -6,10 +6,10 @@ import {
   HGR_REPLAY_FORMAT, HGR_REPLAY_VERSION, REPLAY_GAME_IDS,
   type HgrGameReplayArchive, type HgrGameReplayEvent, type HgrReplayPlayer,
 } from "../../../shared/platform/game-replay.js";
-import type { HalieusGameId } from "../../../shared/platform/game-activity.js";
+
 
 export interface FinishedTimelineInput {
-  gameId: HalieusGameId;
+  gameId: HgrGameReplayArchive["gameId"];
   matchId: string;
   roomCode: string;
   startedAt: number;
