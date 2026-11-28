@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { getAuthenticatedAccount, getAccountSummaryById } from "../../platform/accounts.js";
 import { getPublicAccessState } from "../../platform/publicAccess.js";
 import { finalizeSession, type ArchiveStatus } from "../../platform/sessionArchive.js";
+import { recordTicTacToeCouchReplay } from "./couchReplay.js";
 import { TicTacToeCouchRoom, type CouchActor, type CouchPair } from "./couchRoom.js";
 
 type Payload=ReturnType<TicTacToeCouchRoom["archivePayload"]>;
@@ -12,7 +13,7 @@ function saveTerminal(e:Entry,status:ArchiveStatus):Promise<void>{
  const record=e.archiveRetry??{status,payload:e.room.archivePayload()};e.archiveRetry=record;
  const p=record.payload;
  const task=finalizeSession("tic-tac-toe",p.code,p.createdAt,record.status,p,{winner:p.winnerPlayerId,matchMode:"casual",playStyle:"couch-coop",format:p.size+"x"+p.size})
-  .then(()=>{e.archiveRetry=undefined;}).finally(()=>{e.archivePending=undefined;});
+  .then(async()=>{if(record.status==="completed")await recordTicTacToeCouchReplay(p);e.archiveRetry=undefined;}).finally(()=>{e.archivePending=undefined;});
  e.archivePending=task;return task;
 }
 function saveClosure(e:Entry){if(e.room.snapshot().phase==="closed")void saveTerminal(e,"host-ended").catch(error=>console.error("Tic-Tac-Toe closure archive failed",error));}
