@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {createServer} from "node:net";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {resolve} from "node:path";
+import {io} from "socket.io-client";
+const root=resolve(import.meta.dirname,".."), data=await mkdtemp(resolve(tmpdir(),"hgr-couch-sockets-"));
+const port=await new Promise((ok,fail)=>{const s=createServer();s.once("error",fail);s.listen(0,"127.0.0.1",()=>{const n=s.address().port;s.close(()=>ok(n))})});
+const base="http://127.0.0.1:"+port;
+const child=spawn(process.execPath,["--import","tsx",resolve(root,"server/src/index.ts")],{cwd:resolve(root,"server"),env:{...process.env,PORT:String(port),HALIEUS_DATA_DIR:data,HALIEUS_OWNER_BOOTSTRAP_FILE:resolve(data,"bootstrap.txt"),HGR_COUCH_COOP_PILOT:"1"},stdio:"pipe"});
+let output="";child.stdout.on("data",d=>output+=d);child.stderr.on("data",d=>output+=d);
+const sockets=[];
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const ack=(socket,event,...args)=>new Promise((ok,fail)=>socket.timeout(5000).emit(event,...args,(error,result)=>error?fail(error):ok(result)));
+const yes=result=>{assert.equal(result.ok,true,result.reason);return result};
+async function post(path,body,cookie){const response=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json",...(cookie?{cookie}:{})},body:JSON.stringify(body)});const result=await response.json();assert.ok(response.ok,JSON.stringify(result));return {result,cookie:response.headers.get("set-cookie")?.split(";")[0]};}
+async function connect(cookie,beta=false){const socket=io(base,{transports:["websocket"],reconnection:false,auth:{betaMode:beta},extraHeaders:cookie?{Cookie:cookie}:{}});sockets.push(socket);await new Promise((ok,fail)=>{socket.once("connect",ok);socket.once("connect_error",fail)});return socket;}
+try{
+ let ready=false;for(let i=0;i<150;i++){if(child.exitCode!==null)assert.fail(output);try{if((await fetch(base+"/health")).ok){ready=true;break;}}catch{}await wait(100);}
+ assert.ok(ready,output);
+ const bootstrap=(await readFile(resolve(data,"bootstrap.txt"),"utf8")).match(/OWNER-[A-Z0-9-]+/)[0];
+ const owner=await post("/auth/setup-owner",{bootstrapCode:bootstrap,username:"couchhost",displayName:"Couch Host",password:"isolated-couch-test-password"});
+ const invite=await post("/admin/invites",{label:"Couch test"},owner.cookie);
+ const guest=await post("/auth/redeem-invite",{inviteCode:invite.result.code,username:"couchguest",displayName:"Couch Guest",password:"isolated-couch-test-password"});
+ const hostSocket=await connect(owner.cookie),guestSocket=await connect(guest.cookie),anonymous=await connect(),beta=await connect(guest.cookie,true);
+ const pair=(socket,action,payload)=>ack(socket,"couch:pair",action,payload);
+ assert.equal((await ack(hostSocket,"couch:capability")).enabled,true);
+ assert.equal((await pair(anonymous,"create",{game:"connect-four",matchMode:"casual"})).ok,false);
+ assert.equal((await pair(beta,"create",{game:"connect-four",matchMode:"casual"})).ok,false);
+ const invitation=yes(await pair(hostSocket,"create",{game:"connect-four",matchMode:"casual"}));
+ const code=invitation.code;assert.match(code,/^[A-F0-9]{10}$/);
+ assert.equal((await pair(hostSocket,"request",{code})).ok,false);
+ yes(await pair(guestSocket,"request",{code}));
+ assert.equal((await pair(guestSocket,"inspect",{code})).ok,false);
+ assert.equal(yes(await pair(guestSocket,"status",{code})).status,"pending");
+ assert.equal(yes(await pair(hostSocket,"inspect",{code})).guestName,"Couch Guest");
+ assert.equal((await pair(guestSocket,"approve",{code})).ok,false);
+ const approved=yes(await pair(hostSocket,"approve",{code,bestOf:1}));
+ const room=approved.room;assert.equal(room.state.playStyle,"couch-coop");assert.equal(room.state.players.length,2);
+ assert.equal((await pair(hostSocket,"approve",{code})).ok,false);
+ const status=yes(await pair(guestSocket,"status",{code}));assert.equal(status.status,"paired");assert.equal(status.room,undefined);assert.equal(JSON.stringify(status).includes(room.reconnectToken),false);
+ let state;hostSocket.on("connect-four:state",next=>state=next);
+ yes(await ack(hostSocket,"connect-four:start",{code:room.code}));
+ assert.ok(state);const sequence=state.actionLog.at(-1).sequence;
+ assert.equal((await ack(guestSocket,"connect-four:drop",{code:room.code,column:0,expectedActionSequence:sequence})).ok,false);
+ yes(await ack(hostSocket,"connect-four:drop",{code:room.code,column:0,expectedActionSequence:sequence}));
+ assert.equal(state.currentTurnPlayerId,room.state.players[1].id);
+ yes(await pair(guestSocket,"withdraw",{code}));
+ assert.equal(state.phase,"finished");assert.equal(state.winnerPlayerId,null);
+ assert.equal((await ack(hostSocket,"connect-four:start",{code:room.code})).ok,false);
+ console.log("Authenticated Couch Co-op two-socket flow passed");
+}finally{
+ for(const socket of sockets)socket.disconnect();
+ if(child.exitCode===null){child.kill();await Promise.race([new Promise(r=>child.once("exit",r)),wait(2000)]);}
+ await rm(data,{recursive:true,force:true,maxRetries:4,retryDelay:100});
+}
