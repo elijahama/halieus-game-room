@@ -12,8 +12,8 @@ export const HGR_REPLAY_VERSION = 1 as const;
 export const REPLAY_GAME_IDS = [
   "mega-board", "poker", "blackjack", "whot", "ludo",
   "hidden-dictator", "connect-four", "word-game", "password",
-  "anagrams-race", "cheat", "dominoes", "ayo", "word-board",
-] as const satisfies readonly HalieusGameId[];
+  "anagrams-race", "cheat", "dominoes", "ayo", "word-board", "tic-tac-toe",
+] as const satisfies readonly (HalieusGameId | "tic-tac-toe")[];
 
 export interface HgrGameReplayEvent {
   sequence: number;
@@ -42,7 +42,7 @@ export type HgrReplayTrack =
 export interface HgrGameReplayArchive {
   format: typeof HGR_REPLAY_FORMAT;
   version: typeof HGR_REPLAY_VERSION;
-  gameId: HalieusGameId;
+  gameId: typeof REPLAY_GAME_IDS[number];
   matchId: string;
   roomCode: string;
   startedAt: number;
