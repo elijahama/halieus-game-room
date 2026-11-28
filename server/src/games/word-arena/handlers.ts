@@ -1,4 +1,4 @@
-import { publicProgressionPlayer, getProgressionSocketIdentity, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { publicProgressionPlayer, getProgressionSocketIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { existingDailyWordAttempt, reserveDailyWordAttempt } from "../../platform/dailyWordAttempt.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
@@ -306,6 +306,11 @@ export async function closeWordArenaRoom(io: Server, game: WordArenaGameId, code
 export function hasWordArenaRecoverySeat(game: WordArenaGameId, code: string, token: string): boolean {
   const room = roomsByGame[game].get(code);
   return !!room && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasWordArenaReservedAccount(accountId: string): boolean {
+  const open = Object.values(roomsByGame).flatMap(store => [...store.values()]).filter(room => room.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getWordArenaBulkRoomState() {
   const open = Object.values(roomsByGame).flatMap(store => [...store.values()]).filter(room => room.phase !== "finished");
