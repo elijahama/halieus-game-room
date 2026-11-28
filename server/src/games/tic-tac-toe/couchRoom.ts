@@ -1,4 +1,6 @@
 import { randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
+import type { TicTacToeCouchSnapshot } from "../../../../shared/games/tic-tac-toe/couchTypes.js";
+export type { TicTacToeCouchSnapshot } from "../../../../shared/games/tic-tac-toe/couchTypes.js";
 import { newGame, play, finalResultCandidate, type BoardSize, type GameState, type Mark } from "../../../../shared/games/tic-tac-toe/rules.js";
 
 /** Internal room primitive only. No public sockets, catalogue entry or archive writes.
@@ -9,11 +11,6 @@ export type CouchActor = Readonly<{accountId:string;socketId:string;beta?:boolea
 export type CouchPair = Readonly<{game:string;boardSize?:number;hostAccountId:string;guestAccountId:string}>;
 type Seat = Readonly<{id:string;mark:Mark;name:string}>;
 type Phase = "lobby"|"playing"|"finished"|"closed";
-export type TicTacToeCouchSnapshot = Readonly<{
-  code:string;game:"tic-tac-toe";playStyle:"couch-coop";matchMode:"casual";
-  phase:Phase;size:BoardSize;series:number;actionSequence:number;hostConnected:boolean;
-  seats:readonly Seat[];state:GameState|null;consentWithdrawn:boolean;
-}>;
 function requireCondition(condition:unknown,message:string):asserts condition{if(!condition)throw new Error(message);}
 function sameSecret(a:string,b:string):boolean{
   const left=Buffer.from(a),right=Buffer.from(b);
