@@ -610,6 +610,7 @@ async function quickPlayProfile(account: StoredAccount): Promise<HalieusQuickPla
     if (!game) continue;
     const state = archive?.state ?? {};
     const gameState = state?.gameState ?? state;
+    if (gameState.playStyle === "couch-coop") continue;
     const players = Array.isArray(gameState?.players) ? gameState.players : Array.isArray(state?.players) ? state.players : [];
     const matched = players.find((player: any) => !player?.isAi && aliases.has(String(player?.name ?? "").trim().toLowerCase()));
     if (!matched) continue;
@@ -648,6 +649,7 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
   };
 
   const recent: HalieusPersonalStats["recent"] = [];
+  const couchCoop = { played: 0, wins: 0, winRate: 0 };
   const countedWordGameDays = new Set<string>();
   const archives = (await readFinalisedSessionFiles()).sort((a,b) => Number(a?.finalisedAt ?? 0) - Number(b?.finalisedAt ?? 0));
   for (const archive of archives) {
@@ -657,6 +659,18 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
     const state = archive?.state ?? {};
     const gameState = state?.gameState ?? state;
     const players = Array.isArray(gameState?.players) ? gameState.players : Array.isArray(state?.players) ? state.players : [];
+    if (gameState.playStyle === "couch-coop") {
+      if (game !== "connect-four" || archive.status !== "completed" || !gameState.startedAt || gameState.matchMode !== "casual") continue;
+      const seats = players.filter((p:any)=>!p.isAi);
+      if (seats.length !== 2 || seats.some((p:any)=>!p.progressionIdentity?.accountId || p.progressionIdentity.beta) || seats[0].progressionIdentity.accountId === seats[1].progressionIdentity.accountId) continue;
+      const matched = seats.find((p:any)=>p.progressionIdentity.accountId === account.id);
+      if (!matched) continue;
+      const winner = seats.find((p:any)=>p.id === gameState.winnerPlayerId);
+      const won = winner?.id === matched.id;
+      countResult(couchCoop, won);
+      recent.push({game:"connect-four",gameTitle:GAME_TITLES[game],roomCode:String(archive.roomCode??"—"),at:Number(archive.finalisedAt??archive.updatedAt??archive.createdAt??0),won,result:won?"Win":winner?"Loss":"Draw",matchMode:"casual",opponentType:"human-only",playStyle:"couch-coop"});
+      continue;
+    }
     let matched = players.find((player: any) => !player?.isAi && aliases.has(String(player?.name ?? "").trim().toLowerCase()));
     if (game === "word-game") {
       // Personal win/played totals must agree with the Daily leaderboard and
@@ -712,6 +726,7 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
     });
   }
 
+  couchCoop.winRate = couchCoop.played ? Math.round(couchCoop.wins / couchCoop.played * 100) : 0;
   for (const bucket of Object.values(breakdown)) bucket.winRate = bucket.played ? Math.round((bucket.wins / bucket.played) * 100) : 0;
   const byGame = [...rows.values()].map((row) => ({ ...row, winRate: row.played ? Math.round((row.wins / row.played) * 100) : 0 }));
   const played = byGame.reduce((sum, row) => sum + row.played, 0);
@@ -728,7 +743,7 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
         averageFinish: megaRanked.averageFinish,
       } }
     : {};
-  return { progression: await readPlayerProgression(account.id), played, wins, winRate: played ? Math.round((wins / played) * 100) : 0, breakdown, ratings, byGame, recent: recent.sort((a, b) => b.at - a.at).slice(0, 16) };
+  return { progression: await readPlayerProgression(account.id), played, wins, winRate: played ? Math.round((wins / played) * 100) : 0, breakdown, couchCoop, ratings, byGame, recent: recent.sort((a, b) => b.at - a.at).slice(0, 16) };
 }
 
 
