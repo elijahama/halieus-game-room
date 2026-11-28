@@ -3,6 +3,7 @@ import { ActiveMatchNotice } from "./ActiveMatchNotice";
 import type { ActiveMatch } from "../../../../shared/platform/active-match";
 import { AdminControlLauncher } from "../control/AdminControlLauncher";
 import { PreGameShell } from "./PreGameShell";
+import { CouchPairingPanel, useCouchCapability, type CouchRoomResponse } from "./CouchPairingPanel";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -77,6 +78,7 @@ function initialGameLibraryLayout(): GameLibraryLayout {
 type PokerVariant = "texas-holdem" | "omaha" | "five-card-draw" | "seven-card-stud";
 
 interface HomeScreenProps {
+  onCouchPaired?: (room: CouchRoomResponse) => void;
   onReturnActiveMatch?: (match: ActiveMatch) => Promise<string | null>;
   connectionStatus: string; selectedGame: GameSelection; playerName: string; roomCode: string; ranked: boolean; blitz: boolean; freeParkingJackpotEnabled: boolean; message: string;
   recoveryCode: string; pokerRecoveryCode: string; blackjackRecoveryCode: string; whotRecoveryCode: string; ludoRecoveryCode: string; connectFourRecoveryCode: string; ayoRecoveryCode: string; sparRecoveryCode: string; wordBoardRecoveryCode: string; hiddenDictatorRecoveryCode: string;
@@ -268,6 +270,10 @@ export function HomeScreen(props: HomeScreenProps) {
   const ludoSelected = selectedGame === "ludo";
   const megaSelected = selectedGame === "mega-board";
   const connectFourSelected = selectedGame === "connect-four";
+  const couchEnabled = useCouchCapability(account?.id, betaMode, connectionStatus);
+  const [couchSelected,setCouchSelected] = useState(false);
+  const showCouch = connectFourSelected && couchEnabled && !!props.onCouchPaired && couchSelected;
+  useEffect(()=>{if(!connectFourSelected||!couchEnabled)setCouchSelected(false);},[connectFourSelected,couchEnabled]);
   const ayoSelected = selectedGame === "ayo";
   const sparSelected = selectedGame === "spar";
   const wordBoardSelected = selectedGame === "word-board";
@@ -1161,6 +1167,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const createOverlay = createOpen && overlayHost ? createPortal(
     <div className="halieus-create-backdrop halieus-viewport-overlay" role="presentation" onMouseDown={(event) => event.currentTarget === event.target && setCreateOpen(false)}>
       <PreGameShell game={selectedGame} onClose={() => setCreateOpen(false)} style={{ ["--game-create-accent" as string]: gameAccent }}>
+        {connectFourSelected && couchEnabled && props.onCouchPaired && <div className="match-tabs is-two-mode" role="group" aria-label="Connect Four play style"><button type="button" aria-pressed={!showCouch} className={!showCouch?"active":""} onClick={()=>setCouchSelected(false)}>Online</button><button type="button" aria-pressed={showCouch} className={showCouch?"active":""} onClick={()=>{setCouchSelected(true);onConnectFourMatchModeChange("casual");}}>Couch Co-op</button></div>}
+        {showCouch ? <><div className="connect-four-series-picker"><p>MATCH FORMAT</p>{([1,3,5] as ConnectFourBestOf[]).map(value=><button type="button" key={value} className={connectFourBestOf===value?"is-active":""} onClick={()=>onConnectFourBestOfChange(value)}>Best of {value}</button>)}</div><CouchPairingPanel key={account?.id} bestOf={connectFourBestOf} onPaired={room=>{setCreateOpen(false);props.onCouchPaired?.(room);}}/></> : <>
         <div className="halieus-game-options">
           {megaSelected && <>
             {betaMode && <div className="halieus-rule-note mega-beta-mode-notice" role="status"><strong>Beta Tournament Practice</strong><small>Casual and Blitz are available for practice. Ranked is locked. No Gamer Score, ratings, achievements or official statistics. Exit the Test Lab to create a normal Ranked match.</small>{props.onExitBetaMode && <button type="button" className="button-outline" onClick={props.onExitBetaMode}>Exit Beta Test Lab</button>}</div>}
@@ -1195,6 +1203,7 @@ export function HomeScreen(props: HomeScreenProps) {
           <label>New room code<div className="input-action-row"><input value={roomCode} onChange={(event) => onRoomCodeChange(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={6} /><button type="button" className="button-muted compact-button" onClick={onGenerateRoomCode}>Generate</button></div></label>
           <button type="submit" disabled={disabled} className="button-primary full-button">{isCreating ? "Creating…" : pokerSelected || blackjackSelected ? `Create ${selected.name} table` : `Create ${selected.name} room`}</button>
         </form>
+        </>}
       </PreGameShell>
     </div>,
     overlayHost,
