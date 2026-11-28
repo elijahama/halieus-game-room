@@ -16,16 +16,18 @@ export class CouchPairingRegistry {
     const now = this.now();
     for (const [code, pair] of this.pending) if (pair.expiresAt <= now) this.pending.delete(code);
   }
-  create(hostAccountId) {
+  create(hostAccountId, game = "connect-four", boardSize = undefined) {
     this.prune();
     if (typeof hostAccountId !== "string" || !hostAccountId.trim()) return null;
+    if (game !== "connect-four" && game !== "tic-tac-toe") return null;
+    if (game === "tic-tac-toe" ? ![3,4,5].includes(boardSize) : boardSize !== undefined) return null;
     if ([...this.pending.values()].some(p => p.hostAccountId === hostAccountId || p.guestAccountId === hostAccountId)) return null;
     if (this.pending.size >= this.maxPending) return null;
     for (let i = 0; i < 8; i++) {
       const code = this.generateCode();
       if (!/^[A-F0-9]{10}$/.test(code) || this.pending.has(code)) continue;
       const expiresAt = this.now() + this.ttlMs;
-      this.pending.set(code, {hostAccountId, guestAccountId: null, expiresAt});
+      this.pending.set(code, {hostAccountId, guestAccountId: null, expiresAt, game, ...(game === "tic-tac-toe" ? {boardSize} : {})});
       return {code, expiresAt};
     }
     return null;
@@ -53,7 +55,7 @@ export class CouchPairingRegistry {
   approve(code, hostAccountId, bind = () => true) {
     const pair = this.inspect(code, hostAccountId);
     if (!pair || !pair.guestAccountId) return null;
-    const approved = {hostAccountId: pair.hostAccountId, guestAccountId: pair.guestAccountId, game: "connect-four"};
+    const approved = {hostAccountId: pair.hostAccountId, guestAccountId: pair.guestAccountId, game: pair.game, ...(pair.game === "tic-tac-toe" ? {boardSize: pair.boardSize} : {})};
     // The synchronous binder must either commit the whole room binding or do nothing.
     // Consume before invoking it to prevent reentrant approval of the same code.
     this.pending.delete(code);
