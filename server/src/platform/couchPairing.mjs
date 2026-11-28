@@ -32,11 +32,11 @@ export class CouchPairingRegistry {
     }
     return null;
   }
-  request(code, guestAccountId) {
+  request(code, guestAccountId, game = "connect-four") {
     this.prune();
     if (typeof guestAccountId !== "string" || !guestAccountId.trim()) return false;
     const pair = this.pending.get(code);
-    if (!pair || pair.hostAccountId === guestAccountId) return false;
+    if (!pair || pair.game !== game || pair.hostAccountId === guestAccountId) return false;
     if (pair.guestAccountId === guestAccountId) return true;
     if (pair.guestAccountId !== null || [...this.pending.values()].some(p => p.hostAccountId === guestAccountId || p.guestAccountId === guestAccountId)) return false;
     pair.guestAccountId = guestAccountId;
