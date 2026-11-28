@@ -36,7 +36,10 @@ export function createCouchPairingBoundary({registry, authenticate, eligible, ge
       return invitation ? {ok:true,...invitation} : denied();
     }
     if (!/^[0-9A-F]{10}$/.test(code)) return denied();
-    if (action === "request") return registry.request(code, accountId) ? {ok:true,pending:true} : denied();
+    if (action === "request") {
+      const game=payload?.game??"connect-four";
+      return games.has(game)&&registry.request(code, accountId, game) ? {ok:true,pending:true} : denied();
+    }
     if (action === "inspect") {
       const pair = registry.inspect(code, accountId);
       if (!pair) return denied();
