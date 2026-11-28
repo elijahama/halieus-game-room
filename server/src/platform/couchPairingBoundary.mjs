@@ -3,8 +3,9 @@
 // authenticate, eligible, getName and bind must be trusted, synchronous server
 // callbacks. eligible must cover maintenance, Beta policy, account state and
 // active-match conflicts. bind must atomically commit both seats or do nothing.
-export function createCouchPairingBoundary({registry, authenticate, eligible, getName, bind, now = Date.now, windowMs = 60000, accountLimit = 20, sourceLimit = 80, maxBuckets = 4096}) {
+export function createCouchPairingBoundary({registry, authenticate, eligible, getName, bind, now = Date.now, windowMs = 60000, accountLimit = 20, sourceLimit = 80, maxBuckets = 4096, enabledGames = ["connect-four"]}) {
   const buckets = new Map();
+  const games = new Set(enabledGames);
   const denied = () => ({ok:false, reason:"Pairing unavailable."});
   function allow(keys) {
     const time = now();
@@ -30,8 +31,8 @@ export function createCouchPairingBoundary({registry, authenticate, eligible, ge
     if (action === "cancel") return registry.cancel(code, accountId) ? {ok:true} : denied();
     if (!eligible(accountId)) return denied();
     if (action === "create") {
-      if (payload?.game !== "connect-four" || payload?.matchMode !== "casual") return denied();
-      const invitation = registry.create(accountId);
+      if (!games.has(payload?.game) || payload?.matchMode !== "casual") return denied();
+      const invitation = registry.create(accountId, payload.game, payload.boardSize);
       return invitation ? {ok:true,...invitation} : denied();
     }
     if (!/^[0-9A-F]{10}$/.test(code)) return denied();
@@ -44,7 +45,7 @@ export function createCouchPairingBoundary({registry, authenticate, eligible, ge
     }
     if (action === "approve") {
       const pair = registry.approve(code,accountId,approved =>
-        eligible(approved.hostAccountId) && eligible(approved.guestAccountId) &&
+        games.has(approved.game) && eligible(approved.hostAccountId) && eligible(approved.guestAccountId) &&
         bind(context,approved) === true);
       return pair ? {ok:true,paired:true} : denied();
     }
