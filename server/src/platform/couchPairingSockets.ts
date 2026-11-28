@@ -1,0 +1,56 @@
+import type { Server, Socket } from "socket.io";
+import type { Request } from "express";
+import { getAuthenticatedAccount, getAccountSummaryById } from "./accounts.js";
+import { getPublicAccessState } from "./publicAccess.js";
+import { bindConnectFourCouchRoom, getConnectFourCouchGuestStatus, withdrawConnectFourCouchConsent } from "../games/connect-four/handlers.js";
+import { CouchPairingRegistry } from "./couchPairing.mjs";
+import { createCouchPairingBoundary } from "./couchPairingBoundary.mjs";
+
+type Action="create"|"request"|"inspect"|"approve"|"cancel"|"status"|"withdraw";
+type Payload={code?:unknown;game?:unknown;matchMode?:unknown;bestOf?:unknown};
+type Context={socket:Socket;source:string;payload:Payload;room?:NonNullable<ReturnType<typeof bindConnectFourCouchRoom>>};
+type Pair={hostAccountId:string;guestAccountId:string;game:string};
+type Reply={ok:boolean;reason?:string;[key:string]:unknown};
+const registry=new CouchPairingRegistry();
+const statusLimits=new Map<string,{count:number;until:number}>();
+const unavailable=():Reply=>({ok:false,reason:"Pairing unavailable."});
+function codeOf(value:unknown){return typeof value==="string"&&value.length<=11?value.trim().toUpperCase().replace("-",""):"";}
+function authenticate(context:Context){const a=getAuthenticatedAccount(context.socket.request as Request);return a?{id:a.id,beta:context.socket.data.betaMode===true}:null;}
+function statusAllowed(id:string,source:string) {
+ const now=Date.now();for(const [key,value] of statusLimits)if(value.until<=now)statusLimits.delete(key);
+ const keys=[["account:"+id,20],["source:"+source,80]] as const;
+ if(statusLimits.size+keys.filter(([k])=>!statusLimits.has(k)).length>4096||keys.some(([k,max])=>(statusLimits.get(k)?.count??0)>=max))return false;
+ for(const [k] of keys){const b=statusLimits.get(k);if(b)b.count++;else statusLimits.set(k,{count:1,until:now+60000});}return true;
+}
+/** Default-off pilot. Live-room visibility is not a full cross-game seat lock;
+ * never enable in production until the cross-game exclusivity gate is complete. */
+export function createCouchSocketRegistration(io:Server, isInLiveRoom:(accountId:string)=>boolean, enabled=process.env.HGR_COUCH_COOP_PILOT==="1"){
+ const eligible=(id:string)=>enabled&&!getPublicAccessState().closed&&!!getAccountSummaryById(id)&&!isInLiveRoom(id);
+ const boundary=createCouchPairingBoundary({registry,authenticate,eligible,getName:(id:string)=>getAccountSummaryById(id)?.displayName??null,
+  bind:(context:Context,pair:Pair)=>{
+   const host=getAccountSummaryById(pair.hostAccountId),guest=getAccountSummaryById(pair.guestAccountId);
+   if(!host||!guest)return false;
+   const room=bindConnectFourCouchRoom(context.socket.id,pair,{host:host.displayName,guest:guest.displayName},context.payload.bestOf,codeOf(context.payload.code));
+   if(!room)return false;context.room=room;return true;
+  }});
+ return (socket:Socket)=>{
+  socket.on("couch:capability",(ack:unknown)=>{if(typeof ack==="function")ack({enabled:enabled&&!getPublicAccessState().closed});});
+  socket.on("couch:pair",(action:Action,payload:Payload,ack:unknown)=>{
+   if(typeof ack!=="function")return;
+   if(!enabled||getPublicAccessState().closed||!payload||typeof payload!=="object")return ack(unavailable());
+   const context:Context={socket,source:socket.handshake.address,payload};
+   const identity=authenticate(context);
+   if(!identity||identity.beta)return ack(unavailable());
+   if(action==="status"||action==="withdraw"){
+    if(!statusAllowed(identity.id,context.source))return ack(unavailable());
+    const code=codeOf(payload.code);if(!/^[0-9A-F]{10}$/.test(code))return ack(unavailable());
+    const room=getConnectFourCouchGuestStatus(code,identity.id);
+    if(action==="withdraw")return ack(room&&withdrawConnectFourCouchConsent(io,room.roomCode,identity.id)?{ok:true}:unavailable());
+    return ack(room?{ok:true,status:room.withdrawn?"withdrawn":"paired",phase:room.phase}:registry.guestPending(code,identity.id)?{ok:true,status:"pending"}:{ok:true,status:"expired"});
+   }
+   const result=boundary(context,action,payload);
+   if(action==="approve"&&result.ok&&context.room)return ack({...result,room:context.room});
+   return ack(result);
+  });
+ };
+}
