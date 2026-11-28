@@ -171,7 +171,7 @@ export interface HalieusPersonalStats {
   }>>;
   byGame: HalieusGameStatLine[];
   recent: Array<{
-    game: HalieusGameStatLine["game"];
+    game: HalieusGameStatLine["game"] | "tic-tac-toe";
     gameTitle: string;
     roomCode: string;
     at: number;
