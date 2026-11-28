@@ -23,7 +23,8 @@ try{
  const owner=await post("/auth/setup-owner",{bootstrapCode:bootstrap,username:"couchhost",displayName:"Couch Host",password:"isolated-couch-test-password"});
  const invite=await post("/admin/invites",{label:"Couch test"},owner.cookie);
  const guest=await post("/auth/redeem-invite",{inviteCode:invite.result.code,username:"couchguest",displayName:"Couch Guest",password:"isolated-couch-test-password"});
- const hostSocket=await connect(owner.cookie),guestSocket=await connect(guest.cookie),anonymous=await connect(),beta=await connect(guest.cookie,true);
+ let hostSocket=await connect(owner.cookie),guestSocket=await connect(guest.cookie);
+ const anonymous=await connect(),beta=await connect(guest.cookie,true);
  const pair=(socket,action,payload)=>ack(socket,"couch:pair",action,payload);
  assert.equal((await ack(hostSocket,"couch:capability")).enabled,true);
  assert.equal((await pair(anonymous,"create",{game:"connect-four",matchMode:"casual"})).ok,false);
@@ -51,6 +52,18 @@ try{
   const denied=await ack(socket,"ludo:create",{code:"ABC123",playerName:"Reserved",matchMode:"casual"});
   assert.equal(denied.ok,false);assert.match(denied.reason,/Couch Co-op session/);
  }
+ // Losing the primary transport does not release either account's reservation.
+ hostSocket.disconnect();
+ hostSocket=await connect(owner.cookie);
+ const reserved=await ack(hostSocket,"ludo:create",{code:"ABC124",playerName:"Reserved host",matchMode:"casual"});
+ assert.equal(reserved.ok,false);assert.match(reserved.reason,/Couch Co-op session/);
+ assert.equal((await ack(guestSocket,"connect-four:reconnect",{code:room.code,reconnectToken:room.reconnectToken})).ok,false);
+ hostSocket.on("connect-four:state",next=>state=next);
+ const recovered=yes(await ack(hostSocket,"connect-four:reconnect",{code:room.code,reconnectToken:room.reconnectToken}));
+ state=recovered.state;
+ assert.deepEqual(state.players.map(p=>p.id),room.state.players.map(p=>p.id));
+ assert.equal(state.currentTurnPlayerId,room.state.players[1].id);
+ assert.equal(state.board.filter(Boolean).length,1);
  // Complete a legitimate seven-drop vertical win, then verify durable personal history.
  for(const column of [1,0,1,0,1,0])yes(await ack(hostSocket,"connect-four:drop",{code:room.code,column,expectedActionSequence:state.actionLog.at(-1).sequence}));
  assert.equal(state.phase,"finished");assert.equal(state.winnerPlayerId,room.state.players[0].id);
@@ -66,13 +79,30 @@ try{
   assert.equal(stats.couchCoop?.played,1);assert.equal(stats.couchCoop.wins,won?1:0);assert.equal(stats.played,0);
   assert.ok(stats.recent.some(item=>item.playStyle==="couch-coop"&&item.roomCode===room.code&&item.won===won));
  }
- // Same paired roster can rematch after the previous result is finalised.
+ // Completed Couch sessions release reservations, but an unfinished online room
+ // must prevent a rematch even if its authenticated occupant disconnects.
+ const online=yes(await ack(guestSocket,"ludo:create",{code:"ABC125",playerName:"Couch Guest",matchMode:"casual"}));
+ guestSocket.disconnect();
+ guestSocket=await connect(guest.cookie);
+ const deniedRematch=await ack(hostSocket,"connect-four:start",{code:room.code});
+ assert.equal(deniedRematch.ok,false);assert.match(deniedRematch.reason,/another unfinished game/);
+ yes(await ack(guestSocket,"ludo:reconnect",{code:online.code,reconnectToken:online.reconnectToken}));
+ yes(await ack(guestSocket,"ludo:end-game",{code:online.code}));
+ // Same paired roster can rematch when both accounts are available.
  yes(await ack(hostSocket,"connect-four:start",{code:room.code}));
 
  yes(await pair(guestSocket,"withdraw",{code}));
  assert.equal(state.phase,"finished");assert.equal(state.winnerPlayerId,null);
  assert.equal((await ack(hostSocket,"connect-four:start",{code:room.code})).ok,false);
- console.log("Authenticated Couch Co-op two-socket flow passed");
+ // Real competing operations may resolve in either order but cannot both commit.
+ const second=yes(await pair(hostSocket,"create",{game:"connect-four",matchMode:"casual"}));
+ yes(await pair(guestSocket,"request",{code:second.code}));
+ const [mega,paired]=await Promise.all([
+  ack(guestSocket,"game:create",{code:"RACE01",playerName:"Couch Guest",ranked:false,blitz:false}),
+  pair(hostSocket,"approve",{code:second.code,bestOf:1})
+ ]);
+ assert.equal(Number(mega.ok)+Number(paired.ok),1,"exactly one conflicting room creation commits");
+ console.log("Authenticated Couch Co-op two-socket flow, recovery, history, rematch conflict and simultaneous entry passed");
 }finally{
  for(const socket of sockets)socket.disconnect();
  if(child.exitCode===null){child.kill();await Promise.race([new Promise(r=>child.once("exit",r)),wait(2000)]);}
