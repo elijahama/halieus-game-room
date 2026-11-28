@@ -161,6 +161,7 @@ export interface HalieusPersonalStats {
   wins: number;
   winRate: number;
   breakdown?: HalieusStatsBreakdown;
+  couchCoop?: HalieusStatBucket;
   ratings?: Partial<Record<HalieusGameStatLine["game"], {
     rating: number;
     gamesPlayed: number;
@@ -177,6 +178,7 @@ export interface HalieusPersonalStats {
     won: boolean;
     result: string;
     matchMode?: "casual" | "ranked" | "blitz";
+    playStyle?: "couch-coop";
     opponentType?: "human-only" | "ai-involved" | "solo";
   }>;
 }
