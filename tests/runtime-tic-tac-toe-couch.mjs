@@ -64,7 +64,7 @@ const pilotBoundary=createCouchPairingBoundary({...options,enabledGames:["connec
 assert.equal(pilotBoundary(ctx(host),"create",{game:"tic-tac-toe",matchMode:"ranked",boardSize:3}).ok,false);
 assert.equal(pilotBoundary(ctx(host),"create",{game:"tic-tac-toe",matchMode:"casual",boardSize:6}).ok,false);
 const invitation=pilotBoundary(ctx(host),"create",{game:"tic-tac-toe",matchMode:"casual",boardSize:5});
-assert.equal(invitation.ok,true);assert.equal(pilotBoundary(ctx(guest),"request",{code:invitation.code}).ok,true);
+assert.equal(invitation.ok,true);assert.equal(pilotBoundary(ctx(guest),"request",{code:invitation.code,game:"connect-four"}).ok,false);assert.equal(pilotBoundary(ctx(guest),"request",{code:invitation.code,game:"tic-tac-toe"}).ok,true);
 assert.equal(pilotBoundary(ctx(host),"approve",{code:invitation.code,game:"connect-four",boardSize:3}).ok,true);
 assert.equal(bound.game,"tic-tac-toe");assert.equal(bound.boardSize,5);
 assert.equal(pilotBoundary(ctx(host),"approve",{code:invitation.code}).ok,false);
