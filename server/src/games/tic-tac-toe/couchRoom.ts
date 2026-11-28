@@ -89,6 +89,9 @@ export class TicTacToeCouchRoom {
     }
     return this.snapshot();
   }
+  /** Trusted coordinator only; never serialize account identities. */
+  accountIds():readonly string[]{return [this.#hostAccountId,this.#guestAccountId];}
+  isHost(actor:CouchActor):boolean{return !actor.beta&&actor.accountId===this.#hostAccountId&&actor.socketId===this.#hostSocketId;}
   /** Internal reservation check; disconnected seats remain reserved until completion/closure.
    * The caller must recheck both accounts before starting another series.
    */
