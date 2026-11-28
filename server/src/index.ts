@@ -1,6 +1,7 @@
 import { archiveCompletedMegaGame } from "./games/mega-board/utils/mega-history.js";
 import { registerGameHistoryRoutes } from "./platform/game-history.js";
 import { registerRankedMatchHistoryRoutes } from "./platform/ranked-match-history.js";
+import { createCouchSocketRegistration } from "./platform/couchPairingSockets.js";
 import { registerActiveMatchRoutes } from "./platform/active-match.js";
 import {registerProgressionIdentity, verifiedRoomAccountIds } from "./platform/progression.js";
 import cors from "cors";
@@ -573,10 +574,7 @@ function closeRoomByIdentity(game: string, code: string, createdAt: number, reas
     if (game === "spar") return closeSparRoom(io, code, createdAt, reason);
     return Promise.resolve(false);
 }
-configureAccountAdminRuntimeControls({
-  getRoomCount: authoritativeRoomCount,
-  getBulkRoomState: publicBulkRoomState,
-  getLiveRooms: () => [
+const getAllLiveRoomSummaries = () => [
     ...getMegaBoardLiveRoomSummaries(),
     ...getPokerLiveRoomSummaries(),
     ...getBlackjackLiveRoomSummaries(),
@@ -589,7 +587,12 @@ configureAccountAdminRuntimeControls({
     ...getAyoLiveRoomSummaries(),
     ...getSparLiveRoomSummaries(),
     ...getWordBoardLiveRoomSummaries(),
-  ],
+];
+const registerCouchSocket = createCouchSocketRegistration(io, accountId => getAllLiveRoomSummaries().some(room => room.verifiedAccountIds?.includes(accountId)));
+configureAccountAdminRuntimeControls({
+  getRoomCount: authoritativeRoomCount,
+  getBulkRoomState: publicBulkRoomState,
+  getLiveRooms: getAllLiveRoomSummaries,
   closeSparRoom: (actor, code, createdAt) => closeSparRoom(io, code, createdAt, `${actor.displayName} closed this Spar room from Control.`),
   closeIndividualRoom: (actor, game, code, createdAt) =>
     closeRoomByIdentity(game, code, createdAt, `${actor.displayName} closed this room from Control.`),
@@ -705,6 +708,7 @@ io.on(
   registerClassicTableHandlers(io, socket);
   registerLudoHandlers(io, socket);
   registerConnectFourHandlers(io, socket);
+  registerCouchSocket(socket);
   registerHiddenDictatorHandlers(io, socket);
   registerWordArenaHandlers(io, socket);
   registerAyoHandlers(io, socket);
