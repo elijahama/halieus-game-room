@@ -3,13 +3,14 @@ import type { Request } from "express";
 import { getAuthenticatedAccount, getAccountSummaryById } from "./accounts.js";
 import { getPublicAccessState } from "./publicAccess.js";
 import { bindConnectFourCouchRoom, getConnectFourCouchGuestStatus, withdrawConnectFourCouchConsent } from "../games/connect-four/handlers.js";
+import { bindTicTacToeCouchRoom, ticTacToeCouchEnabled, ticTacToeGuestStatus, withdrawTicTacToeGuest } from "../games/tic-tac-toe/couchSockets.js";
 import { CouchPairingRegistry } from "./couchPairing.mjs";
 import { createCouchPairingBoundary } from "./couchPairingBoundary.mjs";
 
 type Action="create"|"request"|"inspect"|"approve"|"cancel"|"status"|"withdraw";
-type Payload={code?:unknown;game?:unknown;matchMode?:unknown;bestOf?:unknown};
-type Context={socket:Socket;source:string;payload:Payload;room?:NonNullable<ReturnType<typeof bindConnectFourCouchRoom>>};
-type Pair={hostAccountId:string;guestAccountId:string;game:string};
+type Payload={code?:unknown;game?:unknown;matchMode?:unknown;bestOf?:unknown;boardSize?:unknown};
+type Context={socket:Socket;source:string;payload:Payload;room?:NonNullable<ReturnType<typeof bindConnectFourCouchRoom>|ReturnType<typeof bindTicTacToeCouchRoom>>};
+type Pair={hostAccountId:string;guestAccountId:string;game:string;boardSize?:number};
 type Reply={ok:boolean;reason?:string;[key:string]:unknown};
 const registry=new CouchPairingRegistry();
 const statusLimits=new Map<string,{count:number;until:number}>();
@@ -26,15 +27,16 @@ function statusAllowed(id:string,source:string) {
  * never enable in production until the cross-game exclusivity gate is complete. */
 export function createCouchSocketRegistration(io:Server, isInLiveRoom:(accountId:string)=>boolean, enabled=process.env.HGR_COUCH_COOP_PILOT==="1"){
  const eligible=(id:string)=>enabled&&!getPublicAccessState().closed&&!!getAccountSummaryById(id)&&!isInLiveRoom(id);
- const boundary=createCouchPairingBoundary({registry,authenticate,eligible,getName:(id:string)=>getAccountSummaryById(id)?.displayName??null,
+ const boundary=createCouchPairingBoundary({registry,authenticate,eligible,enabledGames:ticTacToeCouchEnabled()?["connect-four","tic-tac-toe"]:["connect-four"],getName:(id:string)=>getAccountSummaryById(id)?.displayName??null,
   bind:(context:Context,pair:Pair)=>{
    const host=getAccountSummaryById(pair.hostAccountId),guest=getAccountSummaryById(pair.guestAccountId);
    if(!host||!guest)return false;
-   const room=bindConnectFourCouchRoom(context.socket.id,pair,{host:host.displayName,guest:guest.displayName},context.payload.bestOf,codeOf(context.payload.code));
+   const names={host:host.displayName,guest:guest.displayName};
+   const room=pair.game==="tic-tac-toe"?bindTicTacToeCouchRoom(context.socket,pair,names,codeOf(context.payload.code)):bindConnectFourCouchRoom(context.socket.id,pair,names,context.payload.bestOf,codeOf(context.payload.code));
    if(!room)return false;context.room=room;return true;
   }});
  return (socket:Socket)=>{
-  socket.on("couch:capability",(ack:unknown)=>{if(typeof ack==="function")ack({enabled:enabled&&!getPublicAccessState().closed});});
+  socket.on("couch:capability",(ack:unknown)=>{if(typeof ack==="function")ack({enabled:enabled&&!getPublicAccessState().closed,ticTacToe:enabled&&ticTacToeCouchEnabled()&&!getPublicAccessState().closed});});
   socket.on("couch:pair",(action:Action,payload:Payload,ack:unknown)=>{
    if(typeof ack!=="function")return;
    if(!enabled||getPublicAccessState().closed||!payload||typeof payload!=="object")return ack(unavailable());
@@ -44,6 +46,8 @@ export function createCouchSocketRegistration(io:Server, isInLiveRoom:(accountId
    if(action==="status"||action==="withdraw"){
     if(!statusAllowed(identity.id,context.source))return ack(unavailable());
     const code=codeOf(payload.code);if(!/^[0-9A-F]{10}$/.test(code))return ack(unavailable());
+    const ticTacToe=ticTacToeCouchEnabled()?ticTacToeGuestStatus(code,identity.id):null;
+    if(ticTacToe){if(action==="withdraw")return ack(ticTacToe.withdrawn||withdrawTicTacToeGuest(io,socket,ticTacToe.roomCode)?{ok:true}:unavailable());return ack({ok:true,status:ticTacToe.withdrawn?"withdrawn":"paired",phase:ticTacToe.phase});}
     const room=getConnectFourCouchGuestStatus(code,identity.id);
     if(action==="withdraw")return ack(room?(room.withdrawn||withdrawConnectFourCouchConsent(io,room.roomCode,identity.id)?{ok:true}:unavailable()):registry.guestPending(code,identity.id)&&registry.cancel(code,identity.id)?{ok:true}:unavailable());
     return ack(room?{ok:true,status:room.withdrawn?"withdrawn":"paired",phase:room.phase}:registry.guestPending(code,identity.id)?{ok:true,status:"pending"}:{ok:true,status:"expired"});
