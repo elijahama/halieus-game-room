@@ -654,13 +654,13 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
   const archives = (await readFinalisedSessionFiles()).sort((a,b) => Number(a?.finalisedAt ?? 0) - Number(b?.finalisedAt ?? 0));
   for (const archive of archives) {
     if (archive?.state?.room?.betaTournamentTest === true) continue;
-    const game = typeof archive?.game === "string" && GAME_TITLES[archive.game] ? archive.game : null;
+    const game = archive?.game === "tic-tac-toe" ? "tic-tac-toe" : typeof archive?.game === "string" && GAME_TITLES[archive.game] ? archive.game : null;
     if (!game) continue;
     const state = archive?.state ?? {};
     const gameState = state?.gameState ?? state;
     const players = Array.isArray(gameState?.players) ? gameState.players : Array.isArray(state?.players) ? state.players : [];
     if (gameState.playStyle === "couch-coop") {
-      if (game !== "connect-four" || archive.status !== "completed" || !gameState.startedAt || gameState.matchMode !== "casual") continue;
+      if ((game !== "connect-four" && game !== "tic-tac-toe") || archive.status !== "completed" || !gameState.startedAt || gameState.matchMode !== "casual") continue;
       const seats = players.filter((p:any)=>!p.isAi);
       if (seats.length !== 2 || seats.some((p:any)=>!p.progressionIdentity?.accountId || p.progressionIdentity.beta) || seats[0].progressionIdentity.accountId === seats[1].progressionIdentity.accountId) continue;
       const matched = seats.find((p:any)=>p.progressionIdentity.accountId === account.id);
@@ -668,9 +668,10 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
       const winner = seats.find((p:any)=>p.id === gameState.winnerPlayerId);
       const won = winner?.id === matched.id;
       countResult(couchCoop, won);
-      recent.push({game:"connect-four",gameTitle:GAME_TITLES[game],roomCode:String(archive.roomCode??"—"),at:Number(archive.finalisedAt??archive.updatedAt??archive.createdAt??0),won,result:won?"Win":winner?"Loss":"Draw",matchMode:"casual",opponentType:"human-only",playStyle:"couch-coop"});
+      recent.push({game,gameTitle:game==="tic-tac-toe"?"Tic-Tac-Toe":GAME_TITLES[game],roomCode:String(archive.roomCode??"—"),at:Number(archive.finalisedAt??archive.updatedAt??archive.createdAt??0),won,result:won?"Win":winner?"Loss":"Draw",matchMode:"casual",opponentType:"human-only",playStyle:"couch-coop"});
       continue;
     }
+    if(game==="tic-tac-toe") continue;
     let matched = players.find((player: any) => !player?.isAi && aliases.has(String(player?.name ?? "").trim().toLowerCase()));
     if (game === "word-game") {
       // Personal win/played totals must agree with the Daily leaderboard and
@@ -1709,7 +1710,7 @@ export function registerAccountRoutes(app: Express): void {
       response.status(403).json({ ok: false, reason: "Same-origin confirmed room closure is required." }); return;
     }
     const { game, code, createdAt } = request.body;
-    if (!["spar", "ludo", "connect-four", "poker", "blackjack", "whot", "ayo", "hidden-dictator", "word-board", "cheat", "dominoes", "word-game", "password", "anagrams-race", "mega-board"].includes(game) || typeof code !== "string" || !(game === "mega-board" ? /^[A-Z0-9]{1,12}$/ : /^[A-Z0-9]{1,6}$/).test(code) || !Number.isSafeInteger(createdAt) || createdAt <= 0) {
+    if (!["spar", "ludo", "connect-four", "poker", "blackjack", "whot", "ayo", "hidden-dictator", "word-board", "cheat", "dominoes", "word-game", "password", "anagrams-race", "mega-board", "tic-tac-toe"].includes(game) || typeof code !== "string" || !(game === "tic-tac-toe" ? /^[A-F0-9]{12}$/ : game === "mega-board" ? /^[A-Z0-9]{1,12}$/ : /^[A-Z0-9]{1,6}$/).test(code) || !Number.isSafeInteger(createdAt) || createdAt <= 0) {
       response.status(400).json({ ok: false, reason: "Invalid or unsupported room identity." }); return;
     }
     if (!adminRuntimeControls?.closeIndividualRoom) {
