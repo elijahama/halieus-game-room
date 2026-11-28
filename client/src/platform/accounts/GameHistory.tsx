@@ -75,14 +75,14 @@ export function GameHistory() {
     }}>Game History {open ? "−" : "+"}</button>
     {open && <div className="hgr-history-content">
       <h3>Completed matches</h3>
-      <p>Recorded Mega Board matches appear here. Other games are being added separately.</p>
+      <p>Recorded matches appear here when their game supports verified history.</p>
       <button type="button" disabled={busy} onClick={() => void load()}>Refresh history</button>
       {busy && <p role="status">Loading…</p>}
       {error && <p role="alert">{error}</p>}
       {!busy && !matches.length && <p>No recorded matches yet. Only matches recorded after this feature is installed are available.</p>}
       <ul className="hgr-history-matches">{matches.map(match => <li key={match.id}>
         <button type="button" disabled={busy} onClick={() => void select(match.id)}>
-          <strong>{match.gameId === "mega-board" ? "Mega Board" : match.gameId}</strong>
+          <strong>{match.gameId === "mega-board" ? "Mega Board" : match.gameId === "tic-tac-toe" ? "Tic-Tac-Toe" : match.gameId}</strong>
           <span>{new Date(match.finishedAt).toLocaleString()}</span>
           <span>{match.players.map(player => player.name).join(", ")}</span>
           {match.truncated && <small>Partial checkpoint replay</small>}
