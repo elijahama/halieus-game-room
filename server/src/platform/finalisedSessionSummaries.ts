@@ -26,7 +26,7 @@ function playerSummary(player: any): any {
 }
 function stateSummary(state: any): any {
   const result = fields(state, [
-    "startedAt", "gameStartedAt", "started", "winnerPlayerId", "ranked", "matchMode", "blitz",
+    "startedAt", "gameStartedAt", "started", "winnerPlayerId", "ranked", "matchMode", "blitz", "playStyle",
     "wordGameMode", "wordPuzzleKey", "wordDailyAccountId", "wordDailyClaimed",
     "solvedPlayerIds", "bestOf", "variant", "startingChips", "smallBlind", "bigBlind", "phase",
   ]);
@@ -55,7 +55,7 @@ function stateSummary(state: any): any {
 export function finalisedSessionSummary(record: any): any {
   return {
     ...fields(record, ["sessionId", "game", "roomCode", "status", "createdAt", "updatedAt", "finalisedAt"]),
-    summary: fields(record?.summary, ["winner", "matchMode"]),
+    summary: fields(record?.summary, ["winner", "matchMode", "playStyle"]),
     state: stateSummary(record?.state),
   };
 }

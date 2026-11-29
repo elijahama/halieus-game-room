@@ -12,7 +12,7 @@ import {
   dealSparHands, legalSparCards, makeSparDeck, resolveSparTrick,
   shuffleSparDeck, sparSuit,
 } from "../../../../shared/games/spar/rules.js";
-import { getProgressionSocketIdentity, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { getProgressionSocketIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { finalizeSession, recordWorkingSession } from "../../platform/sessionArchive.js";
 
 interface Player extends Omit<SparPlayer, "handCount"> {
@@ -645,6 +645,11 @@ export async function closeSparRoom(io: Server, code: string, createdAt: number,
 export function hasSparRecoverySeat(code: string, token: string): boolean {
   const room = rooms.get(code);
   return !!room && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasSparReservedAccount(accountId: string): boolean {
+  const open = [...rooms.values()].filter(room => room.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getSparBulkRoomState() {
   const open = [...rooms.values()].filter(room => room.phase !== "finished");

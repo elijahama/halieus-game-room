@@ -35,7 +35,9 @@ assert.match(panel, /aria-pressed=\{category === id\}/, "Filter chips announce a
 assert.match(home, /matchingLibraryGames.length === 0/, "Empty results feedback is explicit");
 assert.match(home, /id="hgr-filtered-game-library"/, "Filtered content remains one library");
 assert.match(home, /onClick=\{\(\) => openCreate\(game.id\)\}/, "Existing room creation untouched");
-assert.match(home, /FUTURE_GAME_QUEUE.map/, "Coming Soon stays a separate roadmap and cannot become playable via search");
+assert.match(home, /FUTURE_GAME_QUEUE\.filter\(game=>game\.name!=="Tic-Tac-Toe"\|\|!ticTacToeEnabled\)/, "Roadmap items remain non-playable unless the dedicated preview capability is enabled");
+assert.match(home, /const showTicTacToeLibrary = ticTacToeEnabled && filterGameLibrary/, "Search must not unlock the Tic-Tac-Toe preview");
+assert.match(home, /futureGames\.map/, "Remaining roadmap is separate from playable library");
 assert.match(home, /data-game-layout=\{gameLibraryView\}/, "Tiles and List preference remains available");
 assert.match(css, /\.view-games \.hgr-library-search-panel/, "New CSS scoped to the Games view");
 assert.match(css, /min-height:\s*44px/, "Accessible touch size in search and reset");

@@ -1,4 +1,4 @@
-import {publicProgressionPlayer, verifiedRoomAccountIds } from "../../platform/progression.js";
+import {publicProgressionPlayer, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -57,6 +57,11 @@ export function getAyoLiveRoomSummaries():HalieusLiveRoomSummary[]{return [...ro
 export function hasAyoRecoverySeat(code: string, token: string): boolean {
   const room = rooms.get(code);
   return !!room && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasAyoReservedAccount(accountId: string): boolean {
+  const open = [...rooms.values()].filter(room => room.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getAyoBulkRoomState() {
   const open = [...rooms.values()].filter(room => room.phase !== "finished");

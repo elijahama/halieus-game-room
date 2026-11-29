@@ -1,8 +1,9 @@
 import { archiveCompletedMegaGame } from "./games/mega-board/utils/mega-history.js";
 import { registerGameHistoryRoutes } from "./platform/game-history.js";
 import { registerRankedMatchHistoryRoutes } from "./platform/ranked-match-history.js";
+import { createCouchSocketRegistration } from "./platform/couchPairingSockets.js";
 import { registerActiveMatchRoutes } from "./platform/active-match.js";
-import {registerProgressionIdentity, verifiedRoomAccountIds } from "./platform/progression.js";
+import {registerProgressionIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "./platform/progression.js";
 import cors from "cors";
 import express, {
   type NextFunction,
@@ -31,22 +32,23 @@ import { registerDisconnectHandler } from "./games/mega-board/handlers/disconnec
 import { registerDepotHandlers } from "./games/mega-board/handlers/depotHandlers.js";
 import { registerGameplayHandlers } from "./games/mega-board/handlers/gameplayHandlers.js";
 import { registerJailHandlers } from "./games/mega-board/handlers/jailHandlers.js";
+import { hasTicTacToeCouchReservation, registerTicTacToeCouchSockets, getTicTacToeCouchBulkRoomState, getTicTacToeCouchRoomCount, closeTicTacToeCouchRoom, loadTicTacToeCouchRooms } from "./games/tic-tac-toe/couchSockets.js";
 import { registerLobbyHandlers } from "./games/mega-board/handlers/lobbyHandlers.js";
 import { registerMegaSavedGameHandlers } from "./games/mega-board/handlers/savedGameHandlers.js";
 import { registerMegaSpaceHandlers } from "./games/mega-board/handlers/megaSpaceHandlers.js";
 import { registerOrderHandlers } from "./games/mega-board/handlers/orderHandlers.js";
 import { registerPurchaseHandlers } from "./games/mega-board/handlers/purchaseHandlers.js";
-import { closePokerRoom, hasPokerRecoverySeat, getPokerBulkRoomState, getPokerChatIdentity, getPokerLiveRoomSummaries, getPokerRoomCount, registerPokerHandlers } from "./games/poker/handlers.js";
-import { closeLudoRoom, hasLudoRecoverySeat, getLudoBulkRoomState, getLudoChatIdentity, getLudoLiveRoomSummaries, getLudoRoomCount, registerLudoHandlers } from "./games/ludo/handlers.js";
-import { closeConnectFourRoom, hasConnectFourRecoverySeat, getConnectFourBulkRoomState, getConnectFourChatIdentity, getConnectFourLiveRoomSummaries, getConnectFourRoomCount, registerConnectFourHandlers } from "./games/connect-four/handlers.js";
-import { closeHiddenDictatorRoom, hasHiddenDictatorRecoverySeat, getHiddenDictatorBulkRoomState, getHiddenDictatorChatIdentity, getHiddenDictatorLiveRoomSummaries, getHiddenDictatorRoomCount, registerHiddenDictatorHandlers } from "./games/hidden-dictator/handlers.js";
-import { closeWordArenaRoom, hasWordArenaRecoverySeat, getWordArenaBulkRoomState, getWordArenaChatIdentity, getWordArenaLiveRoomSummaries, getWordArenaRoomCount, registerWordArenaHandlers } from "./games/word-arena/handlers.js";
-import { closeClassicRoom, hasClassicRecoverySeat, getClassicBulkRoomState, getClassicChatIdentity, getClassicLiveRoomSummaries, getClassicRoomCount, registerClassicTableHandlers } from "./games/classic-table/handlers.js";
-import { closeAyoRoom, hasAyoRecoverySeat, getAyoBulkRoomState, getAyoChatIdentity, getAyoLiveRoomSummaries, getAyoRoomCount, registerAyoHandlers } from "./games/ayo/handlers.js";
-import { hasSparRecoverySeat, getSparBulkRoomState, closeSparRoom, getSparChatIdentity, getSparLiveRoomSummaries, getSparRoomCount, registerSparHandlers } from "./games/spar/handlers.js";
-import { closeWordBoardRoom, hasWordBoardRecoverySeat, getWordBoardBulkRoomState, getWordBoardChatIdentity, getWordBoardLiveRoomSummaries, getWordBoardRoomCount, registerWordBoardHandlers } from "./games/word-board/handlers.js";
-import { closeBlackjackRoom, hasBlackjackRecoverySeat, getBlackjackBulkRoomState, getBlackjackChatIdentity, getBlackjackLiveRoomSummaries, getBlackjackRoomCount, registerBlackjackHandlers } from "./games/blackjack/rebuild.js";
-import { closeWhotRoom, hasWhotRecoverySeat, getWhotBulkRoomState, getWhotChatIdentity, getWhotLiveRoomSummaries, getWhotRoomCount, registerWhotHandlers } from "./games/whot/rebuild.js";
+import { closePokerRoom, hasPokerRecoverySeat, hasPokerReservedAccount, getPokerBulkRoomState, getPokerChatIdentity, getPokerLiveRoomSummaries, getPokerRoomCount, registerPokerHandlers } from "./games/poker/handlers.js";
+import { closeLudoRoom, hasLudoRecoverySeat, hasLudoReservedAccount, getLudoBulkRoomState, getLudoChatIdentity, getLudoLiveRoomSummaries, getLudoRoomCount, registerLudoHandlers } from "./games/ludo/handlers.js";
+import { closeConnectFourRoom, hasConnectFourRecoverySeat, hasConnectFourReservedAccount, getConnectFourCouchReservation, getConnectFourCouchAccounts, getConnectFourBulkRoomState, getConnectFourChatIdentity, getConnectFourLiveRoomSummaries, getConnectFourRoomCount, registerConnectFourHandlers, loadConnectFourCouchRooms } from "./games/connect-four/handlers.js";
+import { closeHiddenDictatorRoom, hasHiddenDictatorRecoverySeat, hasHiddenDictatorReservedAccount, getHiddenDictatorBulkRoomState, getHiddenDictatorChatIdentity, getHiddenDictatorLiveRoomSummaries, getHiddenDictatorRoomCount, registerHiddenDictatorHandlers } from "./games/hidden-dictator/handlers.js";
+import { closeWordArenaRoom, hasWordArenaRecoverySeat, hasWordArenaReservedAccount, getWordArenaBulkRoomState, getWordArenaChatIdentity, getWordArenaLiveRoomSummaries, getWordArenaRoomCount, registerWordArenaHandlers } from "./games/word-arena/handlers.js";
+import { closeClassicRoom, hasClassicRecoverySeat, hasClassicReservedAccount, getClassicBulkRoomState, getClassicChatIdentity, getClassicLiveRoomSummaries, getClassicRoomCount, registerClassicTableHandlers } from "./games/classic-table/handlers.js";
+import { closeAyoRoom, hasAyoRecoverySeat, hasAyoReservedAccount, getAyoBulkRoomState, getAyoChatIdentity, getAyoLiveRoomSummaries, getAyoRoomCount, registerAyoHandlers } from "./games/ayo/handlers.js";
+import { hasSparRecoverySeat, hasSparReservedAccount, getSparBulkRoomState, closeSparRoom, getSparChatIdentity, getSparLiveRoomSummaries, getSparRoomCount, registerSparHandlers } from "./games/spar/handlers.js";
+import { closeWordBoardRoom, hasWordBoardRecoverySeat, hasWordBoardReservedAccount, getWordBoardBulkRoomState, getWordBoardChatIdentity, getWordBoardLiveRoomSummaries, getWordBoardRoomCount, registerWordBoardHandlers } from "./games/word-board/handlers.js";
+import { closeBlackjackRoom, hasBlackjackRecoverySeat, hasBlackjackReservedAccount, getBlackjackBulkRoomState, getBlackjackChatIdentity, getBlackjackLiveRoomSummaries, getBlackjackRoomCount, registerBlackjackHandlers } from "./games/blackjack/rebuild.js";
+import { closeWhotRoom, hasWhotRecoverySeat, hasWhotReservedAccount, getWhotBulkRoomState, getWhotChatIdentity, getWhotLiveRoomSummaries, getWhotRoomCount, registerWhotHandlers } from "./games/whot/rebuild.js";
 import { finalizeSession, getSessionArchiveStatus } from "./platform/sessionArchive.js";
 import { APP_VERSION } from "../../shared/version.js";
 import { normaliseHgrPublicOrigin } from "./platform/publicOrigin.js";
@@ -521,7 +523,7 @@ const getMegaBoardLiveRoomSummaries = () => [...rooms.values()]
     spectatable: room.started,
   }));
 
-const authoritativeRoomCount = () => getMegaBoardLiveRoomCount() + getPokerRoomCount() + getBlackjackRoomCount() + getWhotRoomCount() + getLudoRoomCount() + getConnectFourRoomCount() + getHiddenDictatorRoomCount() + getWordArenaRoomCount() + getClassicRoomCount() + getAyoRoomCount() + getSparRoomCount() + getWordBoardRoomCount();
+const authoritativeRoomCount = () => getMegaBoardLiveRoomCount() + getPokerRoomCount() + getBlackjackRoomCount() + getWhotRoomCount() + getLudoRoomCount() + getConnectFourRoomCount() + getHiddenDictatorRoomCount() + getWordArenaRoomCount() + getClassicRoomCount() + getAyoRoomCount() + getSparRoomCount() + getWordBoardRoomCount() + getTicTacToeCouchRoomCount();
 configureMaintenanceRoomCount(authoritativeRoomCount);
 const getBulkRoomState = () => {
   const mega = [...rooms.values()];
@@ -530,7 +532,7 @@ const getBulkRoomState = () => {
     getSoloTournamentBoundRoom(room.code) || getGuildFixtureBoundRoom(room.code)).length;
   const states = [ { count: megaOpen.length, protected: megaProtected,
     rooms: megaOpen.map(room => ({ game: "mega-board", code: room.code, createdAt: room.createdAt, startedAt: room.gameState?.gameStartedAt ?? null })) },
-    getPokerBulkRoomState(), getLudoBulkRoomState(), getConnectFourBulkRoomState(), getHiddenDictatorBulkRoomState(), getWordArenaBulkRoomState(), getClassicBulkRoomState(), getAyoBulkRoomState(), getSparBulkRoomState(), getWordBoardBulkRoomState(), getBlackjackBulkRoomState(), getWhotBulkRoomState() ];
+    getPokerBulkRoomState(), getLudoBulkRoomState(), getConnectFourBulkRoomState(), getHiddenDictatorBulkRoomState(), getWordArenaBulkRoomState(), getClassicBulkRoomState(), getAyoBulkRoomState(), getSparBulkRoomState(), getWordBoardBulkRoomState(), getBlackjackBulkRoomState(), getWhotBulkRoomState(), getTicTacToeCouchBulkRoomState() ];
   const targets = states.flatMap(state => state.rooms);
   const snapshotId = createHash("sha256").update(JSON.stringify(targets.map(room => JSON.stringify([room.game, room.code, room.createdAt, room.startedAt])).sort())).digest("hex");
   return { count: targets.length, protected: states.reduce((total, state) => total + state.protected, 0), snapshotId, targets };
@@ -560,6 +562,7 @@ async function closeMegaBoardRoom(code: string, createdAt: number, reason: strin
 }
 function closeRoomByIdentity(game: string, code: string, createdAt: number, reason: string): Promise<boolean> {
     if (game === "mega-board") return closeMegaBoardRoom(code, createdAt, reason);
+    if (game === "tic-tac-toe") return closeTicTacToeCouchRoom(io, code, createdAt, reason);
     if (game === "ludo") return closeLudoRoom(io, code, createdAt, reason);
     if (game === "connect-four") return closeConnectFourRoom(io, code, createdAt, reason);
     if (game === "poker") return closePokerRoom(io, code, createdAt, reason);
@@ -573,10 +576,7 @@ function closeRoomByIdentity(game: string, code: string, createdAt: number, reas
     if (game === "spar") return closeSparRoom(io, code, createdAt, reason);
     return Promise.resolve(false);
 }
-configureAccountAdminRuntimeControls({
-  getRoomCount: authoritativeRoomCount,
-  getBulkRoomState: publicBulkRoomState,
-  getLiveRooms: () => [
+const getAllLiveRoomSummaries = () => [
     ...getMegaBoardLiveRoomSummaries(),
     ...getPokerLiveRoomSummaries(),
     ...getBlackjackLiveRoomSummaries(),
@@ -589,7 +589,28 @@ configureAccountAdminRuntimeControls({
     ...getAyoLiveRoomSummaries(),
     ...getSparLiveRoomSummaries(),
     ...getWordBoardLiveRoomSummaries(),
-  ],
+];
+// Include recoverable, disconnected seats instead of relying on social presence.
+const hasReservedGame = (accountId: string, exceptCouchCode?: string): boolean =>
+  [...rooms.values()].some(room => room.gameState?.phase !== "finished" && roomHasReservedAccount(room.players, accountId)) ||
+  hasPokerReservedAccount(accountId) ||
+  hasLudoReservedAccount(accountId) ||
+  hasConnectFourReservedAccount(accountId, exceptCouchCode) ||
+  hasHiddenDictatorReservedAccount(accountId) ||
+  hasWordArenaReservedAccount(accountId) ||
+  hasClassicReservedAccount(accountId) ||
+  hasAyoReservedAccount(accountId) ||
+  hasSparReservedAccount(accountId) ||
+  hasWordBoardReservedAccount(accountId) ||
+  hasBlackjackReservedAccount(accountId) ||
+  hasWhotReservedAccount(accountId) ||
+  hasTicTacToeCouchReservation(accountId, exceptCouchCode);
+const registerCouchSocket = createCouchSocketRegistration(io, accountId => hasReservedGame(accountId));
+configureAccountAdminRuntimeControls({
+  getRoomCount: authoritativeRoomCount,
+  getTicTacToeControlRooms:()=>getTicTacToeCouchBulkRoomState().rooms,
+  getBulkRoomState: publicBulkRoomState,
+  getLiveRooms: getAllLiveRoomSummaries,
   closeSparRoom: (actor, code, createdAt) => closeSparRoom(io, code, createdAt, `${actor.displayName} closed this Spar room from Control.`),
   closeIndividualRoom: (actor, game, code, createdAt) =>
     closeRoomByIdentity(game, code, createdAt, `${actor.displayName} closed this room from Control.`),
@@ -629,6 +650,32 @@ io.on(
   const clearProgressionIdentity = registerProgressionIdentity(socket.id, () => { const account = getAuthenticatedAccount(socket.request as Request); return account ? { accountId: account.id, beta: progressionBeta } : null; });
   socket.on("platform:progression-mode", (value: { beta?: boolean }) => { progressionBeta = value?.beta === true; socket.data.betaMode = progressionBeta; });
   socket.once("disconnect", clearProgressionIdentity);
+  // Only an active Couch reservation changes ordinary room-entry behavior.
+  // All actual game handlers retain their own authentication/recovery checks.
+  socket.use((packet, next) => {
+    if (process.env.HGR_COUCH_COOP_PILOT !== "1") return next();
+    const [event, payload] = packet;
+    if (typeof event !== "string" || !/^(game|connect-four|ludo|poker|blackjack|whot|hidden-dictator|ayo|spar|word-board|word-game|password|anagrams-race|cheat|dominoes):(create|join|reconnect|start|resume-room|restore-slot)$/.test(event)) return next();
+    const account = getAuthenticatedAccount(socket.request as Request);
+    if (!account) return next();
+    const roomCode = typeof payload?.code === "string" ? payload.code.trim().toUpperCase() : "";
+    const reservation = getConnectFourCouchReservation(account.id);
+    const sameHostRoom = reservation && reservation.hostAccountId === account.id && reservation.code === roomCode &&
+      (event === "connect-four:start" || event === "connect-four:reconnect");
+    const deny = (reason: string) => {
+      const ack = packet.at(-1);
+      if (typeof ack === "function") { ack({ ok: false, reason }); return; }
+      next(new Error(reason));
+    };
+    if (hasTicTacToeCouchReservation(account.id)) return deny("Finish or leave your Couch Co-op session before entering another game.");
+    if (reservation && !sameHostRoom) return deny("Finish or leave your Couch Co-op session before entering another game.");
+    if (event === "connect-four:start" || event === "connect-four:reconnect") {
+      const accounts = getConnectFourCouchAccounts(roomCode);
+      if (accounts.length && accounts.some(id => hasReservedGame(id, roomCode)))
+        return deny("One of the paired accounts has another unfinished game.");
+    }
+    next();
+  });
   // One bounded, read-only check per connection; credentials are never returned
   // or logged and do not change any game state or account binding.
   let recoveryChecked = false;
@@ -705,12 +752,18 @@ io.on(
   registerClassicTableHandlers(io, socket);
   registerLudoHandlers(io, socket);
   registerConnectFourHandlers(io, socket);
+  registerCouchSocket(socket);
+  registerTicTacToeCouchSockets(io,socket,hasReservedGame);
   registerHiddenDictatorHandlers(io, socket);
   registerWordArenaHandlers(io, socket);
   registerAyoHandlers(io, socket);
   registerSparHandlers(io, socket);
   registerWordBoardHandlers(io, socket);
-  registerLobbyHandlers(io, socket);
+  registerLobbyHandlers(io, socket, undefined, currentSocket => {
+    if (process.env.HGR_COUCH_COOP_PILOT !== "1") return true;
+    const account = getAuthenticatedAccount(currentSocket.request as Request);
+    return !account || (!getConnectFourCouchReservation(account.id) && !hasTicTacToeCouchReservation(account.id));
+  });
   registerMegaSavedGameHandlers(io, socket);
   registerAiLobbyHandlers(io, socket);
   registerOrderHandlers(io, socket);
@@ -735,8 +788,11 @@ io.on(
 );
 
 await loadAccountStore();
+
 await loadPublicAccessState();
 await loadGuildStore();
+await loadConnectFourCouchRooms();
+await loadTicTacToeCouchRooms();
 if (soloTournamentEnabled) {
   // Restore locked Solo lobbies before accepting any real game:start or join events.
   await loadSoloTournamentRegistration();

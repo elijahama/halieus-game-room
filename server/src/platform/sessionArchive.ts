@@ -7,7 +7,7 @@ import { APP_VERSION } from "../../../shared/version.js";
 import { getSessionDataDirectory } from "./dataPaths.js";
 import { recordGuildSessionResult } from "./guilds.js";
 
-export type ArchiveGame = "mega-board" | "poker" | "blackjack" | "whot" | "ludo" | "hidden-dictator" | "connect-four" | "word-game" | "password" | "anagrams-race" | "cheat" | "dominoes" | "ayo" | "spar" | "word-board";
+export type ArchiveGame = "mega-board" | "poker" | "blackjack" | "whot" | "ludo" | "hidden-dictator" | "connect-four" | "word-game" | "password" | "anagrams-race" | "cheat" | "dominoes" | "ayo" | "spar" | "word-board" | "tic-tac-toe";
 export type ArchiveStatus = "completed" | "forfeit-completed" | "host-ended" | "incomplete";
 
 const dataRoot = getSessionDataDirectory();
@@ -164,7 +164,7 @@ async function writeFinalSession(
   // Guilds never own game truth. Once the canonical archive is safely written,
   // project the completed normal HGR room into any matching guild history.
   try {
-    await recordGuildSessionResult(game, code, status, payload, summary);
+    if(game!=="tic-tac-toe" && (payload as {playStyle?:unknown}|null)?.playStyle!=="couch-coop") await recordGuildSessionResult(game, code, status, payload, summary);
   } catch (error) {
     console.error("Guild session result projection failed:", error);
   }

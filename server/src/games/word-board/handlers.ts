@@ -1,4 +1,4 @@
-import { publicProgressionPlayer, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { publicProgressionPlayer, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -111,6 +111,11 @@ export function getWordBoardLiveRoomSummaries():HalieusLiveRoomSummary[]{return 
 export function hasWordBoardRecoverySeat(code: string, token: string): boolean {
   const room = rooms.get(code);
   return !!room && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasWordBoardReservedAccount(accountId: string): boolean {
+  const open = [...rooms.values()].filter(room => room.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getWordBoardBulkRoomState() {
   const open = [...rooms.values()].filter(room => room.phase !== "finished");

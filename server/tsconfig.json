@@ -11,10 +11,13 @@
     "forceConsistentCasingInFileNames": true,
     "sourceMap": true,
     "noEmitOnError": true,
-    "declaration": false
+    "declaration": false,
+    "allowJs": true
   },
   "include": [
     "src/**/*.ts",
-    "../shared/**/*.ts"
+    "../shared/**/*.ts",
+    "src/platform/couchPairing.mjs",
+    "src/platform/couchPairingBoundary.mjs"
   ]
 }

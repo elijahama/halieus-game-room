@@ -24,6 +24,16 @@ export function verifiedRoomAccountIds(
   }
   return [...accountIds];
 }
+/** Internal reservation check includes disconnected recoverable seats. Never expose IDs publicly. */
+export function roomHasReservedAccount(players: ReadonlyArray<{ id: string; isAi?: boolean; hasLeft?: boolean }>, accountId: string): boolean {
+  return players.some(player => {
+    if (player.isAi || player.hasLeft) return false;
+    const stored = (player as typeof player & { progressionIdentity?: Identity; replayAccountId?: string }).progressionIdentity;
+    const live = getProgressionSocketIdentity(player.id);
+    return stored?.accountId === accountId || live?.accountId === accountId ||
+      (player as typeof player & { replayAccountId?: string }).replayAccountId === accountId;
+  });
+}
 /** Mutate server-owned players only, before persistence/archiving. Never infer identity from a name. */
 export function captureProgression(payload: any): void {
   const state = payload?.gameState ?? payload;
@@ -156,6 +166,9 @@ async function rebuildFromArchive(accountId: string): Promise<PlayerProgression>
     sessions.add(record.sessionId);
 
     const state = record.state?.gameState ?? record.state;
+    // Shared-screen outcomes are recorded, but competitive and lifetime awards
+    // remain excluded until an explicit Couch Co-op rewards policy is approved.
+    if (state?.playStyle === "couch-coop") continue;
     const players = state?.players ?? [];
     if (!Array.isArray(players) || players.some((p: any) => p.progressionIdentity?.beta || /^\[BETA\]/i.test(String(p.name))) || state.outcome?.countsAsCompletedPlay === false) continue;
 

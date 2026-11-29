@@ -1,4 +1,4 @@
-import {captureProgression, verifiedRoomAccountIds } from "../../platform/progression.js";
+import {captureProgression, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -444,6 +444,11 @@ export function getClassicLiveRoomSummaries(): HalieusLiveRoomSummary[] {
 export function hasClassicRecoverySeat(game: ClassicGameId, code: string, token: string): boolean {
   const room = rooms.get(code);
   return !!room && room.game === game && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasClassicReservedAccount(accountId: string): boolean {
+  const open = [...rooms.values()].filter(room => room.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getClassicBulkRoomState() {
   const open = [...rooms.values()].filter(room => room.phase !== "finished");

@@ -1,4 +1,4 @@
-import { verifiedRoomAccountIds } from "../../platform/progression.js";
+import { roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -724,6 +724,11 @@ export function getPokerLiveRoomSummaries(): HalieusLiveRoomSummary[] {
 export function hasPokerRecoverySeat(code: string, token: string): boolean {
   const room = pokerRooms.get(code);
   return !!room && room.players.some(player => !player.isAi && player.reconnectToken === token);
+}
+/** Internal only: unfinished room reservations include disconnected seats. */
+export function hasPokerReservedAccount(accountId: string): boolean {
+  const open = [...pokerRooms.values()].filter(room => !room.started || room.hand.phase !== "finished");
+  return open.some(room => roomHasReservedAccount(room.players, accountId));
 }
 export function getPokerBulkRoomState() {
   const open = [...pokerRooms.values()].filter(room => !room.started || room.hand.phase !== "finished");

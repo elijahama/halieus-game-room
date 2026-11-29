@@ -37,6 +37,8 @@ export interface ConnectFourActionLogEntry {
 }
 
 export interface ConnectFourPublicState {
+  playStyle?: "couch-coop";
+  couchConsentWithdrawn?: boolean;
   code: string;
   createdAt: number;
   startedAt: number | null;

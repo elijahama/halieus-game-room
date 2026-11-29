@@ -61,6 +61,7 @@ export function registerLobbyHandlers(
   io: Server,
   socket: Socket,
   loadCosmetics = roomCosmeticState,
+  canCommitCreation: (socket: Socket) => boolean = () => true,
 ): void {
   socket.on("game:set-match-mode", (payload: { code: string; createdAt: number; mode: string }, acknowledge: (response: GameResponse) => void) => {
     if (typeof acknowledge !== "function") return;
@@ -247,6 +248,9 @@ export function registerLobbyHandlers(
         clearTimeout(cosmeticDeadline);
       }
       if (socket.connected === false) { acknowledge({ ok: false, reason: "Connection lost. Reconnect and try again." }); return; }
+      // Account pairing may have committed while the cosmetic lookup was pending.
+      // Recheck immediately before room insertion, not just at socket ingress.
+      if (!canCommitCreation(socket)) { acknowledge({ ok: false, reason: "Finish or leave your Couch Co-op session before entering another game." }); return; }
       if (acknowledgeExisting()) return;
       const reconnectToken = createRecoveryKey();
       const now = Date.now();

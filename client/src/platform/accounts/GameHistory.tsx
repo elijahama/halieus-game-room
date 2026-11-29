@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { accountApi } from "./api";
+import { TicTacToeReplayViewer } from "../../games/tic-tac-toe/TicTacToeReplayViewer";
 import { MegaReplayViewer } from "../../games/mega-board/components/MegaReplayViewer";
 import type { HgrGameReplayArchive } from "../../../../shared/platform/game-replay";
 import type { GameActivityEntry } from "../../../../shared/games/mega-board/game-state";
@@ -75,14 +76,14 @@ export function GameHistory() {
     }}>Game History {open ? "−" : "+"}</button>
     {open && <div className="hgr-history-content">
       <h3>Completed matches</h3>
-      <p>Recorded Mega Board matches appear here. Other games are being added separately.</p>
+      <p>Recorded matches appear here when their game supports verified history.</p>
       <button type="button" disabled={busy} onClick={() => void load()}>Refresh history</button>
       {busy && <p role="status">Loading…</p>}
       {error && <p role="alert">{error}</p>}
       {!busy && !matches.length && <p>No recorded matches yet. Only matches recorded after this feature is installed are available.</p>}
       <ul className="hgr-history-matches">{matches.map(match => <li key={match.id}>
         <button type="button" disabled={busy} onClick={() => void select(match.id)}>
-          <strong>{match.gameId === "mega-board" ? "Mega Board" : match.gameId}</strong>
+          <strong>{match.gameId === "mega-board" ? "Mega Board" : match.gameId === "tic-tac-toe" ? "Tic-Tac-Toe" : match.gameId}</strong>
           <span>{new Date(match.finishedAt).toLocaleString()}</span>
           <span>{match.players.map(player => player.name).join(", ")}</span>
           {match.truncated && <small>Partial checkpoint replay</small>}
@@ -93,14 +94,14 @@ export function GameHistory() {
         <h3>Match report</h3>
         <p>{archive.players.map(player => `${player.name}: ${player.result ?? "Finished"}`).join(" · ")}</p>
         <p>{archive.events.length} recorded actions · {archive.track.frames.length} checkpoints · {Math.max(0, Math.round((archive.finishedAt - archive.startedAt) / 60000))} minutes</p>
-        <p role="note">{archive.track.truncated ? "Partial replay: earlier checkpoints are no longer retained." : "Shows retained checkpoints and recorded events; this is not a full deterministic game recording."}</p>
+        <p role="note">{archive.track.kind==="tic-tac-toe-board" ? "Reconstructed board from the complete verified move sequence." : archive.track.truncated ? "Partial replay: earlier checkpoints are no longer retained." : "Shows retained checkpoints and recorded events; this is not a full deterministic game recording."}</p>
         <div className="hgr-history-actions">
           <button type="button" onClick={() => void download("json")}>Download JSON</button>
           <button type="button" onClick={() => void download("text")}>Download text</button>
         </div>
         {archive.track.kind === "mega-board-checkpoints"
           ? <MegaReplayViewer key={selected!.id} frames={archive.track.frames} activity={activity} roomCode={archive.roomCode} />
-          : <ol>{archive.events.map(event => <li key={event.sequence}>{event.description}</li>)}</ol>}
+          : <>{archive.track.kind==="tic-tac-toe-board"&&<TicTacToeReplayViewer key={selected!.id} track={archive.track}/>}<ol>{archive.events.map(event => <li key={event.sequence}>{event.description}</li>)}</ol></>}
       </section>}
       <details className="hgr-history-import"><summary>Paste or upload a game report</summary>
         <p>Review a text report from any game. Imported reports stay in this browser view and do not change verified history or ratings. Text alone cannot recreate visual checkpoints.</p>

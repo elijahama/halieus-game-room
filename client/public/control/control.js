@@ -5,6 +5,7 @@
     account: null,
     snapshot: null,
     rooms: [],
+    ticTacToeRooms: [],
     stats: null,
     health: null,
     samples: [],
@@ -256,9 +257,22 @@
 
   let roomClosureBusy = false;
   let roomListFresh = false;
-  const individuallyClosable = new Set(["spar", "ludo", "connect-four", "poker", "blackjack", "whot", "ayo", "hidden-dictator", "word-board", "cheat", "dominoes", "word-game", "password", "anagrams-race", "mega-board"]);
+  let ticTacToeListFresh = false;
+  const controlRooms=()=>[...state.rooms,...(state.account?.role==="owner"?state.ticTacToeRooms:[])];
+  const roomFresh=room=>room.game==="tic-tac-toe"?ticTacToeListFresh:roomListFresh;
+  async function refreshTicTacToeRooms(){
+    ticTacToeListFresh=false;
+    if(state.account?.role!=="owner"){state.ticTacToeRooms=[];return;}
+    try{
+      const result=await api("/admin/rooms/tic-tac-toe");
+      if(!result?.ok||!Array.isArray(result.rooms))throw Error("Room list unavailable.");
+      state.ticTacToeRooms=result.rooms.filter(r=>r.game==="tic-tac-toe"&&/^[A-F0-9]{12}$/.test(r.code)&&Number.isSafeInteger(r.createdAt)&&r.createdAt>0).map(r=>({game:r.game,gameTitle:"Tic-Tac-Toe",code:r.code,createdAt:r.createdAt,startedAt:r.startedAt,started:r.startedAt!==null,matchMode:"casual",playerCount:2,maximumPlayers:2,spectatorCount:0,humanPlayers:[]}));
+      ticTacToeListFresh=true;
+    }catch{/* Keep last known rows visible, but disable destructive actions. */}
+  }
+  const individuallyClosable = new Set(["spar", "ludo", "connect-four", "poker", "blackjack", "whot", "ayo", "hidden-dictator", "word-board", "cheat", "dominoes", "word-game", "password", "anagrams-race", "mega-board", "tic-tac-toe"]);
   async function closeIndividualRoom(room) {
-    if (state.account?.role !== "owner" || roomClosureBusy || !roomListFresh || !individuallyClosable.has(room.game) || room.matchMode === "ranked") return;
+    if (state.account?.role !== "owner" || roomClosureBusy || !roomFresh(room) || !individuallyClosable.has(room.game) || room.matchMode === "ranked") return;
     if (!window.confirm(`Close ${room.gameTitle} room ${room.code}? This ends only this table, not the server. No winner or Ranked result will be awarded.`)) return;
     roomClosureBusy = true;
     const feedback = $("roomClosureFeedback");
@@ -277,7 +291,7 @@
     } catch (error) {
       feedback.textContent = error instanceof Error ? error.message : "Room closure was not confirmed.";
     } finally {
-      roomListFresh = false;
+      roomListFresh = false;ticTacToeListFresh=false;
       try { await refreshCore(); } finally { roomClosureBusy = false; renderRooms(); }
     }
   }
@@ -307,7 +321,7 @@
     } catch (error) {
       feedback.textContent = error instanceof Error ? error.message : "Room closure was not confirmed.";
     } finally {
-      roomListFresh = false;
+      roomListFresh = false;ticTacToeListFresh=false;
       try { await refreshCore(); } finally { roomClosureBusy = false; renderRooms(); }
     }
   }
@@ -323,13 +337,14 @@
     clear(overview);
     clear(grid);
 
-    if (!state.rooms.length) {
+    const listedRooms=controlRooms();
+    if (!listedRooms.length) {
       overview.appendChild(element("div", "empty-state", "No live rooms right now."));
       grid.appendChild(element("div", "empty-state", "No live rooms right now."));
       return;
     }
 
-    state.rooms.slice(0, 5).forEach((room) => {
+    listedRooms.slice(0, 5).forEach((room) => {
       const row = element("div", "compact-game");
       const copy = element("div");
       copy.append(element("strong", "", room.gameTitle), element("small", "", `Room ${room.code} · ${room.playerCount} players · ${room.spectatorCount || 0} watching`));
@@ -337,11 +352,11 @@
       overview.appendChild(row);
     });
 
-    state.rooms.forEach((room) => {
+    listedRooms.forEach((room) => {
       const card = element("article", "room-card");
       const header = element("header");
       const title = element("div");
-      title.append(element("h3", "", room.gameTitle), element("p", "", `Room ${room.code} · ${room.matchMode || "casual"}`));
+      title.append(element("h3", "", room.gameTitle), element("p", "", `Room ${room.code} · ${room.game==="tic-tac-toe"?"Couch Co-op · Preview":room.matchMode || "casual"}`));
       header.append(title, element("span", "room-state", room.started ? "LIVE" : "LOBBY"));
       const players = element("div", "room-players");
       (room.humanPlayers || []).slice(0, 8).forEach((name) => players.appendChild(element("span", "", name)));
@@ -352,7 +367,7 @@
       if (state.account?.role === "owner" && individuallyClosable.has(room.game) && room.matchMode !== "ranked") {
         const close = element("button", "secondary-action", "Close room");
         close.type = "button";
-        close.disabled = roomClosureBusy || !roomListFresh;
+        close.disabled = roomClosureBusy || !roomFresh(room);
         close.setAttribute("aria-label", `Close ${room.gameTitle} room ${room.code}`);
         close.addEventListener("click", () => void closeIndividualRoom(room));
         card.appendChild(close);
@@ -443,7 +458,7 @@
 
   function updateMetrics() {
     const onlineCount = state.snapshot?.onlineAccountIds?.length ?? 0;
-    const roomCount = state.rooms.length;
+    const roomCount = controlRooms().length;
     const clients = Number(state.health?.connectedClients) || 0;
     const spectators = state.rooms.reduce((sum, room) => sum + (Number(room.spectatorCount) || 0), 0);
     const uptime = formatUptime(state.health?.uptimeSeconds);
@@ -550,6 +565,7 @@
     $("cloudState").querySelector("b").textContent = healthResult.status === "fulfilled" ? "HGR Cloud connected" : "HGR Cloud unavailable";
     $("cloudDetail").textContent = healthResult.status === "fulfilled" ? "Authenticated admin session" : "Unable to reach server";
     $("cloudBadge").textContent = healthResult.status === "fulfilled" ? "Online" : "Offline";
+    await refreshTicTacToeRooms();
     renderAll();
   }
 
@@ -559,13 +575,14 @@
       const roomsResult = await api("/accounts/live-games");
       state.rooms = roomsResult.rooms || [];
       roomListFresh = true;
+      await refreshTicTacToeRooms();
       updateMetrics();
       renderNowPlaying();
       renderRooms();
       $("cloudState").classList.add("is-live");
       $("cloudState").querySelector("b").textContent = "HGR Cloud connected";
     } catch {
-      roomListFresh = false;
+      roomListFresh = false;ticTacToeListFresh=false;
       renderRooms();
       $("cloudState").classList.remove("is-live");
       $("cloudState").querySelector("b").textContent = "HGR Cloud unavailable";
