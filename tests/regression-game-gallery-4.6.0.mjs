@@ -39,7 +39,7 @@ console.log("PASS HGR 4.6 gallery: original assets, optional persistent third la
 
 const megaPicker = read("client/src/platform/components/MegaMatchModePicker.tsx");
 const modeCss = read("client/src/styles/hgr-mega-mode-picker.css");
-const modeGroups = [...home.matchAll(/<div className="match-tabs hgr-mode-choice-group[^"]*" role="group"[\s\S]*?<\/div>/g)];
+const modeGroups = [...home.matchAll(/<div className="match-tabs [^"]*hgr-mode-choice-group[^"]*" role="group"[\s\S]*?<\/div>/g)];
 assert.equal(modeGroups.length, 14, "All existing non-Mega setup mode groups retain consistent cards");
 for (const [group] of modeGroups) {
   for (const [button] of group.matchAll(/<button[\s\S]*?<\/button>/g)) {
