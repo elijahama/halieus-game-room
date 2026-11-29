@@ -21,7 +21,8 @@ assert.match(home,/onClick=\{\(\) => changeGameLibraryView\("tiles"\)\}/,"Tiles 
 assert.match(home,/onClick=\{\(\) => changeGameLibraryView\("list"\)\}/,"List click is functional");
 assert.match(home,/\.filter\(\(game\) => game\.category === group\.id\)/,"Existing categories still used");
 assert.match(home,/onClick=\{\(\) => openCreate\(game\.id\)\}/,"Both views share the existing room-creation action");
-assert.match(home,/FUTURE_GAME_QUEUE\.map/,"In-development roadmap remains visible and noninteractive");
+assert.match(home,/FUTURE_GAME_QUEUE\.filter\(game=>game\.name!=="Tic-Tac-Toe"\|\|!ticTacToeEnabled\)/,"Only a capability-enabled preview leaves the roadmap");
+assert.match(home,/futureGames\.map/,"Remaining in-development roadmap remains visible and noninteractive");
 assert.match(css,/data-game-layout="list"/,"List layout CSS exists");
 assert.match(css,/data-game-layout="tiles"/,"Portrait Tiles must use a genuine compact grid rather than the old horizontal shelf");
 assert.match(css,/grid-auto-flow: row !important/,"List must replace the phone carousel with a vertical flow");
