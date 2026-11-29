@@ -4,13 +4,14 @@ import { randomBytes } from "node:crypto";
 // rate limits and maintenance, and atomically bind the consumed pair to a room.
 // Pending data is process-local; no credentials or browser sessions are stored.
 export class CouchPairingRegistry {
-  constructor({ now = Date.now, generateCode = () => randomBytes(5).toString("hex").toUpperCase(), ttlMs = 300000, maxPending = 256 } = {}) {
+  constructor({ now = Date.now, generateCode = () => randomBytes(5).toString("hex").toUpperCase(), ttlMs = 300000, maxPending = 256, codeInUse = (_code) => false } = {}) {
     if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || !Number.isSafeInteger(maxPending) || maxPending <= 0) throw new Error("Invalid pairing limits");
     this.now = now;
     this.generateCode = generateCode;
     this.ttlMs = ttlMs;
     this.maxPending = maxPending;
     this.pending = new Map();
+    this.codeInUse = codeInUse;
   }
   prune() {
     const now = this.now();
@@ -25,7 +26,7 @@ export class CouchPairingRegistry {
     if (this.pending.size >= this.maxPending) return null;
     for (let i = 0; i < 8; i++) {
       const code = this.generateCode();
-      if (!/^[A-F0-9]{10}$/.test(code) || this.pending.has(code)) continue;
+      if (!/^[A-F0-9]{10}$/.test(code) || this.pending.has(code) || this.codeInUse(code)) continue;
       const expiresAt = this.now() + this.ttlMs;
       this.pending.set(code, {hostAccountId, guestAccountId: null, expiresAt, game, ...(game === "tic-tac-toe" ? {boardSize} : {})});
       return {code, expiresAt};
