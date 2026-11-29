@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import {readFile} from "node:fs/promises";
+
+const original=await readFile(new URL("../client/public/control/control.js",import.meta.url),"utf8");
+const source=original.replace("  void initialise();","  globalThis.__audit={state,refreshTicTacToeRooms,controlRooms,roomFresh};");
+assert.notEqual(source,original);
+let calls=0,failed=false;
+const valid={game:"tic-tac-toe",code:"ABCDEF123456",createdAt:1000,startedAt:2000};
+const context={console,Date,window:{},fetch:async path=>{
+ assert.equal(path,"/admin/rooms/tic-tac-toe");calls++;
+ if(failed)throw Error("offline");
+ return {ok:true,json:async()=>({ok:true,rooms:[valid,{...valid,code:"invalid"},{...valid,createdAt:0},{...valid,game:"ludo"}]})};
+}};
+vm.runInNewContext(source,context);
+const {state,refreshTicTacToeRooms,controlRooms,roomFresh}=context.__audit;
+state.account={role:"admin"};
+await refreshTicTacToeRooms();
+assert.equal(calls,0);
+state.account={role:"owner"};
+state.rooms=[{game:"ludo",code:"ABC123"}];
+await refreshTicTacToeRooms();
+assert.equal(calls,1);
+assert.equal(state.rooms.length,1);
+assert.equal(controlRooms().length,2);
+const room=controlRooms()[1];
+assert.equal(room.code,valid.code);assert.equal(room.started,true);assert.equal(roomFresh(room),true);
+failed=true;
+await refreshTicTacToeRooms();
+assert.equal(controlRooms().length,2);assert.equal(roomFresh(room),false);
+state.account={role:"admin"};
+assert.equal(controlRooms().length,1);
+await refreshTicTacToeRooms();
+assert.equal(state.ticTacToeRooms.length,0);assert.equal(calls,2);
+console.log("PASS Tic-Tac-Toe Control owner-only listing, validated identity, separation from public room list and stale-list close protection");
