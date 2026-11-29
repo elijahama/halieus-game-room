@@ -2,8 +2,8 @@ import type { Server, Socket } from "socket.io";
 import type { Request } from "express";
 import { getAuthenticatedAccount, getAccountSummaryById } from "./accounts.js";
 import { getPublicAccessState } from "./publicAccess.js";
-import { bindConnectFourCouchRoom, getConnectFourCouchGuestStatus, withdrawConnectFourCouchConsent } from "../games/connect-four/handlers.js";
-import { bindTicTacToeCouchRoom, ticTacToeCouchEnabled, ticTacToeGuestStatus, withdrawTicTacToeGuest } from "../games/tic-tac-toe/couchSockets.js";
+import { bindConnectFourCouchRoom, getConnectFourCouchGuestStatus, withdrawConnectFourCouchConsent, hasConnectFourCouchPairingCode } from "../games/connect-four/handlers.js";
+import { bindTicTacToeCouchRoom, ticTacToeCouchEnabled, ticTacToeGuestStatus, withdrawTicTacToeGuest, hasTicTacToeCouchPairingCode } from "../games/tic-tac-toe/couchSockets.js";
 import { CouchPairingRegistry } from "./couchPairing.mjs";
 import { createCouchPairingBoundary } from "./couchPairingBoundary.mjs";
 
@@ -12,7 +12,7 @@ type Payload={code?:unknown;game?:unknown;matchMode?:unknown;bestOf?:unknown;boa
 type Context={socket:Socket;source:string;payload:Payload;room?:NonNullable<ReturnType<typeof bindConnectFourCouchRoom>|ReturnType<typeof bindTicTacToeCouchRoom>>};
 type Pair={hostAccountId:string;guestAccountId:string;game:string;boardSize?:number};
 type Reply={ok:boolean;reason?:string;[key:string]:unknown};
-const registry=new CouchPairingRegistry();
+const registry=new CouchPairingRegistry({codeInUse:(code:string)=>hasConnectFourCouchPairingCode(code)||hasTicTacToeCouchPairingCode(code)});
 const statusLimits=new Map<string,{count:number;until:number}>();
 const unavailable=():Reply=>({ok:false,reason:"Pairing unavailable."});
 function codeOf(value:unknown){return typeof value==="string"&&value.length<=11?value.trim().toUpperCase().replace("-",""):"";}
