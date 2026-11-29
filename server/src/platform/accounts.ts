@@ -134,6 +134,7 @@ const authAttempts = new Map<string, { count: number; resetAt: number }>();
 interface AccountAdminRuntimeControls {
   getRoomCount: () => number;
   getLiveRooms: () => HalieusLiveRoomSummary[];
+  getTicTacToeControlRooms?: () => {game:string;code:string;createdAt:number;startedAt:number|null}[];
   getBulkRoomState?: () => { count: number; protected: number; snapshotId: string };
   closeAllRooms: (actor: HalieusAccountSummary, expectedRooms?: number, expectedSnapshotId?: string) => Promise<{ closed: number; reason?: string }>;
   closeSparRoom?: (actor: HalieusAccountSummary, code: string, createdAt: number) => Promise<boolean>;
@@ -1666,6 +1667,12 @@ export function registerAccountRoutes(app: Express): void {
   app.get("/admin/snapshot", (request, response) => {
     if (!requireAdmin(request, response)) return;
     response.json({ ok: true, ...adminSnapshot() });
+  });
+
+  app.get("/admin/rooms/tic-tac-toe", (request,response)=>{
+    if(!requireOwner(request,response))return;
+    response.setHeader("Cache-Control","private, no-store");
+    response.json({ok:true,rooms:adminRuntimeControls?.getTicTacToeControlRooms?.()??[]});
   });
 
   app.get("/admin/rooms/status", (request, response) => {
