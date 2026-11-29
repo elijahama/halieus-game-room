@@ -62,6 +62,7 @@ const MAX_ROOMS=256;
 const CLOSED_TTL=30*60*1000;
 export const ticTacToeCouchEnabled=()=>process.env.HGR_COUCH_COOP_PILOT==="1"&&process.env.HGR_TIC_TAC_TOE_COUCH_DEV==="1";
 function prune(){const now=Date.now();for(const [code,e] of rooms){const s=e.room.snapshot();if(!e.blocked&&!e.archivePending&&!e.archiveRetry&&(s.phase==="finished"||s.phase==="closed")&&now-e.updatedAt>CLOSED_TTL){try{unlinkSync(checkpointPath(code));rooms.delete(code);}catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")rooms.delete(code);else console.error("Tic-Tac-Toe checkpoint cleanup failed",error);}}}}
+export function hasTicTacToeCouchPairingCode(code:string){prune();return [...rooms.values()].some(e=>e.pairingCode===code);}
 function identity(socket:Socket):CouchActor|null{
  const account=getAuthenticatedAccount(socket.request as Request);
  return account?{accountId:account.id,socketId:socket.id,beta:socket.data.betaMode===true}:null;
