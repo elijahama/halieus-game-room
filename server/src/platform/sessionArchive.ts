@@ -164,7 +164,7 @@ async function writeFinalSession(
   // Guilds never own game truth. Once the canonical archive is safely written,
   // project the completed normal HGR room into any matching guild history.
   try {
-    if(game!=="tic-tac-toe") await recordGuildSessionResult(game, code, status, payload, summary);
+    if(game!=="tic-tac-toe" && (payload as {playStyle?:unknown}|null)?.playStyle!=="couch-coop") await recordGuildSessionResult(game, code, status, payload, summary);
   } catch (error) {
     console.error("Guild session result projection failed:", error);
   }
