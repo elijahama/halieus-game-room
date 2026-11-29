@@ -21,6 +21,11 @@ try{
    const mode=page.getByRole("group",{name:"Match mode",exact:true});
    const casual=mode.getByRole("button",{name:/Casual/}),ranked=mode.getByRole("button",{name:/Ranked/}),blitz=mode.getByRole("button",{name:/Blitz/});
    assert.equal(await casual.getAttribute("aria-pressed"),"true");assert.equal(await ranked.getAttribute("aria-disabled"),"true","Ranked locked while AI remain");
+   for(const [button,emoji] of [[casual,"🎮"],[ranked,"🏆"],[blitz,"⚡"]]){
+    assert.equal(await button.locator(".hgr-mode-emoji").innerText(),emoji);
+    assert.doesNotMatch(await button.innerText(),/\b(?:Selected|Available)\b/);
+   }
+   assert.equal(await casual.evaluate(el=>getComputedStyle(el).borderTopWidth),"2px","Selected mode retains outlined card");
    await ranked.focus();await page.keyboard.press("Enter");assert.match(await page.locator(".mega-mode-picker-feedback").innerText(),/Remove AI/);
    await blitz.click();assert.equal(await blitz.getAttribute("aria-pressed"),"true");
    await casual.click();assert.equal(await casual.getAttribute("aria-pressed"),"true");
