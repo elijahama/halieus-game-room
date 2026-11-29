@@ -8,7 +8,7 @@ const {TicTacToeCouchRoom}=await import("../server/src/games/tic-tac-toe/couchRo
 const {finalizeSession,flushFinalSessionWrites}=await import("../server/src/platform/sessionArchive.ts");
 const {createGameHistory}=await import("../server/src/platform/game-history.ts");
 const {buildTicTacToeCouchReplay,recordTicTacToeCouchReplay}=await import("../server/src/games/tic-tac-toe/couchReplay.ts");
-const {serializeHgrReplay}=await import("../shared/platform/game-replay.ts");
+const {serializeHgrReplay,reconstructTicTacToeReplay}=await import("../shared/platform/game-replay.ts");
 const host={accountId:"private-host-account",socketId:"private-host-socket"},guest={accountId:"private-guest-account",socketId:"private-guest-socket"};
 const room=new TicTacToeCouchRoom(host,{game:"tic-tac-toe",boardSize:3,hostAccountId:host.accountId,guestAccountId:guest.accountId},{host:"Host",guest:"Guest"});
 const token=room.hostRecoveryToken(host),history=createGameHistory(join(root,"test-replays"));
@@ -23,6 +23,11 @@ try{
   assert.equal(JSON.stringify(p).includes(token),false);
   assert.equal(JSON.stringify(p).includes(host.socketId),false);
   const replay=buildTicTacToeCouchReplay(p),json=serializeHgrReplay(replay);
+  assert.equal(replay.track.kind,"tic-tac-toe-board");
+  const boards=reconstructTicTacToeReplay(replay.track);assert.equal(boards.length,6);assert.deepEqual(boards.at(-1).board,p.state.board);
+  const corrupt=structuredClone(replay);corrupt.track.frames[1].index=corrupt.track.frames[0].index;
+  assert.throws(()=>serializeHgrReplay(corrupt),/occupied/);
+  const extra=structuredClone(replay);extra.track.frames[0].secret=token;assert.equal(serializeHgrReplay(extra).includes(token),false);
   assert.equal(replay.events.length,5);assert.match(replay.events[0].description,/row 1, column 1/);
   for(const secret of [host.accountId,guest.accountId,token,host.socketId,p.players[0].id])assert.equal(json.includes(secret),false);
   const id=await recordTicTacToeCouchReplay(p,history);
