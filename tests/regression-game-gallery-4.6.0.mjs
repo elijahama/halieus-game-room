@@ -36,3 +36,24 @@ assert.match(prior, /data-game-layout="tiles"/, "Original Tiles CSS stays intact
 assert.equal((entry.match(/import "\.\/styles\/hgr-4\.6-gallery-experiment\.css";/g) ?? []).length, 1,
   "Gallery CSS loads once, after the original theme and library CSS");
 console.log("PASS HGR 4.6 gallery: original assets, optional persistent third layout, room actions, category integrity, theme tokens, no external Miruro code");
+
+const megaPicker = read("client/src/platform/components/MegaMatchModePicker.tsx");
+const modeCss = read("client/src/styles/hgr-mega-mode-picker.css");
+const modeGroups = [...home.matchAll(/<div className="match-tabs hgr-mode-choice-group[^"]*" role="group"[\s\S]*?<\/div>/g)];
+assert.equal(modeGroups.length, 14, "All existing non-Mega setup mode groups retain consistent cards");
+for (const [group] of modeGroups) {
+  for (const [button] of group.matchAll(/<button[\s\S]*?<\/button>/g)) {
+    assert.match(button, /aria-pressed=/);
+    assert.match(button, /hgr-mode-emoji/);
+    assert.doesNotMatch(button, />\s*(Selected|Available)\s*</);
+  }
+}
+assert.match(megaPicker, /🏆/);
+assert.match(megaPicker, /⚡/);
+assert.match(megaPicker, /🎮/);
+assert.doesNotMatch(megaPicker, /["'](?:Selected|Available)["']/);
+assert.match(megaPicker, /aria-pressed=/);
+assert.match(modeCss, /hgr-mode-choice-group/);
+assert.match(gallery, /halieus-skins-grid/);
+assert.match(gallery, /halieus-theme-library-grid/);
+console.log("PASS mobile gallery defaults and consistent emoji mode cards");
