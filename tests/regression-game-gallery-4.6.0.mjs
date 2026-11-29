@@ -12,7 +12,8 @@ const prior = read("client/src/styles/hgr-4.5.5l-library-view.css");
 assert.match(home, /type GameLibraryLayout = "tiles" \| "list" \| "gallery"/, "Gallery is an additional view, not a replacement");
 assert.match(home, /getItem\(GAME_LIBRARY_LAYOUT_KEY\) === "gallery"/, "Remember Gallery opt-in");
 assert.match(home, /getItem\(GAME_LIBRARY_LAYOUT_KEY\) === "list"/, "Preserve saved List preference");
-assert.match(home, /\? "list" : "tiles"/, "Keep Tiles default");
+assert.match(home, /window\.matchMedia\("\(max-width: 980px\)"\)\.matches \? "gallery" : "tiles"/, "Gallery defaults on mobile, Tiles on desktop");
+assert.match(home, /getItem\(GAME_LIBRARY_LAYOUT_KEY\) === "tiles"/, "Preserve an explicitly saved Tiles preference");
 for (const layout of ["tiles", "list", "gallery"]) {
   assert.match(home, new RegExp('gameLibraryView === "' + layout + '"'), layout + " must be selectable");
   assert.match(home, new RegExp('changeGameLibraryView\\("' + layout + '"\\)'), layout + " must work");
@@ -23,7 +24,7 @@ assert.match(home, /GAMES\.filter\(\(game\) => game\.category === group\.id\)/, 
 assert.match(home, /FUTURE_GAME_QUEUE\.filter\(game=>game\.name!=="Tic-Tac-Toe"\|\|!ticTacToeEnabled\)/, "Roadmap items remain non-playable unless the dedicated preview capability is enabled");
 assert.match(home, /const showTicTacToeLibrary = ticTacToeEnabled && filterGameLibrary/, "Search must not unlock the Tic-Tac-Toe preview");
 assert.match(home, /futureGames\.map/, "Remaining roadmap is separate from playable library");
-assert.match(gallery, /data-game-layout="gallery"/, "Gallery CSS must be strictly opt-in");
+assert.match(gallery, /data-game-layout="gallery"/, "Gallery CSS remains scoped to the chosen layout");
 assert.match(gallery, /repeat\(2, minmax\(0, 1fr\)\)/, "Phone Gallery must fit two original posters per row");
 assert.match(gallery, /scroll-snap-type: none !important/, "Gallery uses a proper no-horizontal-scroll grid");
 assert.match(gallery, /var\(--game-card-accent\)/, "Use HGR per-game accents");
