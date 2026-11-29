@@ -61,14 +61,14 @@ export async function loadTicTacToeCouchRooms(){
 const MAX_ROOMS=256;
 const CLOSED_TTL=30*60*1000;
 export const ticTacToeCouchEnabled=()=>process.env.HGR_COUCH_COOP_PILOT==="1"&&process.env.HGR_TIC_TAC_TOE_COUCH_DEV==="1";
-function prune(){const now=Date.now();for(const [code,e] of rooms){const s=e.room.snapshot();if(!e.archivePending&&!e.archiveRetry&&(s.phase==="finished"||s.phase==="closed")&&now-e.updatedAt>CLOSED_TTL){try{unlinkSync(checkpointPath(code));rooms.delete(code);}catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")rooms.delete(code);else console.error("Tic-Tac-Toe checkpoint cleanup failed",error);}}}}
+function prune(){const now=Date.now();for(const [code,e] of rooms){const s=e.room.snapshot();if(!e.blocked&&!e.archivePending&&!e.archiveRetry&&(s.phase==="finished"||s.phase==="closed")&&now-e.updatedAt>CLOSED_TTL){try{unlinkSync(checkpointPath(code));rooms.delete(code);}catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")rooms.delete(code);else console.error("Tic-Tac-Toe checkpoint cleanup failed",error);}}}}
 function identity(socket:Socket):CouchActor|null{
  const account=getAuthenticatedAccount(socket.request as Request);
  return account?{accountId:account.id,socketId:socket.id,beta:socket.data.betaMode===true}:null;
 }
 function available(){return ticTacToeCouchEnabled()&&!getPublicAccessState().closed;}
 export function hasTicTacToeCouchReservation(id:string,exceptCode?:string){
- return [...rooms.values()].some(e=>e.room.code!==exceptCode&&e.room.reserves(id));
+ return [...rooms.values()].some(e=>e.room.code!==exceptCode&&(e.room.reserves(id)||(e.blocked&&e.room.accountIds().includes(id))));
 }
 export function bindTicTacToeCouchRoom(socket:Socket,pair:CouchPair,names:{host:string;guest:string},pairingCode:string){
  if(!available())return null;
@@ -88,7 +88,7 @@ function push(io:Server,e:Entry){e.updatedAt=Date.now();if(e.hostSocketId)io.to(
 export function ticTacToeGuestStatus(pairingCode:string,id:string){
  prune();
  const e=[...rooms.values()].find(e=>e.pairingCode===pairingCode&&e.room.accountIds()[1]===id);
- if(!e)return null;const s=e.room.snapshot();return {roomCode:e.room.code,withdrawn:s.consentWithdrawn,phase:s.phase};
+ if(!e)return null;const s=e.room.snapshot();return {roomCode:e.room.code,withdrawn:s.consentWithdrawn&&!e.blocked,phase:s.phase};
 }
 export function withdrawTicTacToeGuest(io:Server,socket:Socket,roomCode:string){
  const actor=identity(socket),e=rooms.get(roomCode);if(!actor||actor.beta||!e||e.room.accountIds()[1]!==actor.accountId)return false;
@@ -106,7 +106,7 @@ export function registerTicTacToeCouchSockets(io:Server,socket:Socket,hasReserve
   try{
    if(action==="recover"){
     if(typeof p.token!=="string"||p.token.length!==48||!bothAvailable())return ack(reject());
-    const state=e.room.recover(actor,p.token);e.hostSocketId=socket.id;commit(e);push(io,e);return ack({ok:true,state});
+    const state=e.room.recover(actor,p.token);e.hostSocketId=socket.id;commit(e);if(e.terminalStatus)void saveTerminal(e,e.terminalStatus).catch(error=>console.error("Tic-Tac-Toe recovery archive failed",error));push(io,e);return ack({ok:true,state});
    }
    if(!e.room.isHost(actor))return ack(reject());
    if(e.blocked){commit(e);if(e.terminalStatus)void saveTerminal(e,e.terminalStatus).catch(error=>console.error("Tic-Tac-Toe archive retry failed",error));push(io,e);return ack({ok:false,reason:"Room checkpoint recovered. Retry your action."});}
@@ -134,7 +134,9 @@ export function getTicTacToeCouchBulkRoomState(){
 export function getTicTacToeCouchRoomCount(){return getTicTacToeCouchBulkRoomState().count;}
 export async function closeTicTacToeCouchRoom(io:Server,code:string,createdAt:number,_reason:string):Promise<boolean>{
  const e=rooms.get(code);
- if(!e||e.room.createdAt!==createdAt||!["lobby","playing"].includes(e.room.snapshot().phase))return false;
+ if(!e||e.room.createdAt!==createdAt)return false;
+ if(e.blocked&&e.terminalStatus==="incomplete"){commit(e);push(io,e);await saveTerminal(e,"incomplete");return true;}
+ if(!["lobby","playing"].includes(e.room.snapshot().phase))return false;
  e.room.closeByOwner();e.terminalStatus="incomplete";commit(e);push(io,e);
  await saveTerminal(e,"incomplete");return true;
 }
