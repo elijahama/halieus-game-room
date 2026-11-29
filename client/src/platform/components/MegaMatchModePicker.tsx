@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 export type MegaMatchMode = "casual" | "ranked" | "blitz";
 const MODES: MegaMatchMode[] = ["casual", "ranked", "blitz"];
 const LABEL: Record<MegaMatchMode,string> = { casual: "Casual", ranked: "Ranked", blitz: "Blitz" };
+const ICON: Record<MegaMatchMode,string> = { casual: "🎮", ranked: "🏆", blitz: "⚡" };
 export function MegaMatchModePicker({value,onChange,locked={},busy=false,label="Mega Board match type"}:{
  value:MegaMatchMode; onChange:(mode:MegaMatchMode)=>void;
  locked?:Partial<Record<MegaMatchMode,string>>; busy?:boolean; label?:string;
@@ -21,11 +22,8 @@ export function MegaMatchModePicker({value,onChange,locked={},busy=false,label="
      setExplained(null);
      if(!selected)onChange(mode);
     }}>
-     <span className="mega-mode-option-name">{LABEL[mode]}</span>
-     <span className="mega-mode-option-status">
-      {blocked?<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>:selected?<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>:null}
-      {busy?"Updating":blocked?(selected?"Selected · locked":"Locked"):selected?"Selected":"Available"}
-     </span>
+     <span className="mega-mode-option-name"><span className="hgr-mode-emoji" aria-hidden="true">{ICON[mode]}</span> {LABEL[mode]}</span>
+     {blocked&&!busy&&<span className="mega-mode-option-status"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked</span>}
     </button>;
    })}
   </div>
