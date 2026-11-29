@@ -12,7 +12,7 @@ type Payload={code?:unknown;game?:unknown;matchMode?:unknown;bestOf?:unknown;boa
 type Context={socket:Socket;source:string;payload:Payload;room?:NonNullable<ReturnType<typeof bindConnectFourCouchRoom>|ReturnType<typeof bindTicTacToeCouchRoom>>};
 type Pair={hostAccountId:string;guestAccountId:string;game:string;boardSize?:number};
 type Reply={ok:boolean;reason?:string;[key:string]:unknown};
-const registry=new CouchPairingRegistry({codeInUse:(code:string)=>hasConnectFourCouchPairingCode(code)||hasTicTacToeCouchPairingCode(code)});
+const registry=new CouchPairingRegistry({codeInUse:(code:unknown)=>typeof code==="string"&&(hasConnectFourCouchPairingCode(code)||hasTicTacToeCouchPairingCode(code))});
 const statusLimits=new Map<string,{count:number;until:number}>();
 const unavailable=():Reply=>({ok:false,reason:"Pairing unavailable."});
 function codeOf(value:unknown){return typeof value==="string"&&value.length<=11?value.trim().toUpperCase().replace("-",""):"";}
