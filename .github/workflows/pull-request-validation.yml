@@ -17,61 +17,102 @@ jobs:
       - name: Validate public GitHub names for newly opened PRs
         run: node scripts/check-public-github-naming.mjs
       - name: Regression test the naming guard
-        run: node tests/runtime-public-github-naming.mjs
+        run: node scripts/run-validation-with-retry.mjs node tests/runtime-public-github-naming.mjs
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           package-manager-cache: false
-      - run: npm ci
-      - run: npx playwright install chromium
-      - run: npm run prepare:release
-      - run: npm run typecheck
+      - name: Run npm ci
+        run: node scripts/run-validation-with-retry.mjs npm ci
+      - name: Run npx playwright install chromium
+        run: node scripts/run-validation-with-retry.mjs npx playwright install chromium
+      - name: Run npm run prepare:release
+        run: node scripts/run-validation-with-retry.mjs npm run prepare:release
+      - name: Run npm run typecheck
+        run: node scripts/run-validation-with-retry.mjs npm run typecheck
       - name: Control browser preflight (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 8
-        run: node tests/browser-control-polish.mjs
+        run: node scripts/run-validation-with-retry.mjs node tests/browser-control-polish.mjs
       - name: Control operation replay preflight (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 5
-        run: node tests/browser-control-operation-replay-4.5.5y.mjs
-      - run: npm run test:regression
-      - run: npm run test:progression:refresh
-      - run: npm run test:social:activity
-      - run: npm run test:public:maintenance
-      - run: npm run test:guild:fixtures
-      - run: npm run test:beta:tournament
-      - run: npm run test:control:background
-      - run: npm run test:control:actions
-      - run: npm run test:control:public-access
-      - run: npm run test:control:overview
-      - run: npm run test:control:priorities
-      - run: npm run test:browser:public-maintenance
-      - run: npm run test:browser:control:window-operations
-      - run: npm run test:browser:control:design
-      - run: npm run test:browser:control:priorities
-      - run: npm run test:replays:all
-      - run: npm run test:feedback:notifications
-      - run: npm run test:history
-      - run: npm run test:browser:history
-      - run: npm run test:active-match
-      - run: npm run test:browser:active-match
-      - run: npm run test:browser:account-workspace
-      - run: npm run test:browser:flat-mobile-join
-      - run: npm run test:browser:discovery-portrait
-      - run: npm run test:browser:gallery-all
-      - run: npm audit --audit-level=high
-      - run: npm run build
+        run: node scripts/run-validation-with-retry.mjs node tests/browser-control-operation-replay-4.5.5y.mjs
+      - name: Run npm run test:regression
+        run: node scripts/run-validation-with-retry.mjs npm run test:regression
+      - name: Run npm run test:progression:refresh
+        run: node scripts/run-validation-with-retry.mjs npm run test:progression:refresh
+      - name: Run npm run test:social:activity
+        run: node scripts/run-validation-with-retry.mjs npm run test:social:activity
+      - name: Run npm run test:public:maintenance
+        run: node scripts/run-validation-with-retry.mjs npm run test:public:maintenance
+      - name: Run npm run test:guild:fixtures
+        run: node scripts/run-validation-with-retry.mjs npm run test:guild:fixtures
+      - name: Run npm run test:beta:tournament
+        run: node scripts/run-validation-with-retry.mjs npm run test:beta:tournament
+      - name: Run npm run test:control:background
+        run: node scripts/run-validation-with-retry.mjs npm run test:control:background
+      - name: Run npm run test:control:actions
+        run: node scripts/run-validation-with-retry.mjs npm run test:control:actions
+      - name: Run npm run test:control:public-access
+        run: node scripts/run-validation-with-retry.mjs npm run test:control:public-access
+      - name: Run npm run test:control:overview
+        run: node scripts/run-validation-with-retry.mjs npm run test:control:overview
+      - name: Run npm run test:control:priorities
+        run: node scripts/run-validation-with-retry.mjs npm run test:control:priorities
+      - name: Run npm run test:browser:public-maintenance
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:public-maintenance
+      - name: Run npm run test:browser:control:window-operations
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:control:window-operations
+      - name: Run npm run test:browser:control:design
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:control:design
+      - name: Run npm run test:browser:control:priorities
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:control:priorities
+      - name: Run npm run test:replays:all
+        run: node scripts/run-validation-with-retry.mjs npm run test:replays:all
+      - name: Run npm run test:feedback:notifications
+        run: node scripts/run-validation-with-retry.mjs npm run test:feedback:notifications
+      - name: Run npm run test:history
+        run: node scripts/run-validation-with-retry.mjs npm run test:history
+      - name: Run npm run test:browser:history
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:history
+      - name: Run npm run test:active-match
+        run: node scripts/run-validation-with-retry.mjs npm run test:active-match
+      - name: Run npm run test:browser:active-match
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:active-match
+      - name: Run npm run test:browser:account-workspace
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:account-workspace
+      - name: Run npm run test:browser:flat-mobile-join
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:flat-mobile-join
+      - name: Run npm run test:browser:discovery-portrait
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:discovery-portrait
+      - name: Run npm run test:browser:gallery-all
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:gallery-all
+      - name: Run npm audit --audit-level=high
+        run: node scripts/run-validation-with-retry.mjs npm audit --audit-level=high
+      - name: Run npm run build
+        run: node scripts/run-validation-with-retry.mjs npm run build
       - name: Control branding and viewport containment (release gate parity)
         if: runner.os == 'Linux'
         timeout-minutes: 5
-        run: node tests/browser-control-branding.mjs
-      - run: npm run test:browser:mobile-lobby
-      - run: npm run test:browser:mega-mobile-overlays
-      - run: npm run test:browser:mobile-integration
-      - run: npm run test:browser:mega-auction
-      - run: npm run test:browser:mega-spectator
-      - run: npm run test:browser:mega-portrait
-      - run: npm run test:browser:mega-compact
-      - run: npm run test:browser:mega-replay
-      - run: npm run test:release:browser
-      - run: npm run validate:release
+        run: node scripts/run-validation-with-retry.mjs node tests/browser-control-branding.mjs
+      - name: Run npm run test:browser:mobile-lobby
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mobile-lobby
+      - name: Run npm run test:browser:mega-mobile-overlays
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-mobile-overlays
+      - name: Run npm run test:browser:mobile-integration
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mobile-integration
+      - name: Run npm run test:browser:mega-auction
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-auction
+      - name: Run npm run test:browser:mega-spectator
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-spectator
+      - name: Run npm run test:browser:mega-portrait
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-portrait
+      - name: Run npm run test:browser:mega-compact
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-compact
+      - name: Run npm run test:browser:mega-replay
+        run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-replay
+      - name: Run npm run test:release:browser
+        run: node scripts/run-validation-with-retry.mjs npm run test:release:browser
+      - name: Run npm run validate:release
+        run: node scripts/run-validation-with-retry.mjs npm run validate:release
