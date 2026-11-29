@@ -32,7 +32,7 @@ import { registerDisconnectHandler } from "./games/mega-board/handlers/disconnec
 import { registerDepotHandlers } from "./games/mega-board/handlers/depotHandlers.js";
 import { registerGameplayHandlers } from "./games/mega-board/handlers/gameplayHandlers.js";
 import { registerJailHandlers } from "./games/mega-board/handlers/jailHandlers.js";
-import { hasTicTacToeCouchReservation, registerTicTacToeCouchSockets, getTicTacToeCouchBulkRoomState, getTicTacToeCouchRoomCount, closeTicTacToeCouchRoom } from "./games/tic-tac-toe/couchSockets.js";
+import { hasTicTacToeCouchReservation, registerTicTacToeCouchSockets, getTicTacToeCouchBulkRoomState, getTicTacToeCouchRoomCount, closeTicTacToeCouchRoom, loadTicTacToeCouchRooms } from "./games/tic-tac-toe/couchSockets.js";
 import { registerLobbyHandlers } from "./games/mega-board/handlers/lobbyHandlers.js";
 import { registerMegaSavedGameHandlers } from "./games/mega-board/handlers/savedGameHandlers.js";
 import { registerMegaSpaceHandlers } from "./games/mega-board/handlers/megaSpaceHandlers.js";
@@ -788,6 +788,7 @@ io.on(
 );
 
 await loadAccountStore();
+await loadTicTacToeCouchRooms();
 await loadPublicAccessState();
 await loadGuildStore();
 if (soloTournamentEnabled) {
