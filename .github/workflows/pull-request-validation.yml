@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Validate automatic failure recovery
+        run: node tests/runtime-validation-auto-retry.mjs
       - name: Run npm ci
         run: node scripts/run-validation-with-retry.mjs npm ci
       - name: Run npx playwright install chromium
