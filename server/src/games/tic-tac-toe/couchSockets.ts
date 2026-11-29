@@ -1,3 +1,6 @@
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, openSync, fsyncSync, closeSync } from "node:fs";
+import { resolve } from "node:path";
+import { getHalieusDataRoot } from "../../platform/dataPaths.js";
 import type { Server, Socket } from "socket.io";
 import type { Request } from "express";
 import { getAuthenticatedAccount, getAccountSummaryById } from "../../platform/accounts.js";
@@ -7,7 +10,7 @@ import { recordTicTacToeCouchReplay } from "./couchReplay.js";
 import { TicTacToeCouchRoom, type CouchActor, type CouchPair } from "./couchRoom.js";
 
 type Payload=ReturnType<TicTacToeCouchRoom["archivePayload"]>;
-type Entry={room:TicTacToeCouchRoom;pairingCode:string;hostSocketId:string;updatedAt:number;archivePending?:Promise<void>;archiveRetry?:{status:ArchiveStatus;payload:Payload}};
+type Entry={room:TicTacToeCouchRoom;pairingCode:string;hostSocketId:string;updatedAt:number;terminalStatus?:ArchiveStatus;blocked?:boolean;archivePending?:Promise<void>;archiveRetry?:{status:ArchiveStatus;payload:Payload}};
 function saveTerminal(e:Entry,status:ArchiveStatus):Promise<void>{
  if(e.archivePending)return e.archivePending;
  const record=e.archiveRetry??{status,payload:e.room.archivePayload()};e.archiveRetry=record;
@@ -19,10 +22,46 @@ function saveTerminal(e:Entry,status:ArchiveStatus):Promise<void>{
 function saveClosure(e:Entry){if(e.room.snapshot().phase==="closed")void saveTerminal(e,"host-ended").catch(error=>console.error("Tic-Tac-Toe closure archive failed",error));}
 
 const rooms=new Map<string,Entry>();
+const storage=()=>resolve(getHalieusDataRoot()??resolve(process.cwd(),"data"),"couch","tic-tac-toe");
+const checkpointPath=(code:string)=>resolve(storage(),code+".json");
+function persist(e:Entry){
+ const root=storage();mkdirSync(root,{recursive:true,mode:0o700});
+ const path=checkpointPath(e.room.code),temp=path+".tmp";
+ const data=JSON.stringify({version:1,room:e.room.checkpoint(),pairingCode:e.pairingCode,updatedAt:e.updatedAt,terminalStatus:e.terminalStatus??null});
+ const fd=openSync(temp,"w",0o600);
+ try{writeFileSync(fd,data,"utf8");fsyncSync(fd);}finally{closeSync(fd);}
+ renameSync(temp,path);
+}
+function commit(e:Entry){
+ e.updatedAt=Date.now();
+ try{persist(e);e.blocked=false;}catch(error){e.blocked=true;console.error("Tic-Tac-Toe checkpoint write failed",error);throw error;}
+}
+export async function loadTicTacToeCouchRooms(){
+ if(!ticTacToeCouchEnabled())return;
+ mkdirSync(storage(),{recursive:true,mode:0o700});
+ const files=readdirSync(storage()).filter(name=>/^[A-F0-9]{12}\.json$/.test(name));
+ if(files.length>MAX_ROOMS)throw Error("Too many Tic-Tac-Toe recovery checkpoints");
+ for(const name of files){
+  const raw=JSON.parse(readFileSync(resolve(storage(),name),"utf8"));
+  if(raw.version!==1||!Number.isSafeInteger(raw.updatedAt)||raw.updatedAt<=0||!/^[A-F0-9]{10}$/.test(raw.pairingCode))throw Error("Invalid Tic-Tac-Toe checkpoint envelope");
+  const room=TicTacToeCouchRoom.restore(raw.room);
+  if(name!==room.code+".json"||rooms.has(room.code)||[...rooms.values()].some(e=>e.pairingCode===raw.pairingCode))throw Error("Duplicate Tic-Tac-Toe recovery identity");
+  const phase=room.snapshot().phase;
+  const terminalStatus=raw.terminalStatus??undefined;
+  if(phase==="finished"?terminalStatus!=="completed":phase==="closed"?terminalStatus!=="host-ended"&&terminalStatus!=="incomplete":terminalStatus!==undefined)throw Error("Invalid Tic-Tac-Toe terminal checkpoint");
+  const e:Entry={room,pairingCode:raw.pairingCode,hostSocketId:"",updatedAt:raw.updatedAt,terminalStatus};
+  if(room.accountIds().some(id=>room.reserves(id)&&hasTicTacToeCouchReservation(id)))throw Error("Conflicting Tic-Tac-Toe recovery reservations");
+  rooms.set(room.code,e);
+  // Idempotent canonical session and replay writes reconcile crashes between stores.
+  if(terminalStatus)await saveTerminal(e,terminalStatus);
+ }
+ prune();
+}
+
 const MAX_ROOMS=256;
 const CLOSED_TTL=30*60*1000;
 export const ticTacToeCouchEnabled=()=>process.env.HGR_COUCH_COOP_PILOT==="1"&&process.env.HGR_TIC_TAC_TOE_COUCH_DEV==="1";
-function prune(){const now=Date.now();for(const [code,e] of rooms){const s=e.room.snapshot();if(!e.archivePending&&!e.archiveRetry&&(s.phase==="finished"||s.phase==="closed")&&now-e.updatedAt>CLOSED_TTL)rooms.delete(code);}}
+function prune(){const now=Date.now();for(const [code,e] of rooms){const s=e.room.snapshot();if(!e.archivePending&&!e.archiveRetry&&(s.phase==="finished"||s.phase==="closed")&&now-e.updatedAt>CLOSED_TTL){try{unlinkSync(checkpointPath(code));rooms.delete(code);}catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")rooms.delete(code);else console.error("Tic-Tac-Toe checkpoint cleanup failed",error);}}}}
 function identity(socket:Socket):CouchActor|null{
  const account=getAuthenticatedAccount(socket.request as Request);
  return account?{accountId:account.id,socketId:socket.id,beta:socket.data.betaMode===true}:null;
@@ -40,7 +79,8 @@ export function bindTicTacToeCouchRoom(socket:Socket,pair:CouchPair,names:{host:
   const room=new TicTacToeCouchRoom(actor,pair,names);
   if(rooms.has(room.code))return null;
   const result={ok:true,game:"tic-tac-toe" as const,code:room.code,reconnectToken:room.hostRecoveryToken(actor),state:room.snapshot()};
-  rooms.set(room.code,{room,pairingCode,hostSocketId:socket.id,updatedAt:Date.now()});
+  const entry:Entry={room,pairingCode,hostSocketId:socket.id,updatedAt:Date.now()};
+  commit(entry);rooms.set(room.code,entry);
   return result;
  }catch{return null;}
 }
@@ -52,7 +92,7 @@ export function ticTacToeGuestStatus(pairingCode:string,id:string){
 }
 export function withdrawTicTacToeGuest(io:Server,socket:Socket,roomCode:string){
  const actor=identity(socket),e=rooms.get(roomCode);if(!actor||actor.beta||!e||e.room.accountIds()[1]!==actor.accountId)return false;
- try{e.room.withdraw(actor);push(io,e);saveClosure(e);return true;}catch{return false;}
+ try{e.room.withdraw(actor);if(e.room.snapshot().phase==="closed")e.terminalStatus??="host-ended";commit(e);push(io,e);saveClosure(e);return true;}catch{return false;}
 }
 export function registerTicTacToeCouchSockets(io:Server,socket:Socket,hasReservedGame:(id:string,exceptCode?:string)=>boolean){
  const reject=()=>({ok:false,reason:"Tic-Tac-Toe session unavailable."});
@@ -66,18 +106,19 @@ export function registerTicTacToeCouchSockets(io:Server,socket:Socket,hasReserve
   try{
    if(action==="recover"){
     if(typeof p.token!=="string"||p.token.length!==48||!bothAvailable())return ack(reject());
-    const state=e.room.recover(actor,p.token);e.hostSocketId=socket.id;push(io,e);return ack({ok:true,state});
+    const state=e.room.recover(actor,p.token);e.hostSocketId=socket.id;commit(e);push(io,e);return ack({ok:true,state});
    }
    if(!e.room.isHost(actor))return ack(reject());
-   if(action==="withdraw"){const state=e.room.withdraw(actor);push(io,e);saveClosure(e);return ack({ok:true,state});}
+   if(e.blocked){commit(e);if(e.terminalStatus)void saveTerminal(e,e.terminalStatus).catch(error=>console.error("Tic-Tac-Toe archive retry failed",error));push(io,e);return ack({ok:false,reason:"Room checkpoint recovered. Retry your action."});}
+   if(action==="withdraw"){const state=e.room.withdraw(actor);if(state.phase==="closed")e.terminalStatus??="host-ended";commit(e);push(io,e);saveClosure(e);return ack({ok:true,state});}
    if(typeof p.sequence!=="number")return ack(reject());
    if(action==="start"){
     if(e.archivePending||e.archiveRetry){const retry=e.archiveRetry?.status??"completed";void saveTerminal(e,retry).then(()=>ack({ok:false,reason:"Previous result saved. Select Play again."}),()=>ack({ok:false,reason:"Previous result is not yet saved. Try again."}));return;}
     if(!bothAvailable())return ack({ok:false,reason:"One of the paired accounts has another unfinished game."});
-    const state=e.room.start(actor,p.sequence);push(io,e);return ack({ok:true,state});
+    const state=e.room.start(actor,p.sequence);e.terminalStatus=undefined;commit(e);push(io,e);return ack({ok:true,state});
    }
    if(action==="move"&&typeof p.index==="number"){
-    const state=e.room.move(actor,p.index,p.sequence);push(io,e);if(state.phase==="finished"){void saveTerminal(e,"completed").then(()=>ack({ok:true,state}),()=>ack({ok:false,reason:"Result archive unavailable. Retry before rematch.",state}));return;}return ack({ok:true,state});
+    const state=e.room.move(actor,p.index,p.sequence);if(state.phase==="finished")e.terminalStatus="completed";commit(e);push(io,e);if(state.phase==="finished"){void saveTerminal(e,"completed").then(()=>ack({ok:true,state}),()=>ack({ok:false,reason:"Result archive unavailable. Retry before rematch.",state}));return;}return ack({ok:true,state});
    }
    return ack(reject());
   }catch{return ack(reject());}
@@ -94,6 +135,6 @@ export function getTicTacToeCouchRoomCount(){return getTicTacToeCouchBulkRoomSta
 export async function closeTicTacToeCouchRoom(io:Server,code:string,createdAt:number,_reason:string):Promise<boolean>{
  const e=rooms.get(code);
  if(!e||e.room.createdAt!==createdAt||!["lobby","playing"].includes(e.room.snapshot().phase))return false;
- e.room.closeByOwner();push(io,e);
+ e.room.closeByOwner();e.terminalStatus="incomplete";commit(e);push(io,e);
  await saveTerminal(e,"incomplete");return true;
 }
