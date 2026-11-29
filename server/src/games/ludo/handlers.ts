@@ -1,4 +1,4 @@
-import { roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { getProgressionSocketIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -19,6 +19,7 @@ interface LudoPlayer extends LudoPublicPlayer {
 }
 
 interface LudoRoom {
+  isolatedCouchEngine?: boolean;
   code: string;
   createdAt: number;
   startedAt: number | null;
@@ -162,7 +163,7 @@ function conclude(room: LudoRoom, player: LudoPlayer): void {
   for (const other of room.players) if (other.id !== player.id) other.result = `${finishedCount(other)}/4 home`;
   room.status = `${player.name} wins Ludo.`;
   recordAction(room, { playerId: player.id, playerName: player.name, playerIsAi: player.isAi, action: "finish", roll: room.lastRoll, pieceId: null, fromSteps: null, toSteps: null, capturedPlayerIds: [], detail: room.status, aiReason: null });
-  void finalizeSession("ludo", room.code, room.createdAt, "completed", archivePayload(room), { winner: player.name, players: room.players.length, durationMs: Date.now() - room.createdAt, mode: room.matchMode });
+  if(!room.isolatedCouchEngine)void finalizeSession("ludo", room.code, room.createdAt, "completed", archivePayload(room), { winner: player.name, players: room.players.length, durationMs: Date.now() - room.createdAt, mode: room.matchMode });
 }
 function rollForOrder(room: LudoRoom, player: LudoPlayer, aiReason: string | null = null): string | null {
   if (room.phase !== "ordering" || room.currentTurnPlayerId !== player.id || !room.canRoll) return "You cannot roll for order now.";
@@ -301,6 +302,52 @@ function startRoom(room: LudoRoom): string | null {
   room.started = true; room.startedAt = Math.max(Date.now(), (room.startedAt ?? 0) + 1); room.phase = "ordering"; room.orderRound = 1; room.orderContenderPlayerIds = room.players.map((player) => player.id); room.currentTurnPlayerId = room.players[0]?.id ?? null; room.lastRoll = null; room.canRoll = true; room.awaitingMove = false; room.winnerPlayerId = null; room.turnNumber = 0; room.status = `${room.players[0]?.name ?? "First player"} rolls for starting order.`;
   recordAction(room, { playerId: null, playerName: null, playerIsAi: false, action: "table", roll: null, pieceId: null, fromSteps: null, toSteps: null, capturedPlayerIds: [], detail: `Ludo started with ${room.players.length} players using the Halieus Classic preset. Players will roll for starting order.`, aiReason: null });
   return null;
+}
+
+/**
+ * Internal shared-screen rules adapter. Not registered in the live rooms map,
+ * socket catalogue or archive. Caller must establish verified multi-account
+ * consent and cross-game reservations before binding; no synthetic sockets.
+ */
+export function createLudoCouchEngine(hostSocketId:string, roster:readonly {accountId:string;name:string}[]){
+ const hostIdentity=getProgressionSocketIdentity(hostSocketId);
+ if(!hostIdentity||hostIdentity.beta||roster.length<2||roster.length>4||roster[0].accountId!==hostIdentity.accountId||new Set(roster.map(p=>p.accountId)).size!==roster.length||roster.some(p=>!p.accountId||!normaliseName(p.name)))return null;
+ const accountIds=roster.map(p=>p.accountId),createdAt=Date.now(),code=randomBytes(3).toString("hex").toUpperCase(),recoveryToken=randomBytes(24).toString("hex").toUpperCase();
+ const players:LudoPlayer[]=roster.map((p,i)=>({id:"ludo-local-"+randomBytes(16).toString("hex"),reconnectToken:"",name:normaliseName(p.name),isHost:i===0,isAi:false,aiDifficulty:null,isConnected:true,seat:i,colour:COLOURS[i],pieces:piecesFor(COLOURS[i]),finishedCount:0,autopilotEnabled:false,result:null,orderRoll:null}));
+ const room:LudoRoom={isolatedCouchEngine:true,code,createdAt,startedAt:null,updatedAt:createdAt,started:false,phase:"lobby",matchMode:"casual",rulesPreset:"halieus-classic",rules:{...DEFAULT_RULES},players,spectators:new Map(),currentTurnPlayerId:null,orderRound:0,orderContenderPlayerIds:[],lastRoll:null,canRoll:false,awaitingMove:false,winnerPlayerId:null,turnNumber:0,status:"All local accounts paired.",actionSequence:0,actionLog:[]};
+ let transport=hostSocketId,withdrawn=false;
+ const hostAllowed=(socketId:string)=>{const identity=getProgressionSocketIdentity(socketId);return !withdrawn&&transport===socketId&&identity?.accountId===accountIds[0]&&!identity.beta;};
+ function snapshot(){
+   const viewer=transport&&!withdrawn?(room.currentTurnPlayerId??players[0].id):null;
+   return {...structuredClone(publicState(room,viewer,false)),playStyle:"couch-coop" as const,actionSequence:room.actionSequence,hostConnected:!!transport,consentWithdrawn:withdrawn};
+ }
+ function act(socketId:string,sequence:number,action:"start"|"roll"|"move",pieceId?:string){
+   if(!hostAllowed(socketId)||!Number.isSafeInteger(sequence)||sequence!==room.actionSequence)return {ok:false,reason:"Shared-screen host or current action unavailable."};
+   const active=players.find(p=>p.id===room.currentTurnPlayerId);
+   let reason:string|null;
+   if(action==="start")reason=startRoom(room);
+   else if(!active)reason="No active Ludo seat.";
+   else if(action==="roll")reason=room.phase==="ordering"?rollForOrder(room,active):rollFor(room,active);
+   else if(action==="move")reason=movePiece(room,active,pieceId??"");
+   else reason="Invalid action.";
+   if(reason)return {ok:false,reason};
+   room.updatedAt=Date.now();return {ok:true,state:snapshot()};
+ }
+ function disconnect(socketId:string){if(transport===socketId){transport="";players.forEach(p=>p.isConnected=false);}}
+ function recover(socketId:string,key:string){
+   const identity=getProgressionSocketIdentity(socketId);
+   if(withdrawn||!identity||identity.beta||identity.accountId!==accountIds[0]||key!==recoveryToken)return {ok:false,reason:"Recovery unavailable."};
+   transport=socketId;players.forEach(p=>p.isConnected=true);
+   recordAction(room,{playerId:null,playerName:null,playerIsAi:false,action:"table",roll:null,pieceId:null,fromSteps:null,toSteps:null,capturedPlayerIds:[],detail:"Shared screen recovered.",aiReason:null});
+   return {ok:true,state:snapshot()};
+ }
+ function withdraw(socketId:string){
+   const identity=getProgressionSocketIdentity(socketId);
+   if(!identity||identity.beta||!accountIds.includes(identity.accountId))return false;
+   if(!withdrawn){withdrawn=true;room.actionSequence++;if(room.phase!=="finished"){room.phase="finished";room.currentTurnPlayerId=null;room.canRoll=false;room.awaitingMove=false;room.winnerPlayerId=null;room.status="Couch Co-op consent withdrawn.";}}
+   return true;
+ }
+ return {snapshot,act,disconnect,recover,withdraw,recoveryToken,reserves:(accountId:string)=>!withdrawn&&room.phase!=="finished"&&accountIds.includes(accountId)};
 }
 
 export function getLudoRoomCount(): number { return [...rooms.values()].filter((room) => room.phase !== "finished" && (room.players.some((player) => !player.isAi && player.isConnected) || room.spectators.size > 0)).length; }
