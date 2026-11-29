@@ -40,7 +40,7 @@ import { registerOrderHandlers } from "./games/mega-board/handlers/orderHandlers
 import { registerPurchaseHandlers } from "./games/mega-board/handlers/purchaseHandlers.js";
 import { closePokerRoom, hasPokerRecoverySeat, hasPokerReservedAccount, getPokerBulkRoomState, getPokerChatIdentity, getPokerLiveRoomSummaries, getPokerRoomCount, registerPokerHandlers } from "./games/poker/handlers.js";
 import { closeLudoRoom, hasLudoRecoverySeat, hasLudoReservedAccount, getLudoBulkRoomState, getLudoChatIdentity, getLudoLiveRoomSummaries, getLudoRoomCount, registerLudoHandlers } from "./games/ludo/handlers.js";
-import { closeConnectFourRoom, hasConnectFourRecoverySeat, hasConnectFourReservedAccount, getConnectFourCouchReservation, getConnectFourCouchAccounts, getConnectFourBulkRoomState, getConnectFourChatIdentity, getConnectFourLiveRoomSummaries, getConnectFourRoomCount, registerConnectFourHandlers } from "./games/connect-four/handlers.js";
+import { closeConnectFourRoom, hasConnectFourRecoverySeat, hasConnectFourReservedAccount, getConnectFourCouchReservation, getConnectFourCouchAccounts, getConnectFourBulkRoomState, getConnectFourChatIdentity, getConnectFourLiveRoomSummaries, getConnectFourRoomCount, registerConnectFourHandlers, loadConnectFourCouchRooms } from "./games/connect-four/handlers.js";
 import { closeHiddenDictatorRoom, hasHiddenDictatorRecoverySeat, hasHiddenDictatorReservedAccount, getHiddenDictatorBulkRoomState, getHiddenDictatorChatIdentity, getHiddenDictatorLiveRoomSummaries, getHiddenDictatorRoomCount, registerHiddenDictatorHandlers } from "./games/hidden-dictator/handlers.js";
 import { closeWordArenaRoom, hasWordArenaRecoverySeat, hasWordArenaReservedAccount, getWordArenaBulkRoomState, getWordArenaChatIdentity, getWordArenaLiveRoomSummaries, getWordArenaRoomCount, registerWordArenaHandlers } from "./games/word-arena/handlers.js";
 import { closeClassicRoom, hasClassicRecoverySeat, hasClassicReservedAccount, getClassicBulkRoomState, getClassicChatIdentity, getClassicLiveRoomSummaries, getClassicRoomCount, registerClassicTableHandlers } from "./games/classic-table/handlers.js";
@@ -788,9 +788,11 @@ io.on(
 );
 
 await loadAccountStore();
-await loadTicTacToeCouchRooms();
+
 await loadPublicAccessState();
 await loadGuildStore();
+await loadConnectFourCouchRooms();
+await loadTicTacToeCouchRooms();
 if (soloTournamentEnabled) {
   // Restore locked Solo lobbies before accepting any real game:start or join events.
   await loadSoloTournamentRegistration();
