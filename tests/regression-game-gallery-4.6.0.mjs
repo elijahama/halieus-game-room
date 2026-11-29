@@ -20,7 +20,9 @@ for (const layout of ["tiles", "list", "gallery"]) {
 assert.match(home, /data-game-layout=\{gameLibraryView\}/, "Data attribute reaches presentation layer");
 assert.match(home, /onClick=\{\(\) => openCreate\(game\.id\)\}/, "All presentation modes share HGR game-room creation");
 assert.match(home, /GAMES\.filter\(\(game\) => game\.category === group\.id\)/, "Keep original game categories");
-assert.match(home, /FUTURE_GAME_QUEUE\.map/, "Unfinished games remain roadmap only");
+assert.match(home, /FUTURE_GAME_QUEUE\.filter\(game=>game\.name!=="Tic-Tac-Toe"\|\|!ticTacToeEnabled\)/, "Roadmap items remain non-playable unless the dedicated preview capability is enabled");
+assert.match(home, /const showTicTacToeLibrary = ticTacToeEnabled && filterGameLibrary/, "Search must not unlock the Tic-Tac-Toe preview");
+assert.match(home, /futureGames\.map/, "Remaining roadmap is separate from playable library");
 assert.match(gallery, /data-game-layout="gallery"/, "Gallery CSS must be strictly opt-in");
 assert.match(gallery, /repeat\(2, minmax\(0, 1fr\)\)/, "Phone Gallery must fit two original posters per row");
 assert.match(gallery, /scroll-snap-type: none !important/, "Gallery uses a proper no-horizontal-scroll grid");
