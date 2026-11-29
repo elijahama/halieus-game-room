@@ -116,6 +116,10 @@ Ludo adds an isolated internal shared-screen engine with two to four distinct ve
 
 Earlier consolidated run 46219178563 stopped at a third legacy library fixture expecting FUTURE_GAME_QUEUE.map. Updated the fixture to assert the explicit capability filter and separate roadmap. New commits automatically trigger CI; latest results not yet verified. No merge, production deployment, version change or branding edit.
 
+## 4.9.0 release candidate — owner greenlight (29 November 2026)
+
+Owner approved release after exact source head 7422356493c157e410dfd9f3540d53cf04c4ec74 passed all Windows and Ubuntu checks in GitHub Actions run 46285640956. This includes the real Connect Four and Tic-Tac-Toe process-restart tests, visual replay, verified account attribution, owner Control rooms, isolated Ludo engine, automatic bounded validation retries, build and release integrity. The prior recovery regression was resolved by avoiding redundant already-reconciled terminal writes on reconnect. Physical device acceptance and full Ludo/companion integration remain outstanding. Advance VERSION from 4.8.6 to 4.9.0 in this isolated branch only; the canonical generator synchronizes consumer metadata. Require exact versioned-head Windows/Ubuntu CI before merge, followed by canonical main packaging and authenticated Control deployment with active-room, release-identity and rollback guards. Both pilot flags remain disabled by default; this approval is not authorization to enable incomplete features, bypass Control, or run visible owner-PC terminals. No production activation claimed.
+
 ## 4.8.6 candidate stylesheet ordering — 27 November 2026
 
 Both CI platforms passed the corrected game creation fixture and stopped at the protected intro stylesheet ordering assertion. Keep intro viewport hotfix last in main CSS imports, following the new mode picker and desktop scaling CSS. Retain the original safeguard unchanged. Validate actual intro centering and setup/lobby at the existing and reduced viewport sizes before publishing the next candidate.
