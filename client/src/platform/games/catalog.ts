@@ -50,6 +50,9 @@ export const GAME_CATALOG: GameCatalogEntry[] = [
 export const ACTIVE_GAME_CATALOG = GAME_CATALOG.filter((game) => game.status !== "retired");
 export const ACTIVE_GAME_IDS = new Set<GameId>(ACTIVE_GAME_CATALOG.map((game) => game.id));
 
+// Separate capability-gated entry: not an ordinary online/Ranked GameId.
+export const TIC_TAC_TOE_PREVIEW = {id:"tic-tac-toe",name:"Tic-Tac-Toe",subtitle:"3×3 · 4×4 · 5×5 shared-screen play",category:"board",accent:"#2563eb",tone:"connect"} as const;
+
 export const FUTURE_GAME_QUEUE = [
   { name: "Tic-Tac-Toe", subtitle: "3×3 · 4×4 · 5×5 shared-screen play", glyph: "×" },
   { name: "Villagers & Mafia", subtitle: "Social deduction", glyph: "◉" },
