@@ -608,6 +608,7 @@ const hasReservedGame = (accountId: string, exceptCouchCode?: string): boolean =
 const registerCouchSocket = createCouchSocketRegistration(io, accountId => hasReservedGame(accountId));
 configureAccountAdminRuntimeControls({
   getRoomCount: authoritativeRoomCount,
+  getTicTacToeControlRooms:()=>getTicTacToeCouchBulkRoomState().rooms,
   getBulkRoomState: publicBulkRoomState,
   getLiveRooms: getAllLiveRoomSummaries,
   closeSparRoom: (actor, code, createdAt) => closeSparRoom(io, code, createdAt, `${actor.displayName} closed this Spar room from Control.`),
