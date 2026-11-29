@@ -69,5 +69,33 @@ try{
  assert.equal(yes(await pair(g,"status",{code})).status,"withdrawn");
  assert.equal((await action(h,"recover",{code:room.code,token:room.reconnectToken})).ok,false);
  assert.equal((await readHistory(owner)).length,1);
- console.log("PASS authenticated Tic-Tac-Toe restart, seat locking, recovery, replay ownership, rematch and persistent withdrawal");
+ // Connect Four has the same durable identity and no raw recovery token on disk.
+ const c4Invite=yes(await pair(h,"create",{game:"connect-four",matchMode:"casual"}));
+ yes(await pair(g,"request",{code:c4Invite.code,game:"connect-four"}));
+ const c4=yes(await pair(h,"approve",{code:c4Invite.code,bestOf:1})).room;
+ let c4State=c4.state;
+ h.on("connect-four:state",s=>c4State=s);
+ yes(await ack(h,"connect-four:start",{code:c4.code}));
+ const drop=async column=>yes(await ack(h,"connect-four:drop",{code:c4.code,column,expectedActionSequence:c4State.actionLog.at(-1).sequence}));
+ await drop(0);await drop(1);
+ const c4Seats=c4State.players.map(p=>p.id),c4Board=c4State.board,c4Sequence=c4State.actionLog.at(-1).sequence;
+ assert.equal((await readFile(resolve(data,"couch","connect-four",c4.code+".json"),"utf8")).includes(c4.reconnectToken),false);
+ await stop();await boot();h=await connect(owner.cookie);g=await connect(guest.cookie);
+ assert.equal(yes(await pair(g,"status",{code:c4Invite.code})).status,"paired");
+ assert.equal((await ack(g,"connect-four:reconnect",{code:c4.code,reconnectToken:c4.reconnectToken})).ok,false);
+ h.on("connect-four:state",s=>c4State=s);
+ c4State=yes(await ack(h,"connect-four:reconnect",{code:c4.code,reconnectToken:c4.reconnectToken})).state;
+ assert.deepEqual(c4State.players.map(p=>p.id),c4Seats);assert.deepEqual(c4State.board,c4Board);
+ assert.ok(c4State.actionLog.at(-1).sequence>c4Sequence);
+ assert.equal((await ack(h,"connect-four:drop",{code:c4.code,column:0,expectedActionSequence:c4Sequence})).ok,false);
+ for(const col of [0,1,0,1,0])await drop(col);
+ assert.equal(c4State.phase,"finished");assert.equal(c4State.winnerPlayerId,c4Seats[0]);
+ await stop();await boot();h=await connect(owner.cookie);g=await connect(guest.cookie);
+ c4State=yes(await ack(h,"connect-four:reconnect",{code:c4.code,reconnectToken:c4.reconnectToken})).state;
+ assert.equal(c4State.winnerPlayerId,c4Seats[0]);
+ yes(await pair(g,"withdraw",{code:c4Invite.code}));
+ await stop();await boot();h=await connect(owner.cookie);g=await connect(guest.cookie);
+ assert.equal(yes(await pair(g,"status",{code:c4Invite.code})).status,"withdrawn");
+ assert.equal((await ack(h,"connect-four:reconnect",{code:c4.code,reconnectToken:c4.reconnectToken})).ok,false);
+ console.log("PASS authenticated Tic-Tac-Toe and Connect Four restart, seat locking, recovery, result preservation and persistent withdrawal");
 }finally{await stop();await rm(data,{recursive:true,force:true,maxRetries:4,retryDelay:100});}
