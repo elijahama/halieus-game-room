@@ -84,6 +84,14 @@ New completed Tic-Tac-Toe archives use a structured visual replay track with boa
 
 An owner-authenticated, no-store room listing at /admin/rooms/tic-tac-toe returns only active room identities and timestamps, for use with the previously integrated individual close endpoint. It is separate from public discovery to avoid presenting unsupported join/spectate controls. The Control client card, live catalogue promotion, browser/device acceptance, restart recovery and cross-store crash reconciliation remain pending. Added structured replay validation assertions; latest full CI is not yet confirmed. Existing developer flags remain off in production. No deployment, version bump or branding changes.
 
+## 4.9 Tic-Tac-Toe Couch — Control and game library preview (29 November 2026)
+
+Batch 3E adds the owner-only Tic-Tac-Toe room listing to Control's existing room cards and exact-identity confirmed close action. The private developer-room list remains separate from public live-game discovery. A failed listing refresh retains the last known card but disables its close button until the private list is fresh; non-owner accounts do not request the list. Owner bulk room counts and cancellation still include disconnected active developer rooms.
+
+The signed-in, capability-enabled Tic-Tac-Toe preview now appears within the normal Boards library, respects search/category filtering and contributes to the visible result count. It is removed from Coming Next only while the capability is available. It intentionally remains outside ordinary online GameId registration, using the existing dedicated Couch Co-op flow and plain mark glyphs rather than new branding artwork. Both pilot flags remain disabled by default.
+
+Added actual Control-script runtime coverage for owner-only listing, identity validation and stale close protection, plus actual React replay browser coverage of 3x3, 4x4 and 5x5 at 320, 390, 820 and 1440 pixel widths. These tests are included in test:couch but have not yet been confirmed passing at the new head. Batch 3D CI run 46218339345 has passed TypeScript on both Windows and Ubuntu; both regression steps were still running at the checkpoint. Whole-app paired Tic-Tac-Toe acceptance, physical QR checks, restart recovery and cross-store crash reconciliation remain open. No production, version, launcher or branding changes.
+
 ## 4.8.6 candidate stylesheet ordering — 27 November 2026
 
 Both CI platforms passed the corrected game creation fixture and stopped at the protected intro stylesheet ordering assertion. Keep intro viewport hotfix last in main CSS imports, following the new mode picker and desktop scaling CSS. Retain the original safeguard unchanged. Validate actual intro centering and setup/lobby at the existing and reduced viewport sizes before publishing the next candidate.
