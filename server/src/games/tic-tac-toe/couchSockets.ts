@@ -107,7 +107,12 @@ export function registerTicTacToeCouchSockets(io:Server,socket:Socket,hasReserve
   try{
    if(action==="recover"){
     if(typeof p.token!=="string"||p.token.length!==48||!bothAvailable())return ack(reject());
-    const state=e.room.recover(actor,p.token);e.hostSocketId=socket.id;commit(e);if(e.terminalStatus)void saveTerminal(e,e.terminalStatus).catch(error=>console.error("Tic-Tac-Toe recovery archive failed",error));push(io,e);return ack({ok:true,state});
+    const wasBlocked=e.blocked;
+    const state=e.room.recover(actor,p.token);e.hostSocketId=socket.id;commit(e);
+    // Startup already reconciles terminal archives. Retry only an outstanding
+    // write, not a successfully archived result on every transport recovery.
+    if(e.terminalStatus&&(wasBlocked||e.archiveRetry)&&!e.archivePending)void saveTerminal(e,e.terminalStatus).catch(error=>console.error("Tic-Tac-Toe recovery archive failed",error));
+    push(io,e);return ack({ok:true,state});
    }
    if(!e.room.isHost(actor))return ack(reject());
    if(e.blocked){commit(e);if(e.terminalStatus)void saveTerminal(e,e.terminalStatus).catch(error=>console.error("Tic-Tac-Toe archive retry failed",error));push(io,e);return ack({ok:false,reason:"Room checkpoint recovered. Retry your action."});}
