@@ -3,8 +3,11 @@ import { randomBytes } from "node:crypto";
 // Internal pairing primitive only. Callers must supply verified account IDs, enforce
 // rate limits and maintenance, and atomically bind the consumed pair to a room.
 // Pending data is process-local; no credentials or browser sessions are stored.
+/** @param {string} _code @returns {boolean} */
+function noReservedCode(_code) { return false; }
+
 export class CouchPairingRegistry {
-  constructor({ now = Date.now, generateCode = () => randomBytes(5).toString("hex").toUpperCase(), ttlMs = 300000, maxPending = 256, codeInUse = (_code) => false } = {}) {
+  constructor({ now = Date.now, generateCode = () => randomBytes(5).toString("hex").toUpperCase(), ttlMs = 300000, maxPending = 256, codeInUse = noReservedCode } = {}) {
     if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || !Number.isSafeInteger(maxPending) || maxPending <= 0) throw new Error("Invalid pairing limits");
     this.now = now;
     this.generateCode = generateCode;
