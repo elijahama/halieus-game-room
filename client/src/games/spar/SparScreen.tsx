@@ -52,11 +52,14 @@ function CardFace({ card, canPlay = false, disabled = false, onPlay }: {
   </>;
   if (!onPlay) return <span className={`spar-playing-card ${red?"is-red":""}`} title={`${rank} of ${SUIT_NAME[suit]}`}>{content}</span>;
   return <button type="button" className={`spar-playing-card is-hand ${red?"is-red":""} ${canPlay?"is-legal":""}`}
-    disabled={!canPlay || disabled} onClick={() => onPlay(card)}
+    disabled={disabled} onClick={() => onPlay(card)}
     aria-label={`Play ${rank} of ${SUIT_NAME[suit]}`}
-    aria-disabled={!canPlay||disabled} title={!canPlay ? "You must follow suit" : `Play ${rank} of ${SUIT_NAME[suit]}`}>
+    aria-disabled={disabled} title={disabled ? "Wait for your turn" : !canPlay ? "Off-suit: playing this card restarts the round and may incur a penalty" : `Play ${rank} of ${SUIT_NAME[suit]}`}>
     {content}
   </button>;
+}
+function StoneMarks({ count }: {count:number}) {
+  return <span className="spar-held-stones" aria-hidden="true">{Array.from({length:Math.min(5,Math.max(0,count))},(_,i)=><i key={i}/>)}{count>5&&<small>+{count-5}</small>}</span>;
 }
 function PlayerChip({ player, active, isViewer, scoreUnit }: { player:SparPlayer; active:boolean; isViewer:boolean; scoreUnit:string }) {
   return <article className={`spar-seat ${active?"is-active":""} ${isViewer?"is-you":""}`}>
@@ -65,7 +68,7 @@ function PlayerChip({ player, active, isViewer, scoreUnit }: { player:SparPlayer
       <strong>{player.name}{isViewer ? " · You" : ""}</strong>
       <small>{player.isAi ? `${player.aiDifficulty??"normal"} AI` : player.isConnected ? "Connected" : "Disconnected"} · {player.handCount} cards</small>
     </div>
-    <span className="spar-seat-score" aria-label={`${player.stones} ${scoreUnit}`}><b>{player.stones}</b><small>{scoreUnit}</small></span>
+    <span className="spar-seat-score" aria-label={`${player.stones} net ${scoreUnit}${player.penaltyStones?`, ${player.penaltyStones} penalty`: ""}`}><b>{player.stones}</b><small>{scoreUnit}</small>{scoreUnit==="stones"&&<StoneMarks count={player.stones}/>}{Boolean(player.penaltyStones)&&<small>−{player.penaltyStones} penalty</small>}</span>
   </article>;
 }
 function StonePool({ remaining, total }: {remaining:number;total:number}) {
@@ -74,7 +77,7 @@ function StonePool({ remaining, total }: {remaining:number;total:number}) {
     <div className="spar-pool-stones" aria-hidden="true">
       {Array.from({length:Math.min(total,12)},(_,i)=><i key={i} className={i<remaining?"is-available":""}/>)}
     </div>
-    <strong>{remaining} left</strong>
+    <strong>{remaining} / {total} left</strong>
   </div>;
 }
 
@@ -108,7 +111,7 @@ export function SparScreen({
   const viewer = state.players.find(p => p.id === state.viewerPlayerId);
   const isHost = Boolean(viewer?.isHost);
   const canAct = Boolean(viewer && !state.isSpectator && state.phase === "playing"
-    && state.currentTurnPlayerId === viewer.id);
+    && state.currentTurnPlayerId === viewer.id && !state.exchangePending && !state.decisionPaused);
   const canCallBra = Boolean(viewer && !state.isSpectator && state.phase === "bra"
     && state.currentTurnPlayerId === viewer.id && !state.exchangePending);
   const leading = state.plays.length ? sparSuit(state.plays[0].card) : null;
@@ -128,7 +131,7 @@ export function SparScreen({
     const upNext = p.id===next?.id && !active;
     return <article key={p.id} className={`spar-table-seat ${active?"is-active":""} ${upNext?"is-next":""} ${p.id===viewer?.id?"is-you":""}`} data-turn-order={active?"current":upNext?"next":undefined} data-ring-slot={ringSlots[Math.round(i*8/orderedSeats.length)%8]} data-seat-order={i} aria-current={active?"true":undefined}>
       <span className="spar-table-seat-avatar" aria-hidden="true">{p.name.slice(0,1).toUpperCase()}</span>
-      <div className="spar-table-seat-copy"><strong title={p.name}>{p.name}{p.id===viewer?.id?" · You":""}</strong><small>{p.stones} {scoreUnit}{p.id===state.dealerPlayerId?" · D":""}{active?" · Turn":upNext?" · Next":""}{active&&!state.exchangePending&&seconds!==null?" · "+seconds+"s":""}</small></div>
+      <div className="spar-table-seat-copy"><strong title={p.name}>{p.name}{p.id===viewer?.id?" · You":""}</strong><small>{p.stones} {scoreUnit}{p.id===state.dealerPlayerId?" · D":""}{active?" · Turn":upNext?" · Next":""}{active&&!state.exchangePending&&seconds!==null?" · "+seconds+"s":""}</small>{state.scoring==="stones"&&<StoneMarks count={p.stones}/>}</div>
       <span className="spar-card-count" aria-label={`${p.handCount} cards remaining`} title={`${p.handCount} cards remaining`}><i aria-hidden="true"/><b>{p.handCount}</b></span>
     </article>;
   };
@@ -241,10 +244,11 @@ export function SparScreen({
             </div>
           : <div className="spar-hand">
               <div className="spar-hand-header"><strong>{viewer?"Your hand":state.isSpectator?"Spectator view":"Players' hands"} · {state.hand.length} cards</strong>
-                <span>{canAct?(leading?`Follow ${SUIT_NAME[leading]}`:"Lead any card"):(current?`${current.name}'s turn`:"Waiting")}</span></div>
+                <span>{canAct?(leading&&legal.length<state.hand.length?`Follow ${SUIT_NAME[leading]} · highlighted cards`:"Any card may be played"):(current?`${current.name}'s turn`:"Waiting")}</span></div>
               {viewer?<div className={`spar-hand-cards${state.hand.length>5?" is-seven":""}`} role="group" aria-label="Your hand">
                 {state.hand.map(card=><CardFace key={card} card={card} canPlay={canAct&&legal.includes(card)} disabled={!canAct} onPlay={onPlay}/>)}
               </div>:<p className="spar-spectator-note">Private hands remain concealed until each card is played.</p>}
+              {canAct&&leading&&legal.length<state.hand.length&&<small className="spar-suit-warning">Off-suit cards remain selectable. Playing one restarts the round{revokePenalty?` and costs ${revokePenalty} ${scoreUnit}`:""}.</small>}
             </div>}
 
             </div>}
