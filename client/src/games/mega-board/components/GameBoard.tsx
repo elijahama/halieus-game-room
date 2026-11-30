@@ -1609,7 +1609,7 @@ export function GameBoard({
               </div>
             )}
 
-            <div className="centre-roll-readout" style={{ color: theme.mutedText }}>
+            <div className={`centre-roll-readout${currentTurnDice ? " has-dice" : " is-status-only"}`} style={{ color: theme.mutedText }}>
               {currentTurnDice ? (
                 <>
                   <div
