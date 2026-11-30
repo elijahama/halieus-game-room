@@ -2416,3 +2416,13 @@ Owner screenshot showed the text-only Turn in progress readout retaining the dic
 ## Combined post-4.9.1 UI validation — 30 November 2026
 
 PRs #289–#293 passed individual GitHub validation after correcting the lobby scroll-owner test, preserving final intro stylesheet precedence and enforcing compact status padding. Integration branch combines their source and both overlapping spectator test sections without changing the release version or production main. Combined CI and physical device acceptance remain pending. Feedback export #294 is separate until its synchronized cache revision passes validation.
+
+
+## HGR Control read-only feedback export — 30 November 2026
+
+Owner approved a secure feedback export after the live inbox returned HTTP 403 without an authenticated administrator session. The canonical production feedback store is under HALIEUS_DATA_DIR/feedback/feedback.json (documented Oracle root /var/lib/halieus-game-room); the legacy Windows checkout archive is not authoritative. Control > Audit > Development reports exposes an explicit JSON export backed by GET /admin/feedback/export using existing owner/admin authorization, no-store caching, an attachment response and the in-memory authoritative feedback store. Export includes report ID, submission timestamp, source, category, original text, game, application version, status and reply text/timestamp; structured account identities, usernames, room codes and page URLs are omitted. Free text may contain personal data; review before sharing. No report is modified, marked read, or transmitted to a third party by this feature. No new unauthenticated endpoint or direct filesystem exposure. The downloaded JSON can be explicitly supplied for development review. Runtime authorization/nonmutation checks added to feedback notifications fixture. UI/device and CI validation pending; no version bump or deployment.
+
+
+## Combined UI and feedback integration — 30 November 2026
+
+PR #295 passed five-batch integration CI. PR #294 passed after synchronizing Control CSS/JS cache revisions. The feedback export is now integrated into #295, preserving the mobile layout cache revision, existing UI changes and all regression tests. Full six-batch combined CI and device acceptance remain pending; no release or deployment.
