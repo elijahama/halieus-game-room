@@ -2426,3 +2426,8 @@ Owner approved a secure feedback export after the live inbox returned HTTP 403 w
 ## Combined UI and feedback integration — 30 November 2026
 
 PR #295 passed five-batch integration CI. PR #294 passed after synchronizing Control CSS/JS cache revisions. The feedback export is now integrated into #295, preserving the mobile layout cache revision, existing UI changes and all regression tests. Full six-batch combined CI and device acceptance remain pending; no release or deployment.
+
+
+## Spar guidance and live score visibility — 30 November 2026
+
+Owner requested that incorrect-suit cards remain selectable, while correct choices are highlighted. During the viewer's active decision only, allow all held cards to reach the existing authoritative server play handler; retain disabled actions during other turns, pending exchange and paused decisions. Legal cards receive a gold outline; off-suit choices have a warning explaining round restart and configured penalty. Server already restarts the round and deducts the ranked two-stone or custom revoke penalty; no game rules changed. Each table seat and roster entry now displays live net stones, with compact held-stone markers, and roster entries disclose accumulated penalties. Shared pool displays exact remaining/total count, and target/free modes remain point-based. The shared pool retains its current match-header location in this batch; central table placement and physical collision/readability remain separate visual acceptance work. Real Spar browser fixture tests off-suit click routing, legal highlight and per-seat counters. CI pending; no deployment.
