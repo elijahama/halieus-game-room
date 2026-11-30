@@ -2426,3 +2426,8 @@ Owner approved a secure feedback export after the live inbox returned HTTP 403 w
 ## Combined UI and feedback integration — 30 November 2026
 
 PR #295 passed five-batch integration CI. PR #294 passed after synchronizing Control CSS/JS cache revisions. The feedback export is now integrated into #295, preserving the mobile layout cache revision, existing UI changes and all regression tests. Full six-batch combined CI and device acceptance remain pending; no release or deployment.
+
+
+## Mega Board tile-relative label fitting — 30 November 2026
+
+Owner reports long property labels overlapping on regular tablet and PC, including Knightsbridge. Previous viewport-based font floors do not reflect the square board's available area in landscape, scaled desktop or spectator split. Ownable tiles now size name, price and icon relative to their actual content box, with bounded wrapping and separate flex sizing for prices. Preserve tile grid geometry, full names and deed disclosure, colours, developments and interaction. On the smallest board, text may still be too small or clipped; full names remain accessible by tile interaction. Real spectator fixture checks name/price bounds and overlap across landscape tablet and desktop; visual acceptance and CI pending. No release/deployment.
