@@ -20,8 +20,11 @@ try{
     const name=tile.querySelector(".board-space-name"),price=tile.querySelector(".board-space-price");
     if(!name||!price)return [];
     const a=tile.getBoundingClientRect(),b=name.getBoundingClientRect(),c=price.getBoundingClientRect();
-    return b.left<a.left-1||b.right>a.right+1||b.top<a.top-1||c.bottom>a.bottom+1||b.bottom>c.top+1||b.height<=0
-      ? [{name:tile.dataset.spaceName,tile:a.toJSON(),label:b.toJSON(),price:c.toJSON()}]:[];
+    const board=tile.closest(".board-grid").getBoundingClientRect();
+    const clipped=board.width>=500&&(name.scrollHeight>name.clientHeight+1||name.scrollWidth>name.clientWidth+1||price.scrollWidth>price.clientWidth+1);
+    const outside=b.left<a.left-1||b.right>a.right+1||b.top<a.top-1||c.bottom>a.bottom+1||b.bottom>c.top+1||b.height<=0;
+    return outside||clipped
+      ? [{name:tile.dataset.spaceName,boardWidth:board.width,clipped,tile:a.toJSON(),label:b.toJSON(),price:c.toJSON()}]:[];
   }));
   assert.deepEqual(violations,[],"Ownable labels and prices must remain within tile and not overlap");
  }
