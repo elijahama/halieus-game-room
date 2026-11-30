@@ -2431,3 +2431,6 @@ PR #295 passed five-batch integration CI. PR #294 passed after synchronizing Con
 ## Mega Board tile-relative label fitting — 30 November 2026
 
 Owner reports long property labels overlapping on regular tablet and PC, including Knightsbridge. Previous viewport-based font floors do not reflect the square board's available area in landscape, scaled desktop or spectator split. Ownable tiles now size name, price and icon relative to their actual content box, with bounded wrapping and separate flex sizing for prices. Preserve tile grid geometry, full names and deed disclosure, colours, developments and interaction. On the smallest board, text may still be too small or clipped; full names remain accessible by tile interaction. Real spectator fixture checks name/price bounds and overlap across landscape tablet and desktop; visual acceptance and CI pending. No release/deployment.
+
+
+Tile-fitting correction: the landscape spectator fixture measured a 214.73 CSS-pixel board and found zero-height labels due to legacy fixed padding and icons. Ownable tiles now use an isolated copy area with strip-aware absolute insets instead of percentage padding, a minimum one-line label allocation, and optional icons removed only on extremely small tiles. Existing geometry and deed actions remain unchanged; original clipping/overlap assertions retained. Revalidation pending.
