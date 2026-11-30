@@ -1247,6 +1247,54 @@ export function GameBoard({
           const isFreeParking = space.name === "Free Parking";
           const canInspectDeed = isOwnableBoardSpace(space);
           const isInteractiveSpace = true;
+          const spaceCopy = <>
+              {space.position === JAIL_POSITION ? (
+                <div className="jail-corner-visual" aria-label="Jail and Just Visiting">
+                  <span className="jail-cell-zone"><b>JAIL</b></span>
+                  <span className="just-visiting-zone"><b>JUST</b><b>VISITING</b></span>
+                </div>
+              ) : (
+                <>
+                  {getSpaceIcon(space) && (
+                    <span
+                      className="board-space-icon"
+                      aria-hidden="true"
+                    >
+                      {getSpaceIcon(space)}
+                    </span>
+                  )}
+
+                  <strong
+                    className="board-space-name"
+                    style={{
+                      ...styles.spaceName,
+                      fontSize: corner
+                        ? "10px"
+                        : space.name.length >= 20
+                          ? "5.25px"
+                          : space.name.length >= 17
+                            ? "5.65px"
+                            : space.name.length >= 14
+                              ? "6.05px"
+                              : space.name.length >= 11
+                                ? "6.65px"
+                                : "8px",
+                      lineHeight: space.name.length >= 14 ? 1 : space.name.length >= 11 ? 1.04 : 1.12,
+                    }}
+                  >
+                    {space.name}
+                  </strong>
+                </>
+              )}
+
+              {getSpacePrice(space) && (
+                <span className="board-space-price">
+                  {getSpacePrice(space)}
+                </span>
+              )}
+
+          </>;
+
 
           const activateSpace = () => {
             if (busChoiceDistance !== undefined) {
@@ -1355,50 +1403,7 @@ export function GameBoard({
 
               <span className="board-space-number" style={styles.spaceNumber}>{space.position}</span>
 
-              {space.position === JAIL_POSITION ? (
-                <div className="jail-corner-visual" aria-label="Jail and Just Visiting">
-                  <span className="jail-cell-zone"><b>JAIL</b></span>
-                  <span className="just-visiting-zone"><b>JUST</b><b>VISITING</b></span>
-                </div>
-              ) : (
-                <>
-                  {getSpaceIcon(space) && (
-                    <span
-                      className="board-space-icon"
-                      aria-hidden="true"
-                    >
-                      {getSpaceIcon(space)}
-                    </span>
-                  )}
-
-                  <strong
-                    className="board-space-name"
-                    style={{
-                      ...styles.spaceName,
-                      fontSize: corner
-                        ? "10px"
-                        : space.name.length >= 20
-                          ? "5.25px"
-                          : space.name.length >= 17
-                            ? "5.65px"
-                            : space.name.length >= 14
-                              ? "6.05px"
-                              : space.name.length >= 11
-                                ? "6.65px"
-                                : "8px",
-                      lineHeight: space.name.length >= 14 ? 1 : space.name.length >= 11 ? 1.04 : 1.12,
-                    }}
-                  >
-                    {space.name}
-                  </strong>
-                </>
-              )}
-
-              {getSpacePrice(space) && (
-                <span className="board-space-price">
-                  {getSpacePrice(space)}
-                </span>
-              )}
+              {canInspectDeed ? <div className="board-asset-copy">{spaceCopy}</div> : spaceCopy}
 
               {busChoiceDistance !== undefined ? (
                 <span className="movement-preview-badge is-bus-choice" aria-hidden="true">
@@ -1609,7 +1614,7 @@ export function GameBoard({
               </div>
             )}
 
-            <div className="centre-roll-readout" style={{ color: theme.mutedText }}>
+            <div className={`centre-roll-readout${currentTurnDice ? " has-dice" : " is-status-only"}`} style={{ color: theme.mutedText }}>
               {currentTurnDice ? (
                 <>
                   <div
