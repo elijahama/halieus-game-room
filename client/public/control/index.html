@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/control/control-icon.png?v=part26-control-approved2" />
   <link rel="stylesheet" href="/control/control.css?v=4.9.1-room-close-8" />
   <script src="/socket.io/socket.io.js" defer></script>
-  <script src="/control/control.js?v=4.9.1-room-close-8" defer></script>
+  <script src="/control/control.js?v=4.9.1-room-close-8-feedback1" defer></script>
   <script src="/control/development.js?v=development-roadmap-v1" defer></script>
   <script src="/control/release-notice.js?v=control-release-notice-2" defer></script>
   <link rel="stylesheet" href="/control-navigation.css?v=4.8.0-fonts-fullscreen-1" />
@@ -355,6 +355,11 @@
 
     <section class="control-section" data-panel="audit">
       <div class="section-heading-large"><div><p class="eyebrow">AUDIT</p><h2>Administrative activity</h2><p>Recent account and platform administration events.</p></div><button class="secondary-action" id="refreshAudit" type="button">Refresh</button></div>
+      <section class="control-section" aria-labelledby="feedbackExportHeading">
+        <div class="section-heading-large"><div><p class="eyebrow">FEEDBACK</p><h2 id="feedbackExportHeading">Development reports</h2><p>Export the live feedback inbox for review. No reports are changed or marked as read. Account identifiers and room codes are omitted; report text may still contain personal information.</p></div></div>
+        <button class="secondary-action" id="exportFeedback" type="button">Export feedback (JSON)</button>
+        <p id="feedbackExportStatus" role="status" aria-live="polite"></p>
+      </section>
       <div id="auditList" class="audit-list"><div class="empty-state">Loading audit history…</div></div>
     </section>
   </main>
