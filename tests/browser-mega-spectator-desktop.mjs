@@ -16,6 +16,28 @@ try{
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const url="http://127.0.0.1:"+server.address().port;
  browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
 
+ // Tablet landscape, including a touch viewport above the desktop breakpoint.
+ for(const viewport of [{width:844,height:390},{width:960,height:600},{width:1280,height:800}]){
+  const page=await browser.newPage({viewport,hasTouch:true});
+  try{
+   await page.goto(url+"/?compact=spectator&desktop=1&players=8");
+   const filters=page.getByRole("group",{name:"Follow a player"});
+   await filters.waitFor();
+   const g=await page.evaluate(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect().toJSON();
+    return {board:rect(".board-grid"),rail:rect(".mega-spectator-player-rail"),banner:rect(".mega-spectator-banner"),listOverflow:getComputedStyle(document.querySelector(".mega-spectator-player-rail .player-rail-list")).overflowY,overflow:document.documentElement.scrollWidth>innerWidth+1};
+   });
+   assert.ok(g.board.right<=g.rail.left+1&&Math.abs(g.board.width-g.board.height)<3,"Square board beside roster "+JSON.stringify({viewport,g}));
+   assert.ok(g.banner.bottom<=g.board.top+1&&g.banner.height<130,"Compact banner above board "+JSON.stringify(g));
+   assert.equal(g.listOverflow,"auto");assert.equal(g.overflow,false);
+   const last=filters.getByRole("button").last();await last.click();assert.equal(await last.getAttribute("aria-pressed"),"true");
+   await filters.getByRole("button",{name:"All players",exact:true}).click();
+   assert.equal(await filters.getByRole("button",{name:"All players",exact:true}).getAttribute("aria-pressed"),"true");
+   await page.setViewportSize({width:viewport.height,height:viewport.width});
+   const portrait=await page.evaluate(()=>({board:document.querySelector(".board-grid").getBoundingClientRect().bottom,rail:document.querySelector(".mega-spectator-player-rail").getBoundingClientRect().top}));
+   assert.ok(portrait.board<=portrait.rail+1,"Portrait restores stacked view");
+  }finally{await page.close();}
+ }
  for(const viewport of [{width:2048,height:1152},{width:1536,height:864},{width:1280,height:720}]) {
   for(const count of [5,8]) {
    const page=await browser.newPage({viewport});
@@ -36,6 +58,12 @@ try{
     assert.ok(geometry.cards.every(c=>c.height>=90&&c.contentHeight<=c.clientHeight+2),'Player cards must not clip their own content: '+JSON.stringify({viewport,count,geometry}));
     assert.equal(await page.locator(".mega-spectator-mode").evaluate(el=>getComputedStyle(el).overflowY),"auto");
     assert.ok(Math.abs(geometry.board.width-geometry.board.height)<2);
+    const status=page.locator(".centre-roll-readout.is-status-only");
+    assert.equal(await status.count(),1,"No current dice means text-only readout");
+    const pill=await status.evaluate(e=>({height:e.getBoundingClientRect().height,textHeight:e.querySelector("span").getBoundingClientRect().height,width:e.getBoundingClientRect().width,coreWidth:e.closest(".board-centre-core").getBoundingClientRect().width,minHeight:getComputedStyle(e).minHeight}));
+    assert.equal(pill.minHeight,"0px","Text-only status must not reserve dice height");
+    assert.ok(pill.height<=pill.textHeight+12&&pill.width<=pill.coreWidth+1,"Content-sized status pill "+JSON.stringify(pill));
+
     const centre=await page.evaluate(()=>{
      const rect=sel=>document.querySelector(sel).getBoundingClientRect();
      const a=rect(".board-centre-authentic"),b=rect(".board-centre-core"),c=rect(".board-centre-logo");

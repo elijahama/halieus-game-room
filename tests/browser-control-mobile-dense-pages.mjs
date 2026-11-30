@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 const root=resolve(import.meta.dirname,"..");
 const pub=resolve(root,"client/public");
 const baseHtml=await readFile(resolve(pub,"control/index.html"),"utf8");
-assert.match(baseHtml,/mobile-layout\.css\?v=lp-layout-mobile-2/,"Updated PWA mobile CSS URL must invalidate an older browser style cache.");
+assert.match(baseHtml,/mobile-layout\.css\?v=lp-layout-mobile-2-ops1/,"Updated PWA mobile CSS URL must invalidate an older browser style cache.");
 const html=baseHtml.replace(/<script\b[^>]*src=[^>]*><\/script>/gi,"");
 const mainScript=await readFile(resolve(pub,"control/control.js"),"utf8");
 const script=mainScript.replace("  void initialise();",
@@ -86,6 +86,33 @@ try{
       assert.equal(await page.locator(".control-mobile-nav").isVisible(),true,
         name+": bottom nav restored after field loses focus");
       await page.setViewportSize({width,height});
+    }
+    // Exercise real tab handlers; never trigger a maintenance or laptop action.
+    if(width<=700){
+      await page.locator("#operationTabLaptop").click();
+      await noOverflow(page,name+" compact laptop actions");
+      const actions=await page.locator(".operation-grid--laptop button[data-operation]").evaluateAll(es=>es.map(e=>{
+        const box=e.getBoundingClientRect(),icon=e.firstElementChild.getBoundingClientRect(),label=e.querySelector("strong").getBoundingClientRect();
+        return {height:box.height,left:box.left,right:box.right,display:getComputedStyle(e).display,iconRight:icon.right,labelLeft:label.left,disabled:e.disabled};
+      }));
+      assert.equal(actions.length,3);
+      for(const a of actions){
+        assert.equal(a.display,"grid",name+": compact operation layout");
+        assert.ok(a.height>=44&&a.left>=0&&a.right<=width+1&&a.iconRight<=a.labelLeft,name+": touch-safe icon/text columns");
+        assert.equal(a.disabled,true,name+": layout never enables unapproved action");
+      }
+      await page.locator("#operationTabUpdate").click();
+      await noOverflow(page,name+" compact update");
+      const update=page.locator('.operation-grid--software button[data-operation="update"]');
+      assert.equal(await update.evaluate(e=>getComputedStyle(e).display),"grid");
+      assert.equal(await update.isDisabled(),true);
+      if(width===390){
+        await page.setViewportSize({width:844,height:390});
+        await noOverflow(page,"short landscape");
+        const dock=await page.locator(".control-mobile-nav").evaluate(e=>({height:e.getBoundingClientRect().height,bottom:e.getBoundingClientRect().bottom,targets:[...e.querySelectorAll("button")].map(b=>b.getBoundingClientRect().height)}));
+        assert.ok(dock.height<=65&&dock.bottom<=391&&dock.targets.every(h=>h>=44),"landscape dock compact and touch safe");
+        await page.setViewportSize({width,height});
+      }
     }
     // Test long evidence and audit receipts using synthetic read-only content, never write user data.
     await page.evaluate(({longTitle,longToken})=>{

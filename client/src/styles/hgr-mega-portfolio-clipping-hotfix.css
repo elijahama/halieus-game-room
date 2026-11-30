@@ -175,3 +175,109 @@
     overflow: visible !important;
   }
 }
+
+
+/* Compact spectator toolbar. Match metadata already appears in the game header.
+   Keep follow controls individually reachable, including eight-seat rooms. */
+.mega-live-page.mega-spectator-mode > .mega-spectator-banner {
+  box-sizing: border-box;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  padding: 5px 10px !important;
+  gap: 5px 12px !important;
+}
+.mega-spectator-identity {
+  display: flex; align-items: baseline; flex-wrap: wrap;
+  gap: 3px 8px; flex: 0 0 auto; max-width: 100%;
+}
+.mega-live-page .mega-spectator-banner .mega-spectator-identity strong {
+  font-size: .73rem; letter-spacing: .06em;
+}
+.mega-live-page .mega-spectator-banner .mega-spectator-controls {
+  flex: 1 1 390px; flex-wrap: wrap; gap: 4px 10px;
+}
+.mega-live-page .mega-spectator-banner .mega-spectator-current {
+  flex: 0 1 auto; min-width: 0; width: auto;
+  justify-content: flex-start; gap: 3px 6px; overflow-wrap: anywhere;
+}
+.mega-live-page .mega-spectator-banner .mega-spectator-follow-list {
+  flex: 1 1 150px; min-width: 0; max-width: 100%;
+  padding: 2px 2px 3px; overscroll-behavior-x: contain;
+}
+.mega-live-page .mega-spectator-follow-list button {
+  flex: 0 0 auto; min-height: 36px;
+}
+.mega-live-page .mega-spectator-follow-list button:focus-visible {
+  outline: 2px solid currentColor; outline-offset: -2px;
+}
+@media (max-width: 600px) {
+  .mega-live-page .mega-spectator-banner .mega-spectator-controls {
+    flex-basis: 100%;
+  }
+  .mega-live-page .mega-spectator-banner .mega-spectator-current {
+    flex-basis: 100%;
+  }
+}
+/* Landscape tablet: board left, complete portfolios in an independent right
+   scroller. Keep the approved stacked desktop and portrait layouts. */
+@media (orientation: landscape) and (min-width: 760px) and (max-width: 1180px),
+       (orientation: landscape) and (min-width: 760px) and (max-width: 1600px) and (any-pointer: coarse) {
+  .game-page.mega-live-page.mega-spectator-mode {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    padding-bottom: max(12px,env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    gap: 6px !important;
+  }
+  .mega-live-page.mega-spectator-mode > .game-layout.mega-live-layout-v3.mega-spectator-layout {
+    flex: 1 0 0% !important;
+    grid-template-columns: minmax(0,1.45fr) minmax(240px,1fr) !important;
+    grid-template-rows: minmax(0,1fr) !important;
+    align-items: stretch !important;
+    min-height: 220px !important;
+    height: auto !important;
+    max-height: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+  .mega-live-page.mega-spectator-mode .mega-spectator-layout > .board-frame {
+    grid-column: 1 !important; grid-row: 1 !important;
+    align-self: stretch !important;
+    width: 100% !important; height: 100% !important;
+    min-height: 0 !important; max-height: 100% !important;
+    aspect-ratio: auto !important; container-type: size !important;
+    padding: 0 !important; overflow: hidden !important;
+  }
+  .mega-live-page.mega-spectator-mode .mega-spectator-layout .board-grid {
+    width: min(100cqw,100cqh) !important;
+    height: min(100cqw,100cqh) !important;
+    aspect-ratio: 1 / 1 !important;
+  }
+  .mega-live-page.mega-spectator-mode .mega-spectator-layout > .mega-spectator-player-rail {
+    grid-column: 2 !important; grid-row: 1 !important;
+    height: 100% !important; max-height: 100% !important;
+    min-height: 0 !important; overflow: hidden !important;
+    padding: 8px !important;
+  }
+  .mega-live-page.mega-spectator-mode .mega-spectator-player-rail .player-rail-list {
+    flex: 1 1 auto !important; min-height: 0 !important;
+    grid-template-columns: minmax(0,1fr) !important;
+    grid-auto-rows: max-content !important;
+    align-content: start !important; align-items: start !important;
+    height: auto !important; max-height: none !important;
+    overflow-x: hidden !important; overflow-y: auto !important;
+    overscroll-behavior: contain;
+  }
+  .mega-live-page.mega-spectator-mode .mega-spectator-player-rail .player-rail-card {
+    height: auto !important; max-height: none !important;
+    min-height: max-content !important; overflow: visible !important;
+  }
+  .mega-live-page.mega-spectator-mode .mega-spectator-player-rail .player-property-strip {
+    height: auto !important; max-height: none !important; overflow: visible !important;
+  }
+  .mega-live-page .mega-spectator-follow-list button {min-height: 40px}
+}

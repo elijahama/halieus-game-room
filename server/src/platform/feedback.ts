@@ -200,6 +200,30 @@ export function registerFeedbackRoutes(app: Express, getAccount: AccountResolver
     response.json({ count: pending.length, firstId: pending[0]?.id ?? null });
   });
 
+  // Explicit administrator export. No write, notification or status side effects.
+  // Omit structured account identifiers, room codes and URLs from development reports.
+  app.get("/admin/feedback/export", (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    if (!requireAdmin(request, response, hasAdmin, getAccount)) return;
+    const pending = (entry: HalieusFeedbackSummary) => entry.status === "open" || entry.status === "reviewing";
+    const entries = [...store.entries.filter(pending), ...store.entries.filter(entry => !pending(entry))].map(entry => ({
+      id: entry.id,
+      submittedAt: entry.submittedAt,
+      source: entry.source,
+      category: entry.category,
+      details: entry.details,
+      gameId: entry.gameId,
+      gameName: entry.gameName,
+      appVersion: entry.appVersion,
+      status: entry.status,
+      ownerReply: entry.ownerReply ? { message: entry.ownerReply.message, at: entry.ownerReply.at } : null,
+    }));
+    response.setHeader("Content-Disposition", "attachment; filename=hgr-feedback.json");
+    response.json({ schemaVersion: 1, exportedAt: Date.now(), count: entries.length,
+      pendingCount: store.entries.filter(pending).length, entries });
+  });
+
   app.get("/admin/feedback", (request, response) => {
     if (!requireAdmin(request, response, hasAdmin, getAccount)) return;
     const pending = (entry: HalieusFeedbackSummary) => entry.status === "open" || entry.status === "reviewing";
