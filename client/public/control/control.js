@@ -438,6 +438,32 @@
     });
   }
 
+  async function exportFeedback() {
+    const button = $("exportFeedback");
+    const status = $("feedbackExportStatus");
+    if (!button || !status || button.disabled || !["owner", "admin"].includes(state.account?.role)) return;
+    button.disabled = true;
+    status.textContent = "Reading live feedback…";
+    try {
+      const result = await api("/admin/feedback/export");
+      if (result?.schemaVersion !== 1 || !Array.isArray(result.entries) || result.count !== result.entries.length) {
+        throw new Error("Feedback export was not confirmed by the server.");
+      }
+      const blob = new Blob([JSON.stringify(result, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "hgr-feedback-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(link);
+      try { link.click(); } finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      status.textContent = "Export requested: " + result.count + " reports (" + result.pendingCount + " pending).";
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : "Unable to export feedback.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function renderAudit() {
     const list = $("auditList");
     clear(list);
@@ -1136,6 +1162,7 @@
     $("refreshLive")?.addEventListener("click", () => void refreshCore());
     $("closeAllGameRooms")?.addEventListener("click", () => void closeAllGameRooms());
     $("refreshAudit")?.addEventListener("click", () => void refreshCore());
+    $("exportFeedback")?.addEventListener("click", () => void exportFeedback());
     restoreOperationToastLayout();
     bindOperationToastDrag();
     $("operationToastToggle")?.addEventListener("click", () => {
