@@ -80,6 +80,13 @@ try{
    }
    await chat.click();await page.getByRole("region",{name:"Fixture chat"}).waitFor();assert.equal(await page.locator(".spar-side-players").count(),0);assert.equal(await page.locator(".spar-hand-cards").count(),0);assert.ok(await table.isVisible());
    if(!c.spectator){await actions.click();assert.equal(await page.locator(".spar-hand-cards .spar-playing-card").count(),c.seven?7:5);}
+   if(c.device==="desktop"){
+    await page.evaluate(()=>window.sparUpdateScores());
+    await page.waitForFunction(()=>document.querySelector(".spar-pool > strong")?.textContent==="2 / 5 left");
+    assert.equal(await page.locator(".spar-seat-ring .spar-table-seat").first().locator(".spar-held-stones i").count(),2);
+    await players.click();
+    assert.match(await page.locator(".spar-side-players .spar-seat").first().innerText(),/1 penalty/);
+   }
    assert.deepEqual(errors,[],"Browser runtime errors");
    console.log("PASS actual Spar room",JSON.stringify(c));
   }finally{await page.close();}
