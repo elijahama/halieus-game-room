@@ -49,6 +49,8 @@ try{
    const actions=page.getByRole("button",{name:/^Actions/}), players=page.getByRole("button",{name:/^Players/}), chat=page.getByRole("button",{name:"Chat",exact:true});
    assert.equal(await page.locator(".spar-table-seat").count(),c.seats);
    assert.equal(await page.locator(".spar-card-count").count(),c.seats);
+   assert.equal(await page.locator(".spar-seat-ring .spar-held-stones").count(),c.seats);
+   assert.match(await page.locator(".spar-pool > strong").innerText(),/\d+ \/ \d+ left/);
    const slots=await page.locator(".spar-table-seat").evaluateAll(els=>els.map(e=>e.dataset.ringSlot));
    assert.equal(new Set(slots).size,c.seats,"Every player has a distinct perimeter position");assert.equal(slots[0],"bottom");
    if(c.seats===8)assert.ok(slots.includes("left")&&slots.includes("right"));
@@ -73,7 +75,7 @@ try{
    else {
     assert.equal(await page.locator(".spar-hand-cards .spar-playing-card").count(),c.seven?7:5);
     if(c.phase==="bra"){await page.getByRole("button",{name:/Bra!.*Begin hand/}).click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["bra"]);}
-    else{const legal=page.getByRole("button",{name:"Play 6 of hearts",exact:true});await legal.click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["6H"]);if(!c.seven)assert.ok(await page.getByRole("button",{name:"Play 7 of spades",exact:true}).isDisabled());}
+    else{const legal=page.getByRole("button",{name:"Play 6 of hearts",exact:true});await legal.click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["6H"]);if(!c.seven){const off=page.getByRole("button",{name:"Play 7 of spades",exact:true});assert.equal(await off.isDisabled(),false);assert.ok(!(await off.getAttribute("class")).includes("is-legal"));assert.ok((await legal.getAttribute("class")).includes("is-legal"));await off.click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["6H","7S"]);}}
     await players.click();assert.equal(await page.locator(".spar-hand-cards").count(),0);assert.equal(await page.locator(".spar-side-players .spar-seat").count(),c.seats);
    }
    await chat.click();await page.getByRole("region",{name:"Fixture chat"}).waitFor();assert.equal(await page.locator(".spar-side-players").count(),0);assert.equal(await page.locator(".spar-hand-cards").count(),0);assert.ok(await table.isVisible());
