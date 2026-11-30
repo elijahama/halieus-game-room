@@ -206,17 +206,20 @@ export function SparScreen({
         <div className="spar-table-column hgr-card-room-table">
           <header className="spar-match-status" aria-live="polite">
             <div><small>HAND {state.handNumber} · TRICK {state.trickNumber} / {state.handSize} <span className="spar-play-direction" aria-label="Clockwise play direction">· ↻ CLOCKWISE</span></small><strong>{state.status}</strong>{(seconds!==null||state.decisionPaused)&&<span className={"spar-decision-clock"+(seconds!==null&&seconds<=5?" is-urgent":"")} role="timer" aria-label="Decision time remaining">{state.decisionPaused?"Paused · waiting for players":(state.exchangePending?"Exchange":"Decision")+" · "+seconds+"s"}</span>}</div>
-            {state.scoring==="stones"?<StonePool remaining={state.stonesRemaining} total={state.stonesTotal}/>:<strong>{state.scoring==="target"?`Target: ${state.stonesTotal} points`:"Free play · Cumulative points"}</strong>}
+            {state.scoring!=="stones"&&<strong>{state.scoring==="target"?`Target: ${state.stonesTotal} points`:"Free play · Cumulative points"}</strong>}
           </header>
           <section className="spar-table" aria-label="Spar card table">
             <div className="spar-table-texture" aria-hidden="true"/>
             <div className="spar-table-heading"><span>SPAR</span><small>THE LAST TRICK COUNTS</small></div>
             <div className="spar-table-seats spar-seat-ring" aria-label="Clockwise player seats">
             {orderedSeats.map(renderTableSeat)}
-            <div className="spar-table-centre">
+            <div className={"spar-table-centre"+(state.scoring==="stones"?" has-stone-pool":"")}>
+              {state.scoring==="stones"&&<StonePool remaining={state.stonesRemaining} total={state.stonesTotal}/>}
+              <div className="spar-trick-workspace">
               {state.plays.length ?
                 <div className={`spar-current-plays ${state.players.length > 4 ? "is-expanded" : ""}`}>{state.plays.map((p,i)=><div key={p.playerId} className="spar-play"><CardFace card={p.card}/><small>{p.playerName}{i===0?" · Lead":""}</small></div>)}</div>
                 : <div className="spar-empty-centre"><span>♠ ♥ ♣ ♦</span><strong>{state.phase==="bra"?"Bra — begin the hand":"Waiting for the lead"}</strong><small>Cards are revealed here as players follow suit</small></div>}
+              </div>
             </div>
             </div>
             {state.lastTrick&&<div className="spar-last-trick">Last trick: {state.players.find(p=>p.id===state.lastTrick?.winnerPlayerId)?.name??"Player"} · {state.lastTrick.winningCard} {state.lastTrick.number===state.handSize? `· ${state.lastTrick.points} points`:"· no points"}</div>}
