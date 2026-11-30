@@ -60,7 +60,13 @@ try{
    if(c.next)assert.match(await page.locator('.spar-table-seat[data-turn-order="next"]').innerText(),/Next/);
    assert.equal(await page.getByLabel("Clockwise play direction").count(),1);
    assert.equal(await page.locator(".spar-card-count").first().getAttribute("aria-label"),(c.seven?7:5)+" cards remaining");
-   const trick=await page.locator(".spar-table-centre").boundingBox();
+   const pool=page.locator(".spar-table-centre > .spar-pool");
+   assert.equal(await pool.count(),1,"Shared stone pool belongs to the table centre");
+   assert.equal(await page.locator(".spar-match-status .spar-pool").count(),0);
+   const poolBox=await pool.boundingBox();
+   const centre=await page.locator(".spar-table-centre").boundingBox();
+   const trick=await page.locator(".spar-trick-workspace").boundingBox();
+   assert.ok(poolBox&&centre&&trick&&poolBox.y>=centre.y-1&&poolBox.y+poolBox.height<=trick.y+1&&poolBox.x>=centre.x-1&&poolBox.x+poolBox.width<=centre.x+centre.width+1,JSON.stringify({c,poolBox,centre,trick}));
    for(const card of await page.locator(".spar-current-plays .spar-playing-card").all()){
     const b=await card.boundingBox();
     assert.ok(b&&b.width>=18&&b.height>=24&&b.height<=(c.seats>4?81:93)&&b.y>=trick.y-2&&b.y+b.height<=trick.y+trick.height+2&&b.x>=trick.x-2&&b.x+b.width<=trick.x+trick.width+2,JSON.stringify({c,trick,b}));
