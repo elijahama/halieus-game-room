@@ -33,10 +33,29 @@ try{
    assert.equal(await page.locator(".room-chat-shell.is-floating").count(),0);
    const end=page.getByRole("button",{name:"End room",exact:true});await end.scrollIntoViewIfNeeded();
    if(viewport.width<=680){const start=await page.getByRole("button",{name:"Start game",exact:true}).boundingBox();const finish=await end.boundingBox();assert.ok(Math.abs(start.width-finish.width)<=1,"Host action widths match");}
-   if(viewport.width>=981&&viewport.height<=780){
-    const lobby=page.locator(".mega-lobby-poker-standard");const layout=await lobby.evaluate(e=>({height:e.clientHeight,content:e.scrollHeight,overflow:getComputedStyle(e).overflowY}));assert.equal(layout.overflow,"auto");
-    const actions=await end.boundingBox();assert.ok(actions.x>=0&&actions.x+actions.width<=viewport.width+1&&actions.y>=0&&actions.y+actions.height<=viewport.height+1,"End room reachable at scaled viewport");
-    if(layout.content>layout.height+2){await lobby.evaluate(e=>e.scrollTop=0);await lobby.hover();await page.mouse.wheel(0,600);await page.waitForFunction(()=>document.querySelector(".mega-lobby-poker-standard").scrollTop>0);}
+   // Waiting rooms must own vertical scrolling on every viewport, not only desktop.
+   const lobby=page.locator(".mega-lobby-poker-standard");
+   const checkLobbyScroll=async(size)=>{
+    const layout=await lobby.evaluate(e=>({height:e.clientHeight,content:e.scrollHeight,overflow:getComputedStyle(e).overflowY,scrollWidth:e.scrollWidth,width:e.clientWidth}));
+    assert.equal(layout.overflow,"auto","Waiting room owns scroll");
+    assert.ok(layout.height<=size.height+1,"Lobby constrained to viewport");
+    assert.ok(layout.scrollWidth<=layout.width+1,"No horizontal overflow");
+    if(layout.content>layout.height+2){
+      await lobby.evaluate(e=>e.scrollTop=0);
+      await page.mouse.move(20,Math.floor(size.height/2));
+      await page.mouse.wheel(0,600);
+      await page.waitForFunction(()=>document.querySelector(".mega-lobby-poker-standard").scrollTop>0);
+    }
+    await end.scrollIntoViewIfNeeded();
+    const actions=await end.boundingBox();assert.ok(actions&&actions.x>=0&&actions.x+actions.width<=size.width+1&&actions.y>=0&&actions.y+actions.height<=size.height+1,"End room reachable");
+   };
+   await checkLobbyScroll(viewport);
+   if(viewport.width===820){
+    const landscape={width:960,height:540};
+    await page.setViewportSize(landscape);
+    await checkLobbyScroll(landscape);
+    await page.setViewportSize(viewport);
+    await end.scrollIntoViewIfNeeded();
    }
    await end.click();assert.equal(await page.evaluate(()=>window.hgrEnded),true);
    assert.equal(await page.locator(".mega-poker-player-list .poker-player-list-card").count(),8);
