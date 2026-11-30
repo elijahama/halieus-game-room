@@ -2391,3 +2391,28 @@ Real handler tests passed the deciding game, role/roster guards, disconnect/forf
 ## Post-4.9.1 Control mobile operations refinement — 29 November 2026
 
 Owner confirmed 4.9.1 installed and asked to continue independent development. First mobile Control batch: keep the real Maintenance / Update / Laptop tabs, permissions, action confirmations, disabled states, operation receipts, safe area and approved H/cog unchanged. At widths up to 700px, use a compact icon-left/text-right operation card, preserving the full action effect and requirements. For landscape viewports up to 960px wide and 500px high, reduce fixed navigation chrome while retaining at least 44px vertical touch targets, dock clearance and scrollable More sheet. Desktop remains unchanged. Refresh the stylesheet URL and extend the existing dense-pages browser fixture with compact action containment, disabled-state and landscape dock checks. CI and physical Android/standalone PWA acceptance are pending. No release version change or production deployment. ABOS, Spar and remaining Couch work are separate batches.
+
+
+## Waiting-room scroll ownership — post-4.9.1
+
+Owner reported that the lower Mega Board waiting-room controls were clipped on a tablet. Earlier scaled-desktop correction applied only at widths >=981px and heights <=780px. Waiting rooms must have a bounded 100dvh vertical scroll owner on every viewport, with touch/wheel/keyboard access to all settings and host actions, safe-area bottom clearance and no horizontal overflow. Scope the shared rule to poker-style, card-game and rebuilt-game pages containing their direct lobby section, not live game boards or embedded dialogs. Use a single-column lobby below 981px to avoid fixed-column clipping; retain existing larger-screen layout and fixed game utilities. Extend real Mega Board integration coverage across phones, tablet, short tablet landscape and scaled desktop. The shared CSS covers other games using these three lobby families; their individual browser/device acceptance remains outstanding. No version bump, production deployment, gameplay or permissions changes.
+
+
+## Mega Board spectator tablet toolbar and landscape split — 30 November 2026
+
+Owner tablet screenshots show wasted landscape space, a stacked board and live roster requiring page scrolling, and an oversized spectating banner. Remove duplicate room/game identity from the banner (already in the header); retain clear Spectating / Read-only identity, live turn status and horizontally scrollable player follow controls. Use a board-left/roster-right split for landscape 760–1180 CSS px and coarse-pointer landscape up to 1600 CSS px, with a square board and independent full-portfolio roster scrolling. Preserve portrait stacked and established larger mouse-desktop layouts, participant screens, permissions, game state and canonical artwork. Breakpoints are implementation choices pending physical-device acceptance. Existing real-component browser fixture now includes the spectator controls, landscape geometry, rotation and follow interaction checks. CI and device validation pending; no version change or deployment.
+
+
+## Cross-game UI consistency — shared menu first batch, 30 November 2026
+
+Owner requested work on all game UIs. Audit the 15 active catalogue entries and separate capability-gated Tic-Tac-Toe preview; preserve game-specific rules and visual identities. Existing GameChrome and game-menu-modal classes span the principal board, card and social screens. First isolated change: collapse the ten existing canonical logo treatments and text-size/density options behind an accessible native Logo & readability disclosure, retaining all settings, persistence, theme, sound and fullscreen. Bound shared menu height to the dynamic viewport with internal vertical scrolling, compact action rows on narrow/short screens and visible keyboard focus; leave game-specific pause, forfeit, end, recovery, replay and permission logic intact. The default collapsed disclosure is an implementation choice pending owner acceptance. Add a real shared React panel browser fixture across 320×568, 390×844, 844×390, 1280×600 and 1440×900; wire into existing mobile integration test command. CI and per-game live/device acceptance remain pending. Next independent batches: audit remaining waiting-room families (classic table and word arena), spectator chrome, orientation, game-specific workspaces, and results. No version bump or production deployment.
+
+
+## Mega Board compact turn readout — 30 November 2026
+
+Owner screenshot showed the text-only Turn in progress readout retaining the dice tray minimum height. Render a distinct status-only class when currentTurnDice is absent, with content-sized centered pill, 4px vertical padding, wrapping long player names, and no minimum dice-tray dimensions. Preserve existing actual dice tray, current-turn attribution, status strings, action buttons, and board centre alignment. Extend the real spectator browser fixture to assert text-only sizing. CI and physical-device acceptance pending; no version bump or deployment.
+
+
+## Combined post-4.9.1 UI validation — 30 November 2026
+
+PRs #289–#293 passed individual GitHub validation after correcting the lobby scroll-owner test, preserving final intro stylesheet precedence and enforcing compact status padding. Integration branch combines their source and both overlapping spectator test sections without changing the release version or production main. Combined CI and physical device acceptance remain pending. Feedback export #294 is separate until its synchronized cache revision passes validation.
