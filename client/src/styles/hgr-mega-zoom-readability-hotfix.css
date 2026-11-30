@@ -235,3 +235,47 @@
   line-height: inherit;
   white-space: normal;
 }
+
+
+/* Actual board tracks, rather than viewport width, determine label sizes.
+ * Ownable tiles have fixed grid tracks; size containment prevents their
+ * contents from contributing to those tracks. Keep deed text authoritative. */
+.mega-live-page .board-grid .board-space[data-space-name]:has(> .asset-class-strip) {
+  container-type: size;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  gap: 1px !important;
+}
+.mega-live-page .board-grid .board-space[data-space-name]:has(> .asset-class-strip) > .board-space-name {
+  font-size: clamp(4px, min(18cqw, 15cqh), 9px) !important;
+  line-height: 1.05 !important;
+  font-weight: 640 !important;
+  letter-spacing: 0 !important;
+  text-wrap: wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  hyphens: none !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  flex: 0 1 auto;
+  overflow: hidden !important;
+  -webkit-line-clamp: unset !important;
+  display: block !important;
+}
+.mega-live-page .board-grid .board-space[data-space-name]:has(> .asset-class-strip) > .board-space-price {
+  font-size: clamp(4px, min(16cqw, 13cqh), 8px) !important;
+  line-height: 1 !important;
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mega-live-page .board-grid .board-space[data-space-name]:has(> .asset-class-strip) > .board-space-icon {
+  font-size: clamp(5px, min(22cqw, 18cqh), 12px) !important;
+  min-height: 0 !important;
+  line-height: 1 !important;
+  flex: 0 0 auto;
+}
