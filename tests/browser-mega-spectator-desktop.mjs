@@ -58,6 +58,12 @@ try{
     assert.ok(geometry.cards.every(c=>c.height>=90&&c.contentHeight<=c.clientHeight+2),'Player cards must not clip their own content: '+JSON.stringify({viewport,count,geometry}));
     assert.equal(await page.locator(".mega-spectator-mode").evaluate(el=>getComputedStyle(el).overflowY),"auto");
     assert.ok(Math.abs(geometry.board.width-geometry.board.height)<2);
+    const status=page.locator(".centre-roll-readout.is-status-only");
+    assert.equal(await status.count(),1,"No current dice means text-only readout");
+    const pill=await status.evaluate(e=>({height:e.getBoundingClientRect().height,textHeight:e.querySelector("span").getBoundingClientRect().height,width:e.getBoundingClientRect().width,coreWidth:e.closest(".board-centre-core").getBoundingClientRect().width,minHeight:getComputedStyle(e).minHeight}));
+    assert.equal(pill.minHeight,"0px","Text-only status must not reserve dice height");
+    assert.ok(pill.height<=pill.textHeight+12&&pill.width<=pill.coreWidth+1,"Content-sized status pill "+JSON.stringify(pill));
+
     const centre=await page.evaluate(()=>{
      const rect=sel=>document.querySelector(sel).getBoundingClientRect();
      const a=rect(".board-centre-authentic"),b=rect(".board-centre-core"),c=rect(".board-centre-logo");
