@@ -33,7 +33,7 @@ export function buildBoardOccupancy<T extends OccupancyPlayer>(
     }
     group.players.push(player);
   }
-  const capacity = boardSize > 0 && boardSize <= 480 ? 1 : 2;
+  const capacity = boardSize > 0 && boardSize <= 640 ? 1 : 2;
   return {
     moving,
     groups: [...groups.values()].map(group => ({
