@@ -15,6 +15,20 @@ try{
  server=createServer((req,res)=>{if(req.url==="/auction.js"){res.setHeader("content-type","text/javascript");res.end(readFileSync(join(temp,"auction.js")));}else if(req.url==="/bundle.js"){res.setHeader("content-type","text/javascript");res.end(readFileSync(join(temp,"bundle.js")));}else if(req.url==="/styles.css"){res.setHeader("content-type","text/css");res.end(css);}else if(req.url?.startsWith("/accounts")){res.setHeader("content-type","application/json");res.end('{"stats":{"played":0,"wins":0,"winRate":0,"byGame":[],"recent":[]}}');}else{res.setHeader("content-type","text/html");res.end('<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><div id="hgr-root"></div><div id="fixture"></div><script src="'+(req.url.startsWith('/auction')?'/auction.js':'/bundle.js')+'"></script>');}});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const url="http://127.0.0.1:"+server.address().port;
  browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
+ async function assertTileText(page){
+  const violations=await page.locator(".board-space[data-space-name]:has(> .asset-class-strip)").evaluateAll(tiles=>tiles.flatMap(tile=>{
+    const name=tile.querySelector(".board-space-name"),price=tile.querySelector(".board-space-price");
+    if(!name||!price)return [];
+    const a=tile.getBoundingClientRect(),b=name.getBoundingClientRect(),c=price.getBoundingClientRect();
+    const board=tile.closest(".board-grid").getBoundingClientRect();
+    const clipped=board.width>=500&&(name.scrollHeight>name.clientHeight+1||name.scrollWidth>name.clientWidth+1||price.scrollWidth>price.clientWidth+1);
+    const outside=b.left<a.left-1||b.right>a.right+1||b.top<a.top-1||c.bottom>a.bottom+1||b.bottom>c.top+1||b.height<=0;
+    return outside||clipped
+      ? [{name:tile.dataset.spaceName,boardWidth:board.width,clipped,tile:a.toJSON(),label:b.toJSON(),price:c.toJSON()}]:[];
+  }));
+  assert.deepEqual(violations,[],"Ownable labels and prices must remain within tile and not overlap");
+ }
+
 
  // Tablet landscape, including a touch viewport above the desktop breakpoint.
  for(const viewport of [{width:844,height:390},{width:960,height:600},{width:1280,height:800}]){
@@ -30,6 +44,7 @@ try{
    assert.ok(g.board.right<=g.rail.left+1&&Math.abs(g.board.width-g.board.height)<3,"Square board beside roster "+JSON.stringify({viewport,g}));
    assert.ok(g.banner.bottom<=g.board.top+1&&g.banner.height<130,"Compact banner above board "+JSON.stringify(g));
    assert.equal(g.listOverflow,"auto");assert.equal(g.overflow,false);
+   await assertTileText(page);
    const last=filters.getByRole("button").last();await last.click();assert.equal(await last.getAttribute("aria-pressed"),"true");
    await filters.getByRole("button",{name:"All players",exact:true}).click();
    assert.equal(await filters.getByRole("button",{name:"All players",exact:true}).getAttribute("aria-pressed"),"true");
@@ -78,6 +93,7 @@ try{
     }));
     assert.ok(compact.partial&&compact.named&&compact.count===12,"All holdings kept without redundant headings: "+JSON.stringify(compact));
     assert.equal(geometry.overflow,false);
+    await assertTileText(page);
     await cards.last().scrollIntoViewIfNeeded();
     const lastVisible=await cards.last().evaluate(el=>{const a=el.getBoundingClientRect(),b=el.closest('.player-rail-list').getBoundingClientRect();return a.top<innerHeight&&a.bottom>0&&a.top<b.bottom&&a.bottom>b.top;});
     assert.ok(lastVisible,'Last player reachable by roster scrolling');
