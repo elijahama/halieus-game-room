@@ -387,6 +387,7 @@ export default function App() {
   const [selectedPlayerDetailId, setSelectedPlayerDetailId] = useState<string | null>(null);
   const [turnActionsCloseSignal, setTurnActionsCloseSignal] = useState(0);
   const [turnActionsOpenSignal, setTurnActionsOpenSignal] = useState(0);
+  const [purchaseManagementOpen, setPurchaseManagementOpen] = useState(false);
   const [turnActionPanel, setTurnActionPanel] = useState<"properties" | "trade" | "history" | null>(null);
   const [localClock, setLocalClock] = useState(() => new Date());
 
@@ -3996,9 +3997,11 @@ function handleLeaveSpectator() {
         </header>
 
         {viewerIsSpectator && (
-          <div className="mega-spectator-banner" role="status" aria-label="Spectating live Mega Board">
-            <strong>Spectating</strong>
-            <span>Live Mega Board • Room {lobby.code} • Read-only view</span>
+          <div className="mega-spectator-banner" role="region" aria-label="Spectating live Mega Board">
+            <div className="mega-spectator-identity">
+              <strong>Spectating</strong>
+              <span>Read-only view</span>
+            </div>
             <SpectatorControls gameState={gameState}
               followedId={spectatorFollowId && nonBankruptPlayers.some(p=>p.id===spectatorFollowId) ? spectatorFollowId : null}
               onFollow={setSpectatorFollowId} />
@@ -4072,6 +4075,7 @@ function handleLeaveSpectator() {
             darkMode={darkMode}
             message={message}
             isSpectator={viewerIsSpectator}
+            purchaseManagementOpen={purchaseManagementOpen}
             isResolvingPurchase={isResolvingPurchase}
             isSubmittingRoll={isSubmittingRoll}
             isResolvingCard={isResolvingCard}
@@ -4204,6 +4208,7 @@ function handleLeaveSpectator() {
               openPanel={turnActionPanel}
               onOpenChange={(open, panel) => {
                 setMegaToolsOpen(open);
+                setPurchaseManagementOpen(open && panel === "properties");
                 if (open) {
                   if (panel === "trade") tradeCloseNoticeSentRef.current = false;
                   setPlayersDrawerOpen(false);

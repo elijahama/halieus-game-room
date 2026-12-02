@@ -1,3 +1,4 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management.js";
 import { publicProgressionState } from "../../../platform/progression.js";
 import { recordActivity } from "../utils/activity.js";
 import { recordCashFlow } from "../utils/stats.js";
@@ -108,7 +109,9 @@ function canSellEvenly(
 function validatePlayerTurn(
   gameState: GameState,
   socketId: string,
+  allowPurchaseLiquidation = false,
 ): string | null {
+  if (allowPurchaseLiquidation && canRaisePurchaseFunds(gameState, socketId)) return null;
   if (gameState.phase !== "playing") {
     return "Property management is only available during gameplay.";
   }
@@ -239,6 +242,7 @@ export function registerAssetHandlers(
             "optional-actions",
             "jail-decision",
             "debt",
+            "purchase",
           ],
         );
 
@@ -254,6 +258,7 @@ export function registerAssetHandlers(
         validatePlayerTurn(
           gameState,
           socket.id,
+          true,
         );
 
       if (turnError) {
@@ -575,6 +580,7 @@ export function registerAssetHandlers(
             "optional-actions",
             "jail-decision",
             "debt",
+            "purchase",
           ],
         );
 
@@ -590,6 +596,7 @@ export function registerAssetHandlers(
         validatePlayerTurn(
           gameState,
           socket.id,
+          true,
         );
 
       if (turnError) {

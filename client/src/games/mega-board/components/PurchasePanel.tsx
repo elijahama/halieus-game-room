@@ -12,6 +12,7 @@ interface PurchasePanelProps {
     border: string;
     text: string;
   };
+  onManageProperties?: () => void;
   onBuy: () => void;
   onPass: () => void;
 }
@@ -22,6 +23,7 @@ export function PurchasePanel({
   canAfford,
   isResolving,
   theme,
+  onManageProperties,
   onBuy,
   onPass,
 }: PurchasePanelProps) {
@@ -47,6 +49,7 @@ export function PurchasePanel({
           <p style={{ ...styles.purchaseText, color: theme.mutedText }}>
             Buy this space now, or pass it into an auction for every active player.
           </p>
+          {onManageProperties && <button type="button" className="button-outline" disabled={isResolving} onClick={onManageProperties}>Manage properties</button>}
           <div style={styles.purchaseActions}>
             <button
               type="button"

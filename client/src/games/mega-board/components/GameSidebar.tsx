@@ -1,3 +1,4 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management";
 import { useEffect, useRef, useState } from "react";
 import type { GameState } from "../../../../../shared/games/mega-board/game-state";
 import type { LobbyState } from "../types/lobby";
@@ -146,6 +147,7 @@ export function GameSidebar({
     gameState.turnPhase === "jail-decision"
   );
 
+  const purchaseFundsAvailable = !isSpectator && canRaisePurchaseFunds(gameState, lobby.playerId);
   const hasBlockingDecision = Boolean(
     gameState.pendingPurchase ||
     gameState.pendingCard ||
@@ -291,7 +293,7 @@ export function GameSidebar({
 
   useEffect(() => {
     const boardDecisionOwnsFocus = Boolean(
-      gameState.pendingPurchase ||
+      (gameState.pendingPurchase && !(activePanel === "properties" && purchaseFundsAvailable)) ||
       gameState.pendingCard ||
       gameState.pendingAuction ||
       gameState.pendingSpeedDieAction ||
@@ -309,6 +311,7 @@ export function GameSidebar({
     gameState.pendingMegaAction,
     gameState.pendingPurchase,
     gameState.pendingSpeedDieAction,
+    purchaseFundsAvailable,
     popupOpen,
   ]);
 
@@ -380,7 +383,7 @@ export function GameSidebar({
             {hasBlockingDecision && isMyTurn && (
               <div className="turn-actions-blocking-notice" role="status">
                 <strong>⏳ {blockingLabel(gameState)}</strong>
-                <span>{jailDecisionForMe
+                <span>{purchaseFundsAvailable && activePanel === "properties" ? "Raise funds by selling or mortgaging eligible assets, then close this panel to return to your purchase decision." : jailDecisionForMe
                   ? "Choose your Jail outcome on the board when ready. You can still manage assets and trade first."
                   : "Complete the required decision on the board to continue."}</span>
               </div>
