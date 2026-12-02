@@ -1,4 +1,5 @@
 import { ModalPortal } from "../../../platform/components/ModalPortal";
+import { buildBoardOccupancy, remainingJailAttempts, type OccupancyZone } from "../boardOccupancy";
 import {
   useEffect,
   useMemo,
@@ -190,17 +191,6 @@ function getCardMovementDirection(
 
   return undefined;
 }
-
-const TOKEN_OFFSETS = [
-  { x: -9, y: -9 },
-  { x: 9, y: -9 },
-  { x: -9, y: 9 },
-  { x: 9, y: 9 },
-  { x: 0, y: -14 },
-  { x: 0, y: 14 },
-  { x: -14, y: 0 },
-  { x: 14, y: 0 },
-] as const;
 
 function getWeightedGridCentre(index: number): number {
   const weights = [1.55, ...Array(12).fill(1), 1.55];
@@ -1014,62 +1004,53 @@ export function GameBoard({
   ]);
 
 
-  const tokenLayout = useMemo(
-    () =>
-      gameState.players
-        .filter(
-          (player) =>
-            !player.isBankrupt,
-        )
-        .map((player) => {
-          const sameSpacePlayers =
-            gameState.players.filter(
-              (candidate) =>
-                !candidate.isBankrupt &&
-                (visualPositions[candidate.id] ?? candidate.position) ===
-                  (visualPositions[player.id] ?? player.position),
-            );
+  const boardGridRef = useRef<HTMLDivElement | null>(null);
+  const [occupancyBoardSize, setOccupancyBoardSize] = useState(0);
+  const [selectedOccupancyKey, setSelectedOccupancyKey] = useState<string | null>(null);
+  useEffect(() => {
+    const node = boardGridRef.current;
+    if (!node) return;
+    const measure = () => {
+      const rect = node.getBoundingClientRect();
+      setOccupancyBoardSize(Math.floor(Math.min(rect.width, rect.height)));
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, []);
+  const occupancy = useMemo(() => buildBoardOccupancy(gameState.players, visualPositions,
+    travellingPlayerId, gameState.pendingJailMove?.playerId ?? null, occupancyBoardSize),
+    [gameState.players, visualPositions, travellingPlayerId, gameState.pendingJailMove, occupancyBoardSize]);
+  const selectedOccupancy = occupancy.groups.find(group => group.key === selectedOccupancyKey);
+  useEffect(() => {
+    if (selectedOccupancyKey && !selectedOccupancy) setSelectedOccupancyKey(null);
+  }, [selectedOccupancyKey, selectedOccupancy]);
 
-          const stackIndex =
-            sameSpacePlayers.findIndex(
-              (candidate) =>
-                candidate.id ===
-                player.id,
-            );
-
-          const baseOffset =
-            TOKEN_OFFSETS[
-              stackIndex %
-                TOKEN_OFFSETS.length
-            ];
-
-          const visualPosition = visualPositions[player.id] ?? player.position;
-          const jailZone = visualPosition === JAIL_POSITION
-            ? (player.inJail ? "jail" : "visiting")
-            : null;
-          const jailBias = jailZone === "jail"
-            ? { x: 18, y: -18 }
-            : jailZone === "visiting"
-              ? { x: -18, y: 18 }
-              : { x: 0, y: 0 };
-          const offset = {
-            x: baseOffset.x + jailBias.x,
-            y: baseOffset.y + jailBias.y,
-          };
-
-          const gridPosition =
-            getBoardGridPosition(visualPosition);
-
-          return {
-            player,
-            left: getWeightedGridCentre(gridPosition.column),
-            top: getWeightedGridCentre(gridPosition.row),
-            offset,
-            jailZone,
-          };
-        }),
-    [gameState.players, visualPositions],
-  );
+  const occupancyAnchor = (position: number, zone: OccupancyZone, index = 0, count = 1) => {
+    const grid = getBoardGridPosition(position);
+    const scale = Math.max(.4, Math.min(1, occupancyBoardSize / 750));
+    const bias = zone === "jail" ? {x:18,y:-18} : zone === "visiting" ? {x:-18,y:18}
+      : zone === "release-pending" ? {x:18,y:18} : {x:0,y:0};
+    const side = getBoardSide(position);
+    const pair = count === 2 ? (index === 0 ? -10 : 10) : 0;
+    return { left: getWeightedGridCentre(grid.column), top: getWeightedGridCentre(grid.row),
+      offset: { x: (bias.x + (side === "left" || side === "right" ? pair : 0))*scale,
+        y: (bias.y + (side === "left" || side === "right" ? 0 : pair))*scale } };
+  };
+  const tokenLayout = [
+    ...occupancy.groups.flatMap(group => group.collapsed ? [] : group.players.map((player,index) => ({
+      player, ...occupancyAnchor(group.position, group.zone, index, group.players.length),
+      jailZone: group.zone,
+    }))),
+    ...occupancy.moving.map(({player,position}) => ({
+      player, ...occupancyAnchor(position,"space"), jailZone: "space" as OccupancyZone,
+    })),
+  ];
+  const occupancyLabel = (position: number, zone: OccupancyZone) => zone === "jail" ? "Jail"
+    : zone === "visiting" ? "Just Visiting" : zone === "release-pending" ? "Jail release pending"
+    : getBoardSpace(position)?.name ?? "Board space";
 
   const hasPendingVisualMovement = gameState.players.some(
     (player) =>
@@ -1228,6 +1209,7 @@ export function GameBoard({
       }}
     >
       <div
+        ref={boardGridRef}
         className="board-grid"
         style={{
           ...styles.board,
@@ -1247,6 +1229,54 @@ export function GameBoard({
           const isFreeParking = space.name === "Free Parking";
           const canInspectDeed = isOwnableBoardSpace(space);
           const isInteractiveSpace = true;
+          const spaceCopy = <>
+              {space.position === JAIL_POSITION ? (
+                <div className="jail-corner-visual" aria-label="Jail and Just Visiting">
+                  <span className="jail-cell-zone"><b>JAIL</b></span>
+                  <span className="just-visiting-zone"><b>JUST</b><b>VISITING</b></span>
+                </div>
+              ) : (
+                <>
+                  {getSpaceIcon(space) && (
+                    <span
+                      className="board-space-icon"
+                      aria-hidden="true"
+                    >
+                      {getSpaceIcon(space)}
+                    </span>
+                  )}
+
+                  <strong
+                    className="board-space-name"
+                    style={{
+                      ...styles.spaceName,
+                      fontSize: corner
+                        ? "10px"
+                        : space.name.length >= 20
+                          ? "5.25px"
+                          : space.name.length >= 17
+                            ? "5.65px"
+                            : space.name.length >= 14
+                              ? "6.05px"
+                              : space.name.length >= 11
+                                ? "6.65px"
+                                : "8px",
+                      lineHeight: space.name.length >= 14 ? 1 : space.name.length >= 11 ? 1.04 : 1.12,
+                    }}
+                  >
+                    {space.name}
+                  </strong>
+                </>
+              )}
+
+              {getSpacePrice(space) && (
+                <span className="board-space-price">
+                  {getSpacePrice(space)}
+                </span>
+              )}
+
+          </>;
+
 
           const activateSpace = () => {
             if (busChoiceDistance !== undefined) {
@@ -1355,50 +1385,7 @@ export function GameBoard({
 
               <span className="board-space-number" style={styles.spaceNumber}>{space.position}</span>
 
-              {space.position === JAIL_POSITION ? (
-                <div className="jail-corner-visual" aria-label="Jail and Just Visiting">
-                  <span className="jail-cell-zone"><b>JAIL</b></span>
-                  <span className="just-visiting-zone"><b>JUST</b><b>VISITING</b></span>
-                </div>
-              ) : (
-                <>
-                  {getSpaceIcon(space) && (
-                    <span
-                      className="board-space-icon"
-                      aria-hidden="true"
-                    >
-                      {getSpaceIcon(space)}
-                    </span>
-                  )}
-
-                  <strong
-                    className="board-space-name"
-                    style={{
-                      ...styles.spaceName,
-                      fontSize: corner
-                        ? "10px"
-                        : space.name.length >= 20
-                          ? "5.25px"
-                          : space.name.length >= 17
-                            ? "5.65px"
-                            : space.name.length >= 14
-                              ? "6.05px"
-                              : space.name.length >= 11
-                                ? "6.65px"
-                                : "8px",
-                      lineHeight: space.name.length >= 14 ? 1 : space.name.length >= 11 ? 1.04 : 1.12,
-                    }}
-                  >
-                    {space.name}
-                  </strong>
-                </>
-              )}
-
-              {getSpacePrice(space) && (
-                <span className="board-space-price">
-                  {getSpacePrice(space)}
-                </span>
-              )}
+              {canInspectDeed ? <div className="board-asset-copy">{spaceCopy}</div> : spaceCopy}
 
               {busChoiceDistance !== undefined ? (
                 <span className="movement-preview-badge is-bus-choice" aria-hidden="true">
@@ -1419,6 +1406,21 @@ export function GameBoard({
           className="animated-token-layer"
           aria-label="Player positions"
         >
+          {occupancy.groups.filter(group => group.collapsed).map(group => {
+            const {left,top,offset} = occupancyAnchor(group.position,group.zone);
+            const label = occupancyLabel(group.position,group.zone);
+            return <button key={group.key} type="button" className="board-occupancy-counter"
+              data-zone={group.zone} data-count={group.players.length}
+              aria-label={`${label}: ${group.players.length} players. Inspect occupants`}
+              title={`${label}: ${group.players.length} players`}
+              disabled={busChoicePreview.has(group.position)}
+              onClick={() => setSelectedOccupancyKey(group.key)}
+              style={{left:`${left}%`,top:`${top}%`,
+                transform:`translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
+                "--occupancy-size": occupancyBoardSize <= 640 ? "18px" : "24px"} as CSSProperties}>
+              {group.players.length}
+            </button>;
+          })}
           {tokenLayout.map(
             ({
               player,
@@ -1429,8 +1431,8 @@ export function GameBoard({
             }) => (
               <span
                 key={player.id}
-                title={jailZone === "jail" ? `${player.name}, in Jail` : jailZone === "visiting" ? `${player.name}, Just Visiting` : `${player.name}, position ${player.position}`}
-                aria-label={jailZone === "jail" ? `${player.name} is in Jail` : jailZone === "visiting" ? `${player.name} is Just Visiting` : `${player.name} is on position ${player.position}`}
+                title={jailZone === "jail" ? `${player.name}, in Jail · ${remainingJailAttempts(player)} attempts left` : jailZone === "visiting" ? `${player.name}, Just Visiting` : jailZone === "release-pending" ? `${player.name}, Jail release pending` : `${player.name}, position ${player.position}`}
+                aria-label={jailZone === "jail" ? `${player.name} is in Jail, ${remainingJailAttempts(player)} attempts left` : jailZone === "visiting" ? `${player.name} is Just Visiting` : jailZone === "release-pending" ? `${player.name}, Jail release pending` : `${player.name} is on position ${visualPositions[player.id] ?? player.position}`}
                 className={`animated-board-token ${
                   player.id ===
                   activeGamePlayer?.id
@@ -1609,7 +1611,7 @@ export function GameBoard({
               </div>
             )}
 
-            <div className="centre-roll-readout" style={{ color: theme.mutedText }}>
+            <div className={`centre-roll-readout${currentTurnDice ? " has-dice" : " is-status-only"}`} style={{ color: theme.mutedText }}>
               {currentTurnDice ? (
                 <>
                   <div
@@ -1854,6 +1856,28 @@ export function GameBoard({
             }}
           />
         )}
+      {selectedOccupancy && (
+        <ModalPortal onClose={() => setSelectedOccupancyKey(null)}>
+          <div className="board-space-info-layer" onMouseDown={() => setSelectedOccupancyKey(null)}>
+            <section className="board-space-info-card board-occupancy-inspector" role="dialog" aria-modal="true"
+              aria-label={occupancyLabel(selectedOccupancy.position, selectedOccupancy.zone)}
+              onMouseDown={event => event.stopPropagation()}
+              style={{background: theme.cardBackground,borderColor:theme.border,color:theme.text}}>
+              <button type="button" className="modal-close-button" aria-label="Close occupants" onClick={() => setSelectedOccupancyKey(null)}>×</button>
+              <p className="modal-eyebrow">Board occupants</p>
+              <h2>{occupancyLabel(selectedOccupancy.position,selectedOccupancy.zone)}</h2>
+              <ul className="board-occupancy-list">
+                {selectedOccupancy.players.map(player => <li key={player.id}>
+                  <span style={{color:player.colour}}><MegaTokenGlyph tokenId={player.tokenId} fallback={player.name.charAt(0).toUpperCase()} /></span>
+                  <strong>{player.name}</strong>
+                  {selectedOccupancy.zone === "jail" && <small>{remainingJailAttempts(player)} attempts left</small>}
+                  {selectedOccupancy.zone === "release-pending" && <small>Movement pending</small>}
+                </li>)}
+              </ul>
+            </section>
+          </div>
+        </ModalPortal>
+      )}
       {selectedDeedSpace && isOwnableBoardSpace(selectedDeedSpace) && (
         <PropertyDeedModal
           space={selectedDeedSpace}

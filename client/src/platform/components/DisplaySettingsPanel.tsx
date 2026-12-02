@@ -74,6 +74,9 @@ export function DisplaySettingsPanel({
         <ThemeButton darkMode={false} background="var(--hgr-surface)" colour="var(--hgr-text)" borderColour="var(--hgr-border)" onToggle={() => {}} />
       </div>
 
+      <details className="halieus-advanced-appearance">
+        <summary><strong>Logo &amp; readability</strong><small>Logo style, text size and interface density</small></summary>
+        <div className="halieus-advanced-appearance-content">
       <div className="halieus-display-group halieus-display-group-logo">
         <header>
           <div><strong>Halieus logo</strong><small>Choose the H treatment independently from your colour theme.</small></div>
@@ -149,6 +152,9 @@ export function DisplaySettingsPanel({
           </div>
         </div>
       </div>
+
+        </div>
+      </details>
 
       {(onToggleSound || showFullscreen) && (
         <div className="halieus-settings-grid halieus-settings-grid-secondary">

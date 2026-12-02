@@ -3996,9 +3996,11 @@ function handleLeaveSpectator() {
         </header>
 
         {viewerIsSpectator && (
-          <div className="mega-spectator-banner" role="status" aria-label="Spectating live Mega Board">
-            <strong>Spectating</strong>
-            <span>Live Mega Board • Room {lobby.code} • Read-only view</span>
+          <div className="mega-spectator-banner" role="region" aria-label="Spectating live Mega Board">
+            <div className="mega-spectator-identity">
+              <strong>Spectating</strong>
+              <span>Read-only view</span>
+            </div>
             <SpectatorControls gameState={gameState}
               followedId={spectatorFollowId && nonBankruptPlayers.some(p=>p.id===spectatorFollowId) ? spectatorFollowId : null}
               onFollow={setSpectatorFollowId} />
