@@ -1,3 +1,4 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management";
 import { ModalPortal } from "../../../platform/components/ModalPortal";
 import { buildBoardOccupancy, remainingJailAttempts, type OccupancyZone } from "../boardOccupancy";
 import {
@@ -44,6 +45,7 @@ interface GameBoardProps {
   darkMode: boolean;
   message: string;
   isSpectator?: boolean;
+  purchaseManagementOpen?: boolean;
   isResolvingPurchase: boolean;
   isSubmittingRoll: boolean;
   isResolvingCard: boolean;
@@ -325,6 +327,7 @@ export function GameBoard({
   darkMode,
   message,
   isSpectator = false,
+  purchaseManagementOpen = false,
   isResolvingPurchase,
   isSubmittingRoll,
   isResolvingCard,
@@ -1656,7 +1659,7 @@ export function GameBoard({
           (activeGamePlayer?.inJail && gameState.turnPhase === "jail-decision") ||
           (gameState.pendingAuction && !mobileAuctionSheet) ||
           (gameState.pendingCard?.playerId === playerId) ||
-          pendingPurchase
+          (pendingPurchase && !(purchaseManagementOpen && canRaisePurchaseFunds(gameState, playerId)))
         ) && (
           <div className="board-decision-layer" aria-live="polite">
             <div className="board-decision-card-shell">
@@ -1747,6 +1750,7 @@ export function GameBoard({
                 canAfford={canAffordPendingPurchase}
                 isResolving={isResolvingPurchase}
                 theme={theme}
+                onManageProperties={!isSpectator && canRaisePurchaseFunds(gameState, playerId) ? () => onOpenActionPanel("properties") : undefined}
                 onBuy={onPurchase}
                 onPass={onDeclinePurchase}
               />
