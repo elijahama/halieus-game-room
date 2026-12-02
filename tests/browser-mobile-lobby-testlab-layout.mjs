@@ -44,7 +44,8 @@ try {
           shellMargin:parseFloat(getComputedStyle(shell).marginTop),
           pageOverflowY:getComputedStyle(page).overflowY,
           pageHeight:page.getBoundingClientRect().height,
-          scrollHeight:document.documentElement.scrollHeight,
+          scrollHeight:page.scrollHeight,
+          clientHeight:page.clientHeight,
           headerTop:header.getBoundingClientRect().top,
           shellTop:shell.getBoundingClientRect().top,
           rosterRight:roster.getBoundingClientRect().right,
@@ -53,7 +54,14 @@ try {
       assert.ok(m.paddingTop<=15,"Mega mobile header still reserves 64px: "+JSON.stringify({viewport,m}));
       assert.ok(m.shellMargin<=16,"Lobby retains excessive gap: "+JSON.stringify({viewport,m}));
       assert.ok(m.rosterRight<=viewport.width+1,"Player roster overflow: "+JSON.stringify({viewport,m}));
-      if(viewport.width<=430) assert.ok(m.scrollHeight>viewport.height,"Long lobby should be vertically scrollable: "+JSON.stringify({viewport,m}));
+      if(viewport.width<=430) {
+        assert.equal(m.pageOverflowY,"auto");
+        assert.ok(m.scrollHeight>m.clientHeight,"Long lobby should be vertically scrollable: "+JSON.stringify({viewport,m}));
+        const end=page.getByRole("button",{name:"End room",exact:true});
+        await end.scrollIntoViewIfNeeded();
+        const bounds=await end.boundingBox();
+        assert.ok(bounds&&bounds.y>=0&&bounds.y+bounds.height<=viewport.height+1,"End room must be reachable");
+      }
       console.log(`PASS Mega room ${viewport.width}×${viewport.height}: top padding=${m.paddingTop}px, lobby gap=${m.shellMargin}px`);
     } finally {await page.close();}
   }

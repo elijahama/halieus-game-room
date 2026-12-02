@@ -49,6 +49,8 @@ try{
    const actions=page.getByRole("button",{name:/^Actions/}), players=page.getByRole("button",{name:/^Players/}), chat=page.getByRole("button",{name:"Chat",exact:true});
    assert.equal(await page.locator(".spar-table-seat").count(),c.seats);
    assert.equal(await page.locator(".spar-card-count").count(),c.seats);
+   assert.equal(await page.locator(".spar-seat-ring .spar-held-stones").count(),c.seats);
+   assert.match(await page.locator(".spar-pool > strong").innerText(),/\d+ \/ \d+ left/);
    const slots=await page.locator(".spar-table-seat").evaluateAll(els=>els.map(e=>e.dataset.ringSlot));
    assert.equal(new Set(slots).size,c.seats,"Every player has a distinct perimeter position");assert.equal(slots[0],"bottom");
    if(c.seats===8)assert.ok(slots.includes("left")&&slots.includes("right"));
@@ -58,7 +60,13 @@ try{
    if(c.next)assert.match(await page.locator('.spar-table-seat[data-turn-order="next"]').innerText(),/Next/);
    assert.equal(await page.getByLabel("Clockwise play direction").count(),1);
    assert.equal(await page.locator(".spar-card-count").first().getAttribute("aria-label"),(c.seven?7:5)+" cards remaining");
-   const trick=await page.locator(".spar-table-centre").boundingBox();
+   const pool=page.locator(".spar-table-centre > .spar-pool");
+   assert.equal(await pool.count(),1,"Shared stone pool belongs to the table centre");
+   assert.equal(await page.locator(".spar-match-status .spar-pool").count(),0);
+   const poolBox=await pool.boundingBox();
+   const centre=await page.locator(".spar-table-centre").boundingBox();
+   const trick=await page.locator(".spar-trick-workspace").boundingBox();
+   assert.ok(poolBox&&centre&&trick&&poolBox.y>=centre.y-1&&poolBox.y+poolBox.height<=trick.y+1&&poolBox.x>=centre.x-1&&poolBox.x+poolBox.width<=centre.x+centre.width+1,JSON.stringify({c,poolBox,centre,trick}));
    for(const card of await page.locator(".spar-current-plays .spar-playing-card").all()){
     const b=await card.boundingBox();
     assert.ok(b&&b.width>=18&&b.height>=24&&b.height<=(c.seats>4?81:93)&&b.y>=trick.y-2&&b.y+b.height<=trick.y+trick.height+2&&b.x>=trick.x-2&&b.x+b.width<=trick.x+trick.width+2,JSON.stringify({c,trick,b}));
@@ -73,11 +81,18 @@ try{
    else {
     assert.equal(await page.locator(".spar-hand-cards .spar-playing-card").count(),c.seven?7:5);
     if(c.phase==="bra"){await page.getByRole("button",{name:/Bra!.*Begin hand/}).click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["bra"]);}
-    else{const legal=page.getByRole("button",{name:"Play 6 of hearts",exact:true});await legal.click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["6H"]);if(!c.seven)assert.ok(await page.getByRole("button",{name:"Play 7 of spades",exact:true}).isDisabled());}
+    else{const legal=page.getByRole("button",{name:"Play 6 of hearts",exact:true});await legal.click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["6H"]);if(!c.seven){const off=page.getByRole("button",{name:"Play 7 of spades",exact:true});assert.equal(await off.isDisabled(),false);assert.ok(!(await off.getAttribute("class")).includes("is-legal"));assert.ok((await legal.getAttribute("class")).includes("is-legal"));await off.click();assert.deepEqual(await page.evaluate(()=>window.sparActions),["6H","7S"]);}}
     await players.click();assert.equal(await page.locator(".spar-hand-cards").count(),0);assert.equal(await page.locator(".spar-side-players .spar-seat").count(),c.seats);
    }
    await chat.click();await page.getByRole("region",{name:"Fixture chat"}).waitFor();assert.equal(await page.locator(".spar-side-players").count(),0);assert.equal(await page.locator(".spar-hand-cards").count(),0);assert.ok(await table.isVisible());
    if(!c.spectator){await actions.click();assert.equal(await page.locator(".spar-hand-cards .spar-playing-card").count(),c.seven?7:5);}
+   if(c.device==="desktop"){
+    await page.evaluate(()=>window.sparUpdateScores());
+    await page.waitForFunction(()=>document.querySelector(".spar-pool > strong")?.textContent==="2 / 5 left");
+    assert.equal(await page.locator(".spar-seat-ring .spar-table-seat").first().locator(".spar-held-stones i").count(),2);
+    await players.click();
+    assert.match(await page.locator(".spar-side-players .spar-seat").first().innerText(),/1 penalty/);
+   }
    assert.deepEqual(errors,[],"Browser runtime errors");
    console.log("PASS actual Spar room",JSON.stringify(c));
   }finally{await page.close();}
