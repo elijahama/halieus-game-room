@@ -73,16 +73,18 @@ function suitLabel(suit: PokerCard["suit"]): string {
 // Pot layers are derived from each player's committed chips so the table can
 // label main/side pots without exposing any hidden card information.
 function derivePotLayers(players: PokerPublicState["players"]): Array<{ label: string; amount: number }> {
-  const levels = Array.from(
-    new Set(players.map((player) => player.totalCommitted).filter((amount) => amount > 0)),
-  ).sort((a, b) => a - b);
+  // Unequal blinds or a bet awaiting a call do not create a side pot.
+  // Only a live all-in stack caps eligibility. Folded chips still count.
+  const caps = players.filter(player => player.allIn && !player.folded).map(player => player.totalCommitted);
+  const levels = [...new Set([...caps, Math.max(0, ...players.map(player => player.totalCommitted))])]
+    .sort((a, b) => a - b);
 
   const layers: Array<{ label: string; amount: number }> = [];
   let previousLevel = 0;
 
   for (const level of levels) {
-    const contributors = players.filter((player) => player.totalCommitted >= level);
-    const amount = (level - previousLevel) * contributors.length;
+    const amount = players.reduce((sum, player) =>
+      sum + Math.max(0, Math.min(level, player.totalCommitted) - previousLevel), 0);
     if (amount > 0) {
       layers.push({
         label: layers.length === 0 ? "Main pot" : `Side pot ${layers.length}`,
@@ -143,8 +145,13 @@ export function PokerScreen({
   roomActivity,
 }: PokerScreenProps) {
   // Local interaction state controls betting convenience and one-shot auto actions.
-  const [raiseTo, setRaiseTo] = useState(state.legalActions?.minimumRaiseTo ?? state.bigBlind);
+  // Keep partial input intact while typing. Only complete, legal chip totals can be submitted.
+  const [raiseDraft, setRaiseDraft] = useState(String(state.legalActions?.minimumRaiseTo ?? state.bigBlind));
+  const raiseTo = Number(raiseDraft);
+  const validRaise = Boolean(state.legalActions && Number.isSafeInteger(raiseTo)
+    && raiseTo >= state.legalActions.minimumRaiseTo && raiseTo <= state.legalActions.maximumRaiseTo);
   const [autoMode, setAutoMode] = useState<AutoMode>("off");
+  // An opposing bet must never increase the player’s chosen auto-call limit.
   const [autoCallMax, setAutoCallMax] = useState(Math.max(state.bigBlind, state.legalActions?.callAmount ?? 0));
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState<"forfeit" | "end" | null>(null);
@@ -259,8 +266,7 @@ export function PokerScreen({
   // Reset raise inputs to legal server boundaries whenever the betting state changes.
   useEffect(() => {
     if (!state.legalActions) return;
-    setRaiseTo(state.legalActions.minimumRaiseTo);
-    setAutoCallMax((current) => Math.max(current, state.legalActions?.callAmount ?? 0));
+    setRaiseDraft(String(state.legalActions.minimumRaiseTo));
     autoActionSignatureRef.current = "";
   }, [
     state.hand.currentBet,
@@ -308,7 +314,7 @@ export function PokerScreen({
   function setRaiseWithinBounds(next: number): void {
     if (!state.legalActions) return;
     const clamped = Math.max(state.legalActions.minimumRaiseTo, Math.min(state.legalActions.maximumRaiseTo, Math.floor(next)));
-    setRaiseTo(clamped);
+    setRaiseDraft(String(clamped));
   }
 
   function setPotFraction(fraction: number): void {
@@ -551,7 +557,7 @@ export function PokerScreen({
                 >
                   <div className="poker-seat-head">
                     <span className="poker-avatar">{player.name.slice(0, 1).toUpperCase()}</span>
-                    <div><strong>{player.name}</strong><small>{player.chips.toLocaleString()} chips</small></div>
+                    <div><strong title={player.name}>{player.name}</strong><small>{player.chips.toLocaleString()} chips</small></div>
                   </div>
                   <div className="poker-seat-badges">
                     {state.hand.dealerPlayerId === player.id && <i key={`d-${state.hand.handNumber}-${player.id}`} className="poker-position-marker is-dealer">D</i>}
@@ -574,12 +580,12 @@ export function PokerScreen({
           <aside className="poker-control-panel glass-card" style={{ background: theme.cardBackground, borderColor: theme.border }}>
             <div className="poker-control-heading">
               <div>
-                <p className="poker-eyebrow">Your hand</p>
+                <p className="poker-eyebrow">{state.isSpectator ? "Table" : "Your hand"}</p>
                 <h2>{state.isSpectator ? "Spectating" : viewer?.name ?? "Poker"}</h2>
               </div>
               {currentTurn && (
                 <span className={`poker-turn-pill ${!currentTurn.isConnected && !currentTurn.isAi ? "is-waiting" : ""}`}>
-                  {!currentTurn.isConnected && !currentTurn.isAi ? `${currentTurn.name} reconnecting` : `${currentTurn.name}'s turn`}
+                  {!currentTurn.isConnected && !currentTurn.isAi ? `${currentTurn.name} reconnecting` : currentTurn.id === viewer?.id ? "Your turn" : `${currentTurn.name}'s turn`}
                 </span>
               )}
             </div>
@@ -657,7 +663,7 @@ export function PokerScreen({
                       <section className="poker-bet-editor" aria-label="Raise amount">
                         <div className="poker-bet-editor-heading">
                           <span>Raise to</span>
-                          <strong>{raiseTo.toLocaleString()}</strong>
+                          <strong>{validRaise ? raiseTo.toLocaleString() : `${state.legalActions.minimumRaiseTo}–${state.legalActions.maximumRaiseTo}`}</strong>
                         </div>
                         <div className="poker-raise-step-row" aria-label="Quick raise adjustment">
                           <button type="button" onClick={() => setRaiseWithinBounds(raiseTo - 10)}>−10</button>
@@ -665,11 +671,13 @@ export function PokerScreen({
                           <input
                             aria-label="Raise amount"
                             type="number"
-                            value={raiseTo}
+                            value={raiseDraft}
+                            inputMode="numeric"
+                            aria-invalid={!validRaise}
                             min={state.legalActions.minimumRaiseTo}
                             max={state.legalActions.maximumRaiseTo}
                             step={1}
-                            onChange={(event) => setRaiseWithinBounds(Number(event.target.value))}
+                            onChange={(event) => setRaiseDraft(event.target.value)}
                           />
                           <button type="button" onClick={() => setRaiseWithinBounds(raiseTo + 5)}>+5</button>
                           <button type="button" onClick={() => setRaiseWithinBounds(raiseTo + 10)}>+10</button>
@@ -680,7 +688,7 @@ export function PokerScreen({
                           <button type="button" onClick={() => setPotFraction(1)}>Pot</button>
                         </div>
                         <div className="poker-bet-commit-row">
-                          <button type="button" className="poker-raise-submit" disabled={!state.legalActions.canRaise} onClick={() => onAction("raise", raiseTo)}>Raise to {raiseTo.toLocaleString()}</button>
+                          <button type="button" className="poker-raise-submit" disabled={!state.legalActions.canRaise || !validRaise} onClick={() => onAction("raise", raiseTo)}>{validRaise ? `Raise to ${raiseTo.toLocaleString()}` : "Enter valid raise"}</button>
                           <button type="button" className="poker-all-in" disabled={!state.legalActions.canAllIn} onClick={() => onAction("all-in")}>All-in</button>
                         </div>
                       </section>
