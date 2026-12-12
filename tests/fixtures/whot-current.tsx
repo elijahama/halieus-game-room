@@ -19,8 +19,8 @@ fixture.renderWhot = state => flushSync(()=>root.render(
     connectionStatus="Connected" message="" darkMode soundEnabled={false}
     theme={{pageBackground:"#101923",secondaryBackground:"#14232d",inputBackground:"#202531",
       cardBackground:"#1a2731",text:"#f8f8f8",mutedText:"#aebac3",border:"#52616d"}}
-    onToggleFullscreen={noop} onToggleDarkMode={noop} onToggleSound={noop} onStart={noop}
+    onToggleFullscreen={noop} onToggleDarkMode={noop} onToggleSound={noop} onStart={()=>fixture.actions.push("start")}
     onAddAi={noop} onRemoveAi={noop} onAutopilotChange={noop} onEndGame={noop}
-    onForfeit={noop} onLeave={noop} onDraw={()=>fixture.actions.push("draw")}
+    onForfeit={noop} onLeave={()=>fixture.actions.push("leave")} onDraw={()=>fixture.actions.push("draw")}
     onPlay={(id,shape)=>fixture.actions.push(shape?id+":"+shape:id)}/>
 ));

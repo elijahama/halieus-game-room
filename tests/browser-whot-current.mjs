@@ -97,6 +97,8 @@ try {
   page.setDefaultTimeout(5000);
   const errors=[];
   page.on("pageerror",error=>errors.push(error.message));
+  await page.route("**/*",route=>route.request().isNavigationRequest()?route.fulfill({contentType:"text/html",body:"<!doctype html>"}):route.abort());
+  await page.goto("http://127.0.0.1:"+server.address().port);
   await page.setContent('<!doctype html><html data-theme="dark"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>');
   await page.addStyleTag({content:css});
   await page.addScriptTag({path:bundle});
@@ -147,13 +149,65 @@ try {
   assert.equal(ownHand(played[index]).length,ownHand(state).length-1);
   assert.equal(played[0].currentTurnPlayerId,clients[[1,8].includes(card.number)?index:1-index].id);
   await denied(request(clients[index],"play",{cardId}));
+  const restart=page.getByRole("button",{name:/Play another round/});
+  const results=page.getByRole("navigation",{name:"WHOT final results"});
+  const ended=await move(host,"end-game");
+  for(const seat of [2,1,0]) {
+    await render(ended[seat]);
+    assert.ok(await results.isVisible());
+    assert.equal(await hand.count(),0);
+    assert.equal(await market.count(),0);
+    assert.equal(await restart.count(),seat===0?1:0);
+    assert.equal(await page.locator(".final-player-row").count(),2);
+    assert.equal(await page.locator(".final-player-row.is-winner").count(),0);
+    assert.deepEqual(await page.locator(".final-placement").allTextContents(),["Ended","Ended"]);
+  }
+  await page.locator(".winner-sequence-layer").waitFor({state:"hidden"});
+  for(const [width,height] of [[1366,768],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const button=await restart.boundingBox();
+    assert.ok(button && button.x>=0 && button.x+button.width<=width+1);
+    assert.equal(await page.locator(".halieus-game-menu-trigger").count(),0);
+  }
+  await restart.tap();
+  assert.equal(await page.evaluate(()=>window.actions.at(-1)),"start");
+  sequence=0;
+  const restarted=await move(host,"start");
+  assert.equal(restarted[0].roundNumber,2);
+  await render(restarted[0]);
+  assert.equal(await results.count(),0);
+  assert.equal(await hand.count(),5);
+  await page.getByRole("button",{name:"Menu",exact:true}).tap();
+  await page.getByText("End WHOT game",{exact:true}).waitFor({state:"visible"});
+  assert.ok(await page.getByText("Forfeit",{exact:true}).isVisible());
+  await page.locator(".game-menu-modal .icon-button").first().tap();
+  const finalHost=waitFor(host,"whot:state",s=>s.phase==="finished");
+  const finalWatcher=waitFor(watcher,"whot:state",s=>s.phase==="finished");
   const finished=waitFor(watcher,"platform:game-finished");
   await ok(request(guest,"forfeit"));
   const notice=await finished;
   assert.equal(notice.game,"whot");
   assert.equal(notice.winner,"Host");
+  for(const view of await Promise.all([finalWatcher,finalHost])) {
+    await render(view);
+    assert.ok(await page.getByRole("heading",{name:"Host wins WHOT"}).isVisible());
+    assert.equal(await page.locator(".final-player-row.is-winner").count(),1);
+    assert.equal(await restart.count(),0,"One remaining seat cannot start a new round");
+    assert.equal(await hand.count(),0);
+  }
+  const file=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Game report",exact:true}).tap();
+  const report=await readFile(await (await file).path(),"utf8");
+  assert.match(report,/Winner: Host/);
+  for(const player of restarted[0].players) assert.ok(!report.includes(player.id));
+  for(const view of restarted.slice(0,2)) {
+    for(const card of ownHand(view)) assert.ok(!report.includes(card.id));
+  }
+  await page.getByRole("button",{name:/Back to Game Room/}).tap();
+  assert.equal(await page.evaluate(()=>window.actions.at(-1)),"leave");
   assert.deepEqual(errors,[]);
-  console.log("PASS real WHOT seat and spectator privacy, draw and play authority, finish notice, 390×844 touch and burgundy identity");
+  console.log("PASS real WHOT seat and spectator privacy, draw and play authority, finish notice, results, restart, report, 390×844 touch and burgundy identity");
 } finally {
   await browser?.close();
   closeAllWhotRooms();
