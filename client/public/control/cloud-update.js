@@ -188,13 +188,14 @@
       const state = String(operation.state || "running");
       const stateLabel = state[0]?.toUpperCase() + state.slice(1);
       const strong = document.createElement("strong");
-      const action = String(operation.action || "update");
+      const action = operation.action;
       const actionName = action === "start" ? "Open HGR window"
         : action === "restart" ? "Restart HGR window"
-          : action === "close" ? "Close HGR window" : "Update HGR";
+          : action === "close" ? "Close HGR window" : action === "update" ? "Update HGR" : "Control action";
       strong.textContent = `${actionName} · ${stateLabel}`;
       const phase = document.createElement("small");
-      phase.textContent = `${operation.phase || "Unknown phase"} · ${Math.round(Number(operation.progress) || 0)}%`;
+      const showProgress = action === "update" && state !== "rejected" && Number.isFinite(operation.progress);
+      phase.textContent = (operation.phase || "Unknown phase") + (showProgress ? ` · ${Math.round(operation.progress)}%` : "");
       const identity = document.createElement("small");
       identity.textContent = `Operation ${operation.id || "—"}${operation.localOperationId ? ` · Local ${operation.localOperationId}` : ""}`;
       identity.style.overflowWrap = "anywhere";
@@ -525,10 +526,14 @@
 
   async function doRefreshCloudControl() {
     try {
-      const [status, operationStatus, operationHistory] = await Promise.all([
-        request("/control/cloud/status"),
-        request("/control/operation-status").catch(() => ({ operation: null })),
-        request("/control/operation-history").catch(() => ({ operations: [] })),
+      const status = await request("/control/cloud/status");
+      // Read action, progress and history from one authenticated snapshot.
+      // Older servers need the disk fallback only for fields they omit.
+      const [operationStatus, operationHistory] = await Promise.all([
+        Object.hasOwn(status, "activeOperation") ? { operation: status.activeOperation }
+          : request("/control/operation-status").catch(() => ({ operation: null })),
+        Array.isArray(status.operations) ? { operations: status.operations }
+          : request("/control/operation-history").catch(() => ({ operations: [] })),
       ]);
       actorRole = status.actorRole || null;
       const cloudDevices = Array.isArray(status.devices) ? status.devices : [];
@@ -537,14 +542,15 @@
       // Cloud lifecycle receipts are durable on Oracle; local Control audit is
       // supplementary, never a prerequisite for observing terminal success.
       const history = new Map();
-      for (const entry of [...(Array.isArray(status.operations) ? status.operations : []),
-        ...(Array.isArray(operationHistory.operations) ? operationHistory.operations : [])]) {
+      for (const entry of Array.isArray(operationHistory.operations) ? operationHistory.operations : []) {
         if (entry?.id) history.set(entry.id, entry);
       }
       renderOperationHistory([...history.values()].sort((a, b) =>
         String(b.startedAt || "").localeCompare(String(a.startedAt || ""))));
-      const operation = operationStatus.operation || status.activeOperation || null;
-      dispatchOperation(operation);
+      // A backgrounded page may miss the short terminal-notification window.
+      // Resolve its own running operation from history without replaying others.
+      const tracked = lastOperation?.state === "running" ? history.get(lastOperation.id) : null;
+      dispatchOperation(operationStatus.operation || tracked || null);
     } catch (error) {
       actorRole = null;
       renderPendingEnrollments([]);
@@ -598,12 +604,13 @@
       });
       dismissedOperationId = null;
       if (queued.operation) dispatchOperation(queued.operation);
-      await refreshCloudControl();
     } catch (error) {
       setReadiness(`${label} was not started`, error instanceof Error ? error.message : "Control action refused.", false);
     } finally {
       updateInFlight = false;
       pendingRequestAction = null;
+      // A poll started before confirmation could still return a stale receipt.
+      if (refreshInFlight) await refreshInFlight;
       await refreshCloudControl();
     }
   }
@@ -629,12 +636,13 @@
       });
       dismissedOperationId = null;
       if (queued.operation) dispatchOperation(queued.operation);
-      await refreshCloudControl();
     } catch (error) {
       setReadiness("Update was not started", error instanceof Error ? error.message : "Cloud Update request failed.", false);
     } finally {
       updateInFlight = false;
       pendingRequestAction = null;
+      // A poll started before confirmation could still return a stale receipt.
+      if (refreshInFlight) await refreshInFlight;
       await refreshCloudControl();
     }
   }

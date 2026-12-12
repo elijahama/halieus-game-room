@@ -113,13 +113,17 @@ async function saveStore(store: CloudStore): Promise<void> {
   await rename(temporary, statePath);
 }
 
-async function mutateStore<T>(mutator: (store: CloudStore) => T | Promise<T>): Promise<T> {
+async function mutateStore<T>(
+  mutator: (store: CloudStore) => T | Promise<T>,
+  shouldPersist: (result: T) => boolean = () => true,
+): Promise<T> {
   let result!: T;
   const run = mutationTail
     .catch(() => undefined)
     .then(async () => {
       const store = await readStore();
       result = await mutator(store);
+      if (!shouldPersist(result)) return;
       store.requests = store.requests
         .slice()
         .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt))
@@ -485,7 +489,12 @@ async function handleProgress(request: IncomingMessage, response: ServerResponse
 async function handleStatus(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const actor = requireAdmin(request, response);
   if (!actor) return;
-  const store = await mutateStore((store) => { expireUnreportedUpdates(store.requests, Date.now()); return store; });
+  // Serialise with bridge reports, but don't rewrite the full store on every
+  // read. The only state transition here is an expired, unconfirmed receipt.
+  const { store } = await mutateStore(
+    store => ({ store, expired: expireUnreportedUpdates(store.requests, Date.now()) }),
+    result => result.expired,
+  );
   const active = latestLiveRequest(store);
   const latest = store.requests.slice().sort((left, right) => right.requestedAt.localeCompare(left.requestedAt))[0] ?? null;
   // A fresh terminal outcome remains observable by an already-open Control
