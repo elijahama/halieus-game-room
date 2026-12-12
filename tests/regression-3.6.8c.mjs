@@ -17,7 +17,7 @@ assert.deepEqual(rootPackage.overrides, {
   nanoid: '3.3.18',
   picomatch: '4.0.7',
   esbuild: '0.28.1',
-  qs: '6.16.0',
+  qs: '6.17.2',
   'proxy-addr': '2.0.8',
   'source-map-js': '1.2.2',
 }, '3.6.8b dependency security floors must remain pinned');

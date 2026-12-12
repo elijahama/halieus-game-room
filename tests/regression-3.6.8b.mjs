@@ -17,7 +17,7 @@ assert.deepEqual(rootPackage.overrides, {
   nanoid: '3.3.18',
   picomatch: '4.0.7',
   esbuild: '0.28.1',
-  qs: '6.16.0',
+  qs: '6.17.2',
   'proxy-addr': '2.0.8',
   'source-map-js': '1.2.2',
 }, 'security overrides must stay pinned');
@@ -28,6 +28,16 @@ assert.equal(clientPackage.dependencies?.vite, '7.3.7', 'Vite 7.3.7 security pat
 assert.equal(clientPackage.dependencies?.['@vitejs/plugin-react'], '5.2.0', 'React Vite plugin floor regressed');
 
 const lock = json('package-lock.json');
+// Check every installed copy. A second, nested ws or qs can bypass a root-only pin.
+for (const [name, version] of Object.entries({
+  'engine.io': '6.6.13', 'engine.io-client': '6.6.9', 'socket.io-adapter': '2.5.9',
+  ws: '8.23.2', qs: rootPackage.overrides.qs,
+})) {
+  const copies = Object.entries(lock.packages).filter(([path]) =>
+    path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`));
+  assert.ok(copies.length, `Missing ${name} in lockfile`);
+  for (const [path, entry] of copies) assert.equal(entry.version, version, `${path} security pin`);
+}
 for (const [name, version] of Object.entries({
   postcss: '8.5.26',
   nanoid: '3.3.18',
