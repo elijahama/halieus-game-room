@@ -20,6 +20,21 @@ self.addEventListener('fetch', event => {
   }
 });
 
+function isControlClient(client) {
+  try {
+    const url = new URL(client.url);
+    return url.origin === self.location.origin && (url.pathname === '/control' || url.pathname.startsWith('/control/'));
+  } catch { return false; }
+}
+
+async function signalReleaseCheck() {
+  // No credentials, notice details or commands cross this boundary.
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windows.filter(isControlClient)) {
+    client.postMessage({ type: 'hgr-control-release-check' });
+  }
+}
+
 /* Background Control progress: notifications are delivered by the cloud
  * server, not page polling. Never expose credentials or external URLs. */
 self.addEventListener('push', (event) => {
@@ -28,7 +43,7 @@ self.addEventListener('push', (event) => {
   const title = typeof payload.title === 'string' ? payload.title.slice(0,100) : 'HGR Control update';
   const body = typeof payload.body === 'string' ? payload.body.slice(0,160) : 'Open Control for update status.';
   const tag = typeof payload.tag === 'string' ? payload.tag.slice(0,120) : 'hgr-control-update';
-  event.waitUntil(self.registration.showNotification(title, {
+  const notification = self.registration.showNotification(title, {
     body,
     tag,
     renotify: true,
@@ -36,17 +51,15 @@ self.addEventListener('push', (event) => {
     // Exact Control H/cog silhouette extracted from the approved launcher art.
     badge: '/notification-badges/control.png',
     data: { url: '/control/' },
-  }));
+  });
+  const release = /^hgr-control-release-hgr-\d+\.\d+\.\d+[a-z]?-[a-f0-9]{16}$/.test(tag);
+  // A suspended or closed window must never prevent the native notification.
+  event.waitUntil(release ? Promise.all([notification, signalReleaseCheck().catch(() => {})]) : notification);
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-    const control = clients.find((client) => {
-      try {
-        const url = new URL(client.url);
-        return url.origin === self.location.origin && (url.pathname === '/control' || url.pathname.startsWith('/control/'));
-      } catch { return false; }
-    });
+    const control = clients.find(isControlClient);
     return control ? control.focus() : self.clients.openWindow('/control/');
   }));
 });

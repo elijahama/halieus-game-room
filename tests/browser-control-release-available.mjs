@@ -21,6 +21,13 @@ const server=createServer((req,res)=>{
     res.setHeader("Cache-Control","no-store");
     res.statusCode=status;res.end(JSON.stringify(current));return;
   }
+  if(path==="/control/sw.js"){
+    // Local worker sends a hint only. This does not simulate an OS push.
+    res.setHeader("Content-Type","text/javascript");
+    res.end(`self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
+      self.addEventListener("message",e=>e.source.postMessage(e.data));`);
+    return;
+  }
   if(path==="/control/"||path==="/"){
     res.setHeader("Content-Type","text/html; charset=utf-8");res.end(html);return;
   }
@@ -74,8 +81,15 @@ try{
     current={ok:true,status:"available",installedVersion:"4.7.13",candidateVersion:"4.7.15",candidateFingerprint:"hgr-4.7.15-bbbbbbbbbbbbbbbb"};
     // Wait for the previous poll to finish before dispatching a new one.
     await page.waitForTimeout(150);
-    await page.evaluate(()=>window.dispatchEvent(new Event("hgr-control-authorized")));
+    const beforePush=hits;
+    await page.evaluate(async()=>{
+      await navigator.serviceWorker.register("/control/sw.js",{scope:"/control/"});
+      const worker=(await navigator.serviceWorker.ready).active;
+      worker.postMessage({type:"unrelated"});
+      worker.postMessage({type:"hgr-control-release-check",candidateVersion:"99.0.0"});
+    });
     await notice.waitFor({state:"visible",timeout:7000});
+    assert.equal(hits,beforePush+1,"A scoped release hint bypasses the resume delay and verifies exactly once");
     assert.match(await notice.innerText(),/GREENLIGHT/);
     assert.match(await notice.innerText(),/HGR 4\.7\.15 is ready/);
     await page.locator("#controlReleaseDismiss").click();
@@ -96,7 +110,7 @@ try{
     status=200;
     await page.close();
   }
-  console.log("PASS Control in-app release notification: auth gate, current/unverified/unavailable hidden, newer release visible on 390px and 1440px, read-only Review update navigation, no overflow");
+  console.log("PASS Control in-app release notification: auth gate, current/unverified/unavailable hidden, worker hint verified at 320/390/820/1440px, read-only Review update navigation, no overflow");
 }finally{
   await browser.close();
   await new Promise(resolve=>server.close(resolve));

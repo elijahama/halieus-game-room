@@ -85,10 +85,47 @@ swHandlers.get("notificationclick")({
 await pending;
 assert.deepEqual(opened, ["/control/"], "Tap returns to authenticated Control.");
 
+// A release push is only a hint to refetch the authenticated availability
+// endpoint. Nobody outside Control gets a message or a payload copy.
+const hints=[];
+service.clients.matchAll=async()=>["/control/","/control/?pwa","/control-other","/","https://other.invalid/control/"]
+  .map(path=>({url:new URL(path,service.location.origin).href,postMessage:hint=>hints.push({path,hint})}));
+for(const tag of ["hgr-control-update-op2","hgr-control-release-forged","hgr-control-release-hgr-4.9.2-aaaaaaaaaaaaaaaa"]){
+  swHandlers.get("push")({data:{json:()=>({tag,body:"not for the page"})},waitUntil:task=>{pending=task;}});
+  await pending;
+}
+assert.equal(notifications.length,4);
+assert.deepEqual(JSON.parse(JSON.stringify(hints)),["/control/","/control/?pwa"].map(path=>({path,hint:{type:"hgr-control-release-check"}})));
+
 const serviceSource = await read("server/src/platform/pushNotifications.ts");
 const cloudSource = await read("server/src/platform/control-cloud-server-preload.ts");
 const ui = await read("client/public/control/index.html");
 const alerts = await read("client/public/control/update-alerts.js");
+// A root worker can be returned while the more specific scope is being
+// installed. Never look up, alter or unsubscribe its social subscription.
+const origin=service.location.origin;
+const buttons=new Map(["controlUpdateAlerts","controlUpdateAlertsStatus","controlUpdateAlertsTest"].map(id=>[id,{
+ handlers:{},addEventListener(name,cb){this.handlers[name]=cb;},
+}]));
+let rootReads=0,controlReads=0,controlRegistrations=0;
+const root={scope:origin+"/",pushManager:{getSubscription:async()=>{rootReads++;return null;}}};
+const control={scope:origin+"/control/",pushManager:{getSubscription:async()=>{controlReads++;return null;}}};
+const api={
+ getRegistration:async()=>root,
+ register:async (url,options)=>{
+   assert.equal(new URL(url,origin).pathname,"/control/sw.js");assert.equal(options.scope,"/control/");
+   controlRegistrations++;return control;
+ },
+};
+vm.runInNewContext(alerts,{
+ URL,location:{origin},navigator:{serviceWorker:api},document:{getElementById:id=>buttons.get(id)},
+ Notification:{permission:"default"},window:{PushManager:{},addEventListener(){}},
+});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(rootReads,0,"Root Game Room subscription must remain untouched");
+assert.equal(controlRegistrations,1);
+assert.equal(controlReads,1);
+assert.equal(buttons.get("controlUpdateAlerts").disabled,false);
 assert.match(serviceSource, /account\.role !== "owner" && account\.role !== "admin"/);
 assert.match(serviceSource, /item === "operations"/);
 assert.match(serviceSource, /notice\.topic === "operations"/);
