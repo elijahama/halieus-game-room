@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readdir } from "node:fs/promises";
+import { mkdtemp, rm, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -83,6 +83,26 @@ try {
   await Promise.all([a.put(archive), b.put(archive)]);
   await assert.rejects(b.put({ ...archive, finishedAt: archive.finishedAt + 1 }), /different contents/);
   assert.equal((await readdir(path.join(root, "replays", "_ownership"))).length, 1);
+  // Corrupt private metadata never grants access, even to a string that is
+  // a substring of an actual participant's ID. The archive remains untouched.
+  const receiptFile = path.join(root, "replays", "_ownership", id + ".json");
+  const receipt = JSON.parse(await readFile(receiptFile, "utf8"));
+  for (const invalid of [{...receipt, owners: "account-a"}, {...receipt, matchId:"another-match", owners:["account"]}]) {
+    await writeFile(receiptFile,JSON.stringify(invalid));
+    const refused = await request("/game-history/" + id + "?format=json","account");
+    assert.equal(refused.status,503);
+    assert.deepEqual(await gameHistory.list("account"),{matches:[],nextOffset:null});
+    assert.doesNotMatch(await refused.text(),/Player a|account-a/);
+  }
+  await writeFile(receiptFile,JSON.stringify(receipt));
+  assert.equal((await request("/game-history/" + id,"account-a")).status,200);
+  // Simulate a crash between immutable storage and the ownership receipt.
+  const interrupted = createGameHistory(path.join(root,"race"));
+  await assert.rejects(interrupted.record({...archive, finishedAt:archive.finishedAt+1},["other"]),/different contents/);
+  assert.equal(await interrupted.get("other",id),null);
+  assert.equal(await interrupted.record(archive,["account-a"]),id);
+  assert.equal((await interrupted.get("account-a",id)).matchId,archive.matchId);
+  assert.equal(await interrupted.get("other",id),null);
   rooms.clear();
   console.log("PASS Game History: actual completion hook, final frame, reconnect ownership, rename, private exports, restart persistence, duplicate protection, authorization, download formats and cross-store immutability");
 } finally {
