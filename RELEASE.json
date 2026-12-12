@@ -1,9 +1,9 @@
 {
   "product": "Halieus Game Room",
   "version": "4.9.1",
-  "fingerprint": "hgr-4.9.1-64b06b4409188088",
+  "fingerprint": "hgr-4.9.1-4d2b3d7cbbf5847c",
   "algorithm": "sha256",
-  "sourceHash": "64b06b44091880880c8a9f020a135723e5a8b3835759c5b6919044c05f27338f",
+  "sourceHash": "4d2b3d7cbbf5847c5cc72dc818dbe4b878378e41df21e6e305f7fc2f62c06371",
   "integrityFileCount": 681,
   "integrityFiles": [
     ".github/workflows/pull-request-validation.yml",
