@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { build } from "esbuild";
+import { chromium } from "playwright";
+import { createInitialGameState } from "../shared/games/mega-board/game-state.ts";
+import { BOARD_SPACES, isOwnableBoardSpace } from "../shared/games/mega-board/board.ts";
+
+const root = resolve(import.meta.dirname, "..");
+const dir = await mkdtemp(join(tmpdir(), "hgr-board-qa-"));
+process.env.HALIEUS_DATA_DIR = dir;
+process.env.ROOM_SAVE_PATH = join(dir, "rooms.json");
+const { rooms } = await import("../server/src/games/mega-board/state/rooms.ts");
+const { registerAssetHandlers } = await import("../server/src/games/mega-board/handlers/assetHandlers.ts");
+const { registerPurchaseHandlers } = await import("../server/src/games/mega-board/handlers/purchaseHandlers.ts");
+const { registerDepotHandlers } = await import("../server/src/games/mega-board/handlers/depotHandlers.ts");
+const { syncOptionalActionTimer } = await import("../server/src/games/mega-board/utils/game-state.ts");
+const { flushRoomSaveStrict } = await import("../server/src/games/mega-board/utils/persistence.ts");
+
+const code = "FUNDS1";
+const players = Array.from({ length: 8 }, (_, i) => ({ id: "p" + i, name: "Seat " + (i + 1), isAi: false, isConnected: true }));
+const io = { to() { return this; }, emit() {} };
+const handlers = new Map();
+const socket = { id: players[0].id, on(event, fn) { handlers.set(event, fn); } };
+for (const register of [registerAssetHandlers, registerPurchaseHandlers, registerDepotHandlers]) register(io, socket);
+
+function match() {
+  const state = createInitialGameState(code, players);
+  state.phase = "playing";
+  state.currentPlayerIndex = 0;
+  state.turnPhase = "purchase";
+  state.players.forEach((p, i) => { p.position = i === 0 ? 51 : 20; });
+  Object.assign(state.players[0], { cash: 300, properties: [1, 3, 4, 6, 10] });
+  for (const id of state.players[0].properties) state.propertyOwners[id] = "p0";
+  state.propertyDevelopments = { 1: 2, 3: 1, 4: 1 };
+  state.railroadDepots[6] = true;
+  state.bankInventory.depots--;
+  state.pendingPurchase = { playerId: "p0", spaceId: 51, price: BOARD_SPACES[51].price };
+  rooms.set(code, { code, players, hostId: "p0", gameState: state, started: true,
+    createdAt: Date.now(), updatedAt: Date.now(), ranked: false, blitz: false, betaTournamentTest: true });
+  return state;
+}
+
+const main = await readFile(join(root, "client/src/main.tsx"), "utf8");
+const paths = ["index.css", ...Array.from(main.matchAll(/import "\.\/styles\/([^"]+\.css)";/g), m => "styles/" + m[1])];
+const css = (await Promise.all(paths.map(path => readFile(join(root, "client/src", path), "utf8")))).join("\n");
+const bundle = await build({
+  entryPoints: [join(root, "tests/fixtures/mega-purchase-real.tsx")], write: false, platform: "browser",
+  bundle: true, format: "iife", loader: { ".svg": "dataurl", ".png": "dataurl" },
+  define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" }, logLevel: "silent",
+});
+const browser = await chromium.launch({ headless: true, executablePath: process.env.HGR_BROWSER_EXECUTABLE || undefined });
+const errors = [];
+async function mount(viewport, state, spectator = false) {
+  const page = await browser.newPage({ viewport, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", e => { errors.push(e.message); console.error(e.message); });
+  await page.exposeFunction("act", (action, spaceId) => {
+    let result;
+    handlers.get("game:" + action)({ code, spaceId }, response => { result = response; });
+    assert.equal(result.ok, true, result.reason);
+    return result.state;
+  });
+  await page.setContent('<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="fixture"></div></html>');
+  await page.addStyleTag({ content: css });
+  await page.evaluate(({state, spectator}) => { window.match = state; window.spectator = spectator; }, {state, spectator});
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  await page.locator(".board-grid").waitFor();
+  return page;
+}
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+
+try {
+  for (const [width, height] of [[320,568], [390,844], [844,390], [820,1180], [1440,900]]) {
+    const state = match();
+    if (width === 820) state.pendingSpeedDieAction = { type: "mr-monopoly", playerId: "p0", resumeAction: "advance-turn", whiteDiceTotal: 5 };
+    const page = await mount({width,height}, state);
+    try {
+      assert.ok(await button(page, "Cannot afford").isDisabled());
+      if (process.env.HGR_SHOTS) await page.screenshot({path:join(process.env.HGR_SHOTS,"buy-"+width+".png")});
+      await button(page, "Manage properties").tap();
+      const dialog = page.getByRole("dialog", {name:"Properties", exact:true});
+      await dialog.waitFor();
+      assert.equal(await page.locator(".purchase-reveal-panel").count(), 0);
+      const rect = await dialog.boundingBox();
+      assert.ok(rect.x >= -1 && rect.x + rect.width <= width + 1 && rect.y >= -1 && rect.y + rect.height <= height + 1,
+        "Keep the whole dialog available " + JSON.stringify({rect,width,height}));
+      assert.equal(await dialog.locator("button.property-build-action:enabled:not(.is-sell,.is-asset)").count(), 0);
+      assert.equal(await button(dialog, "Sell level • £25").nth(1).isDisabled(), true, "No uneven sales");
+      assert.match(await dialog.getByRole("status").innerText(), /Raise £100/);
+      const cash = dialog.locator('[title="Available cash"]');
+      for (const [name, expected] of [["Sell level • £25",325], ["Sell depot • £50",375], ["Mortgage • £75",450]]) {
+        await button(dialog, name).first().tap();
+        await page.waitForFunction(value => document.querySelector('[title="Available cash"]')?.textContent.includes("£" + value), expected);
+        assert.equal(state.players[0].cash, expected);
+        assert.equal(state.pendingPurchase.price, 400);
+      }
+      assert.match(await cash.innerText(), /£450/);
+      if (process.env.HGR_SHOTS) await page.screenshot({path:join(process.env.HGR_SHOTS,"cash-"+width+".png")});
+      assert.match(await dialog.getByRole("status").innerText(), /now afford/);
+      await button(dialog, "Return to purchase").tap();
+      assert.match(await page.locator(".purchase-reveal-panel").innerText(), /Knightsbridge/);
+      assert.ok(await button(page, "Buy").isEnabled());
+      await button(page, "Manage properties").tap();
+      assert.match(await cash.innerText(), /£450/);
+      await page.keyboard.press("Escape");
+      const pass = width === 820;
+      await button(page, pass ? "Pass to Auction" : "Buy").tap();
+      await page.locator(".purchase-reveal-panel").waitFor({state:"detached"});
+      if (pass) assert.equal(state.pendingAuction.spaceId, 51);
+      else assert.equal(state.propertyOwners[51], "p0");
+      assert.equal(state.pendingPurchase, null);
+      console.log("PASS", width, height, "real board, property manager, three handler acknowledgements,", pass ? "Pass" : "Buy");
+    } catch (error) {
+      if (process.env.HGR_SHOTS) await page.screenshot({path:join(process.env.HGR_SHOTS,"failed-"+width+".png")});
+      throw error;
+    } finally { await page.close(); }
+  }
+  for (const mode of ["spectator", "paused", "autopilot"]) {
+    const state = match();
+    if (mode === "paused") state.pauseState = { pausedAt: Date.now() };
+    if (mode === "autopilot") state.players[0].autopilotEnabled = true;
+    const page = await mount({width:390,height:844}, state, mode === "spectator");
+    assert.equal(await page.locator(".purchase-reveal-panel button").count(), 0, mode);
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  syncOptionalActionTimer(io, code, { turnPhase: "finished" });
+  rooms.clear();
+  await flushRoomSaveStrict();
+  await browser.close();
+  await rm(dir, { recursive: true, force: true });
+}
