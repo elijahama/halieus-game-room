@@ -1,3 +1,5 @@
+import { AccessOptions, PlayerAccess } from "./PlayerAccess";
+import { accessNames, type PlayerLimit } from "../../../../shared/platform/playerAccess";
 import { GameHistory } from "./GameHistory";
 import { AchievementBar } from "../components/AchievementBar";
 import { ModalPortal } from "../components/ModalPortal";
@@ -70,6 +72,7 @@ function auditTitle(entry: HalieusAuditEntry): string {
     "account.password-reset": "Password reset completed",
     "account.reset-issued": "Password reset issued",
     "account.sessions-revoked": "Player signed out everywhere",
+    "account.access": "Player access changed",
     "account.role-changed": "Account role changed",
     "account.active": "Account activated",
     "account.suspended": "Account suspended",
@@ -117,6 +120,7 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
   const [profilePicture, setProfilePicture] = useState<string | null>(account.profilePicture);
   const [playerColor, setPlayerColor] = useState(account.playerColor);
   const [inviteLabel, setInviteLabel] = useState("");
+  const [inviteLimits, setInviteLimits] = useState<PlayerLimit[]>([]);
   const [inviteDays, setInviteDays] = useState(7);
   const [inviteFilter, setInviteFilter] = useState<InviteFilter>("active");
   const [freshCode, setFreshCode] = useState<string | null>(null);
@@ -259,8 +263,8 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
     event.preventDefault(); setFreshCode(null); setMessage("");
     try {
       const label = inviteLabel.trim() || "Player invite";
-      const result = await accountApi<{ ok: true; code: string }>("/admin/invites", { method: "POST", body: JSON.stringify({ label, expiryDays: inviteDays }) });
-      setFreshCode(result.code); setFreshCodeLabel(label); setFreshCodeKind("invite"); setInviteLabel(""); await refreshAdmin();
+      const result = await accountApi<{ ok: true; code: string }>("/admin/invites", { method: "POST", body: JSON.stringify({ label, expiryDays: inviteDays, ...(isOwner ? {disabledFeatures:inviteLimits} : {}) }) });
+      setFreshCode(result.code); setFreshCodeLabel(label); setFreshCodeKind("invite"); setInviteLabel(""); setInviteLimits([]); await refreshAdmin();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to create invite."); }
   }
 
@@ -428,6 +432,11 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
       {personalView === "profile" && <div className="account-profile-grid">
         <form className="account-settings-card" onSubmit={saveProfile}>
           <div><p className="modal-eyebrow">Player profile</p><h3>Your Halieus identity</h3></div>
+          {!!account.disabledFeatures?.length && <details className="hgr-player-access">
+            <summary>Limited account · {account.disabledFeatures.length} off</summary>
+            <p>Disabled by the owner</p>
+            <ul>{account.disabledFeatures.map(key=><li key={key}>{accessNames[key]}</li>)}</ul>
+          </details>}
           <label>Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={40} /><small className="account-field-help">Shown to other players in Halieus and in games.</small></label>
           <div className="account-username-setting"><span><strong>Sign-in username</strong><small>@{account.username}</small></span><button type="button" className="button-outline" onClick={() => { setEditingUsername(!editingUsername); setUsername(account.username); }}>{editingUsername ? "Cancel edit" : "Edit username"}</button></div>
           {editingUsername && (<label>Sign-in username<div className="account-username-input"><span>@</span><input value={username} onChange={(event) => setUsername(event.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""))} minLength={3} maxLength={32} autoComplete="username" required /></div><small className="account-field-help">This is your account login — it does not need to be an email address. You can change it without losing your account or game history.</small></label>)}
@@ -454,7 +463,7 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
 
       {personalView === "record" && <>
         <AchievementBar progression={personalStats?.progression} />
-        <GameHistory key={account.id} />
+        {account.disabledFeatures?.includes("history") ? <p>Replay access is off for this account.</p> : <GameHistory key={account.id} />}
       </>}
       {personalView === "record" && personalStats && <section className="account-game-record">
         <header><div><p className="modal-eyebrow">Your games</p><h3>Personal game record</h3></div><span>{personalStats.played} played · {personalStats.wins} won</span></header>
@@ -485,7 +494,8 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
           <label>About<select value={feedbackSubject} onChange={(event) => setFeedbackSubject(event.target.value)}><option value="general">Halieus Game Room / general</option>{GAME_CATALOG.map((game) => <option key={game.id} value={game.id}>{game.name}</option>)}</select></label>
           <label>Category<select value={feedbackCategory} onChange={(event) => setFeedbackCategory(event.target.value as typeof feedbackCategory)}>{PROFILE_FEEDBACK_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
           <label className="account-feedback-details">What should I know?<textarea value={feedbackDetails} onChange={(event) => setFeedbackDetails(event.target.value)} rows={5} maxLength={4000} placeholder="Describe what happened, what you expected, or what you would like changed." /></label>
-          <button type="submit" className="button-primary" disabled={feedbackSending || feedbackDetails.trim().length < 4}>{feedbackSending ? "Sending…" : "Send feedback"}</button>
+          {account.disabledFeatures?.includes("feedback") && <p>Sending feedback is off for this account.</p>}
+          <button type="submit" className="button-primary" disabled={account.disabledFeatures?.includes("feedback") || feedbackSending || feedbackDetails.trim().length < 4}>{feedbackSending ? "Sending…" : "Send feedback"}</button>
         </form>
         <div className="account-feedback-history">
           <div className="account-feedback-history-heading"><strong>Your feedback</strong><span>{myFeedback.length}</span></div>
@@ -611,6 +621,10 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
                   <div className="account-section-intro"><span className="account-step-badge">1</span><div><strong>Invite a new player</strong><small>Create permanent Halieus access for one specific person.</small></div></div>
                   <label>Who is this for?<input value={inviteLabel} onChange={(event) => setInviteLabel(event.target.value)} maxLength={40} placeholder="e.g. Jordan" autoFocus /></label>
                   <label>How long should it work?<select value={inviteDays} onChange={(event) => setInviteDays(Number(event.target.value))}><option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></label>
+                  {isOwner && <details className="hgr-player-access">
+                    <summary>Starting access · {inviteLimits.length ? `${inviteLimits.length} off` : "Full"}</summary>
+                    <AccessOptions disabled={inviteLimits} onChange={setInviteLimits} />
+                  </details>}
                   <button type="submit" className="button-primary account-generate-invite">Generate single-use invite</button>
                   <small className="account-form-footnote">After generation you will get a copyable link and code. New invitation codes remain privately revealable from this history even after they are used, revoked or expire.</small>
                 </form>
@@ -626,7 +640,7 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
                       const status = inviteStatus(invite);
                       const usedBy = invite.usedByAccountId ? snapshot?.accounts.find((candidate) => candidate.id === invite.usedByAccountId) : null;
                       return <article key={invite.id} className={`invite-status-${status}`}>
-                        <div className="account-invite-main"><div><strong>{invite.label}</strong><span className={`account-status-badge status-${status}`}>{status}</span></div><small>Code ending •••• {invite.codeLast4} · Created {when(invite.createdAt)}</small><em>{status === "used" ? `Used${usedBy ? ` by ${usedBy.displayName}` : ""} · ${when(invite.usedAt)}` : status === "revoked" ? `Revoked ${when(invite.revokedAt)}` : status === "expired" ? `Expired ${when(invite.expiresAt)}` : `Expires ${when(invite.expiresAt)}`}</em><button type="button" className="account-open-code-tab" onClick={() => setAdminTab("codes")}>{invite.codeRevealAvailable ? "View full code →" : "Code details →"}</button></div>
+                        <div className="account-invite-main"><div><strong>{invite.label}</strong>{!!invite.disabledFeatures?.length && <span>Limited · {invite.disabledFeatures.length} off</span>}<span className={`account-status-badge status-${status}`}>{status}</span></div><small>Code ending •••• {invite.codeLast4} · Created {when(invite.createdAt)}</small><em>{status === "used" ? `Used${usedBy ? ` by ${usedBy.displayName}` : ""} · ${when(invite.usedAt)}` : status === "revoked" ? `Revoked ${when(invite.revokedAt)}` : status === "expired" ? `Expired ${when(invite.expiresAt)}` : `Expires ${when(invite.expiresAt)}`}</em><button type="button" className="account-open-code-tab" onClick={() => setAdminTab("codes")}>{invite.codeRevealAvailable ? "View full code →" : "Code details →"}</button></div>
                         <div className="account-invite-actions">{status === "active" && <button type="button" onClick={() => void adminAction(`/admin/invites/${invite.id}/revoke`)}>Revoke</button>}</div>
                       </article>;
                     })}
@@ -648,7 +662,7 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
                     const inviteUrl = code ? `${window.location.origin}/?account-invite=${encodeURIComponent(code)}` : null;
                     return <article key={invite.id} className={`account-invite-code-card invite-status-${status}`}>
                       <div className="account-invite-code-card-copy">
-                        <div className="account-invite-code-card-title"><strong>{invite.label}</strong><span className={`account-status-badge status-${status}`}>{status}</span></div>
+                        <div className="account-invite-code-card-title"><strong>{invite.label}</strong>{!!invite.disabledFeatures?.length && <span>Limited · {invite.disabledFeatures.length} off</span>}<span className={`account-status-badge status-${status}`}>{status}</span></div>
                         {invite.codeRevealAvailable ? (code ? <code>{code}</code> : <span className="account-code-loading">Loading full code…</span>) : <div className="account-invite-code-unavailable"><span>Legacy code unavailable</span><small>Only •••• {invite.codeLast4} was retained for this older invitation.</small></div>}
                         <small>Created {when(invite.createdAt)} · {status === "used" ? `Used${usedBy ? ` by ${usedBy.displayName}` : ""} ${when(invite.usedAt)}` : status === "revoked" ? `Revoked ${when(invite.revokedAt)}` : status === "expired" ? `Expired ${when(invite.expiresAt)}` : `Expires ${when(invite.expiresAt)}`}</small>
                       </div>
@@ -680,6 +694,8 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
                       {isOwner && player.role !== "owner" && player.status !== "deleted" && <button type="button" onClick={() => void adminAction(`/admin/accounts/${player.id}/role`, { role: player.role === "admin" ? "player" : "admin" })}>{player.role === "admin" ? "Remove admin" : "Make admin"}</button>}
                       {player.role !== "owner" && player.status !== "deleted" && <button type="button" className="is-danger" onClick={() => requestDeletePlayer(player)}>Delete</button>}
                     </div>
+                    {isOwner && player.role === "player" && player.status !== "deleted" &&
+                      <PlayerAccess player={player} refresh={refreshAdmin} />}
                   </article>)}
                 </div>
               </section>}

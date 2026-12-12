@@ -521,7 +521,23 @@ export default function App() {
   useEffect(() => {
     if (!authStatus?.authenticated) return;
     let cancelled = false;
-    const pulse = () => { if (!cancelled) void accountApi("/auth/heartbeat", { method: "POST" }).catch(() => undefined); };
+    // Reuse the presence heartbeat so restored controls appear without signing out.
+    let checking = false;
+    const pulse = async () => {
+      if (cancelled || checking) return;
+      checking = true;
+      try {
+        const {accountId, disabledFeatures} = await accountApi<Pick<HalieusAccountSummary, "disabledFeatures"> & {accountId:string}>(
+          "/auth/heartbeat", {method:"POST"});
+        if (cancelled || !Array.isArray(disabledFeatures)) return;
+        setAuthStatus(current => {
+          if (!current?.account || current.account.id !== accountId ||
+              JSON.stringify(current.account.disabledFeatures ?? []) === JSON.stringify(disabledFeatures)) return current;
+          return {...current, account:{...current.account, disabledFeatures}};
+        });
+      } catch { /* Keep the displayed limits until a successful heartbeat. */ }
+      finally { checking = false; }
+    };
     pulse();
     const timer = window.setInterval(pulse, 20000);
     return () => { cancelled = true; window.clearInterval(timer); };

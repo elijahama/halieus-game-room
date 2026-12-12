@@ -1,5 +1,9 @@
 # HGR recovery and acceptance register
 
+## 12 December 2026 · Limited player accounts
+
+The [access controls](HGR_PLAYER_ACCESS.md) passed the invite and redemption checks, owner and staff boundary tests, live permission changes, rejection of stale edits, account-store reload, recovery and client checks. Browser tests covered the owner at 320, 390, 820 and 1,280 pixels. Separate administrator and player cases checked role visibility. The change remains in review until publication and installation. Physical devices and guest policy are separate.
+
 ## 12 December 2026 · 4.9.3 interface checks
 
 The combined Tournament Mode browser test reproduced player selections crossing fixture boundaries on 4.9.2. The corrected test passes with two challenges, two room forms, reordered cards, rejection, reused codes, member refresh and keyboard switching. Six screen sizes at 100% and 200% text passed. The existing Solo, Guild and fixture checks passed separately. Physical device tests and human finals remain open. This changes no live version or scoring rule.

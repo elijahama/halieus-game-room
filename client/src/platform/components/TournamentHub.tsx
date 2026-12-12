@@ -120,11 +120,11 @@ export function TournamentHub({
           <strong>Solo</strong>
           <small>Four players</small>
         </button>
-        <button ref={guildButton} type="button" aria-pressed={format === "guild"}
+        <button ref={guildButton} disabled={account.disabledFeatures?.includes("guilds")} type="button" aria-pressed={format === "guild"}
           className={format === "guild" ? "is-active" : ""}
           onClick={() => setFormat("guild")}>
           <strong>Guild</strong>
-          <small>Two boards per fixture</small>
+          <small>{account.disabledFeatures?.includes("guilds") ? "Guild access is off" : "Two boards per fixture"}</small>
         </button>
       </div>
 

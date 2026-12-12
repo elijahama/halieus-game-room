@@ -1,5 +1,9 @@
 # Halieus Game Room Masterbook
 
+## 12 December 2026 · Owner-managed player access
+
+Use the [player access guide](HGR_PLAYER_ACCESS.md) for invitation settings, player changes, presets and limits. Keep the existing player role. Owner-selected restrictions remove features from a signed-in player without expanding eligibility, changing scoring or cancelling ongoing games. Missing limits retain existing access. Apply server checks at each new action and refresh the player's display through the existing account heartbeat. Guest play remains independent.
+
 ## 12 December 2026 · Tournament Mode interface review
 
 Keep Guild lineup and room drafts local to a single fixture and stage. A rejected submission retains that draft. The live room must match the bound game, code and creation time. Offer Return to assigned seats and Watch to eligible spectators only. Recheck membership before loading Guild details. Solo remains available independently. Arrow keys, Home and End move between the format buttons.

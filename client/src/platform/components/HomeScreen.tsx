@@ -265,6 +265,16 @@ export function HomeScreen(props: HomeScreenProps) {
   const selectedRankedFormat = rankedFormatFor(selectedGame);
   const selectedPlayer = directory.find((entry) => entry.id === selectedPlayerId) ?? null;
   const gameAccent = selected.accent;
+  const limits = account?.disabledFeatures ?? [];
+  const gameOff = limits.some(key => key === selectedGame);
+  const hostOff = gameOff || limits.includes("host");
+  const seatOff = gameOff || limits.includes("join");
+  const watchOff = gameOff || limits.includes("watch");
+  const tournamentOff = limits.includes("tournaments") || limits.includes("mega-board");
+  const guildOff = limits.includes("guilds");
+  useEffect(() => {
+    if ((view === "guilds" && guildOff) || (view === "tournaments" && tournamentOff)) setView("home");
+  }, [view, guildOff, tournamentOff]);
   const disabled = isCreating || isJoining || isRecovering || connectionStatus !== "Connected";
   const visibleMessage = isRawNetworkFetchError(message) ? "" : message;
   const visibleDataError = isRawNetworkFetchError(dataError) ? "" : dataError;
@@ -1221,7 +1231,8 @@ export function HomeScreen(props: HomeScreenProps) {
         <form onSubmit={createAction} className="modern-form halieus-create-form">
           <label>Your player identity<input value={playerName} onChange={(event) => onPlayerNameChange(event.target.value)} readOnly={Boolean(account && !betaMode)} maxLength={24} /><small>{betaMode ? "Test identity · results are excluded from your account record." : account ? `Using ${account.displayName} from your Halieus account.` : "This name appears in the room."}</small></label>
           <label>New room code<div className="input-action-row"><input value={roomCode} onChange={(event) => onRoomCodeChange(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={6} /><button type="button" className="button-muted compact-button" onClick={onGenerateRoomCode}>Generate</button></div></label>
-          <button type="submit" disabled={disabled} className="button-primary full-button">{isCreating ? "Creating…" : pokerSelected || blackjackSelected ? `Create ${selected.name} table` : `Create ${selected.name} room`}</button>
+          {hostOff && <p role="status">Hosting this game is off for your account.</p>}
+          <button type="submit" disabled={disabled || hostOff} className="button-primary full-button">{isCreating ? "Creating…" : pokerSelected || blackjackSelected ? `Create ${selected.name} table` : `Create ${selected.name} room`}</button>
         </form>
         </>}
       </PreGameShell>
@@ -1424,13 +1435,15 @@ export function HomeScreen(props: HomeScreenProps) {
               <input className="halieus-room-code-input" autoFocus value={roomCode} onChange={(event) => onRoomCodeChange(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={6} placeholder="ABC123" inputMode="text" autoCapitalize="characters" />
             </label>
           </div>
+          {(seatOff || watchOff) && <p role="status">{seatOff && watchOff ? "Joining and watching are off for this game." :
+            seatOff ? "You can watch this game, but taking a seat is off for this account." : "Spectating is off for this account."}</p>}
           <div className="halieus-join-actions">
             {joinIntent === "watch" ? <>
-              <button type="button" className="button-primary" disabled={disabled || !roomCode.trim()} onClick={spectateAction}>Watch {selected.name}</button>
-              <button type="button" className="button-outline" disabled={disabled || !roomCode.trim()} onClick={joinAction}>{isJoining ? "Joining…" : "Take a seat instead"}</button>
+              <button type="button" className="button-primary" disabled={disabled || watchOff || !roomCode.trim()} onClick={spectateAction}>Watch {selected.name}</button>
+              <button type="button" className="button-outline" disabled={disabled || seatOff || !roomCode.trim()} onClick={joinAction}>{isJoining ? "Joining…" : "Take a seat instead"}</button>
             </> : <>
-              <button type="button" className="button-primary" disabled={disabled || !roomCode.trim()} onClick={joinAction}>{isJoining ? "Joining…" : `Join ${selected.name}`}</button>
-              <button type="button" className="button-outline" disabled={disabled || !roomCode.trim()} onClick={spectateAction}>Watch instead</button>
+              <button type="button" className="button-primary" disabled={disabled || seatOff || !roomCode.trim()} onClick={joinAction}>{isJoining ? "Joining…" : `Join ${selected.name}`}</button>
+              <button type="button" className="button-outline" disabled={disabled || watchOff || !roomCode.trim()} onClick={spectateAction}>Watch instead</button>
             </>}
           </div>
         </section>
@@ -1477,7 +1490,7 @@ export function HomeScreen(props: HomeScreenProps) {
           </header>
           <nav className="halieus-mobile-more-nav">
             <button type="button" onClick={() => { setView("rankings"); setMobileMenuOpen(false); }}><HgrIcon name="leaderboard" size={20} /><span><strong>Rankings</strong><small>Global ladders</small></span></button>
-            {account && <button type="button" onClick={() => { setView("tournaments"); setMobileMenuOpen(false); }}><HgrIcon name="leaderboard" size={20} /><span><strong>Tournament Mode</strong><small>Solo and Guild formats</small></span></button>}
+            {account && !tournamentOff && <button type="button" onClick={() => { setView("tournaments"); setMobileMenuOpen(false); }}><HgrIcon name="leaderboard" size={20} /><span><strong>Tournament Mode</strong><small>Solo and Guild formats</small></span></button>}
             <button type="button" onClick={() => { openJoin("watch"); setMobileMenuOpen(false); }}><HgrIcon name="info" size={20} /><span><strong>Watch Game</strong><small>Spectate a live room</small></span></button>
           </nav>
           <div className="halieus-mobile-admin-utility"><AdminControlLauncher account={account} /></div>
@@ -1500,8 +1513,8 @@ export function HomeScreen(props: HomeScreenProps) {
           <button type="button" className={view === "games" ? "is-active" : ""} onClick={() => { setView("games"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="games" /></span><b>Games</b></button>
           <button type="button" className={view === "players" ? "is-active" : ""} onClick={() => { setView("players"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="players" /></span><b>Friends</b></button>
           <button type="button" className={view === "rankings" ? "is-active" : ""} onClick={() => { setView("rankings"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="leaderboard" /></span><b>Rankings</b></button>
-          {account && <button type="button" className={view === "tournaments" ? "is-active" : ""} onClick={() => { setView("tournaments"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="leaderboard" /></span><b>Tournaments</b></button>}
-          {account && <button type="button" className={view === "guilds" ? "is-active" : ""} onClick={() => { setView("guilds"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="guilds" /></span><b>Guilds</b></button>}
+          {account && !tournamentOff && <button type="button" className={view === "tournaments" ? "is-active" : ""} onClick={() => { setView("tournaments"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="leaderboard" /></span><b>Tournaments</b></button>}
+          {account && !limits.includes("guilds") && <button type="button" className={view === "guilds" ? "is-active" : ""} onClick={() => { setView("guilds"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="guilds" /></span><b>Guilds</b></button>}
           {account && <button type="button" className={inboxOpen ? "is-active halieus-inbox-nav" : "halieus-inbox-nav"} onClick={() => { setInboxOpen(true); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="inbox" /></span><b>Inbox</b>{inboxCount > 0 && <span className="halieus-inbox-badge">{inboxCount > 99 ? "99+" : inboxCount}</span>}</button>}
         </nav>
         <button type="button" className="halieus-global-join" onClick={() => { openJoin("join"); setMobileMenuOpen(false); }}><span className="halieus-nav-icon"><HgrIcon name="plus" /></span><b>Join Game</b></button>
@@ -1612,7 +1625,7 @@ export function HomeScreen(props: HomeScreenProps) {
         </section>}
 
         {view === "games" && <section className="halieus-view view-games panel-enter" data-game-layout={gameLibraryView}>
-          {account && <button type="button" className="button-outline" onClick={() => setView("tournaments")}>Tournament Mode →</button>}
+          {account && !tournamentOff && <button type="button" className="button-outline" onClick={() => setView("tournaments")}>Tournament Mode →</button>}
           <header className="halieus-page-heading halieus-game-library-heading">
             <div><p>GAMES</p><h1>Choose your game</h1><span>Browse the library, then open a focused room setup when you are ready to play.</span></div>
             <div className="halieus-game-layout-switch" role="group" aria-label="Game library display">
@@ -1804,7 +1817,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <button type="button" className={view === "games" ? "is-active" : ""} onClick={() => { setView("games"); setMobileMenuOpen(false); }}><HgrIcon name="games" size={20} /><span>Games</span></button>
         <button type="button" className="halieus-mobile-join-game" onClick={() => { openJoin("join"); setMobileMenuOpen(false); }} aria-label="Join Game"><span className="halieus-mobile-join-game-icon"><HgrIcon name="plus" size={24} /></span><span>Join</span></button>
         <button type="button" className={view === "players" ? "is-active" : ""} onClick={() => { setView("players"); setMobileMenuOpen(false); }}><HgrIcon name="players" size={20} /><span>Friends</span></button>
-        <button type="button" className={view === "guilds" ? "is-active" : ""} disabled={!account} onClick={() => { if (account) setView("guilds"); setMobileMenuOpen(false); }}><HgrIcon name="guilds" size={20} /><span>Guilds</span></button>
+        <button type="button" className={view === "guilds" ? "is-active" : ""} disabled={!account || limits.includes("guilds")} onClick={() => { if (account) setView("guilds"); setMobileMenuOpen(false); }}><HgrIcon name="guilds" size={20} /><span>Guilds</span></button>
       </nav>
 
       {guildMessageNotice && account && !gameNotice && !inboxOpen && !createOpen && !joinOpen && overlayHost && createPortal(

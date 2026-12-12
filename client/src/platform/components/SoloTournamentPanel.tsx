@@ -92,7 +92,7 @@ export function SoloTournamentPanel({ account, onCreateRoom, onOpenRoom, onOpenG
     id === account.id ? "You" : names[id] ?? "Entrant " + (t.entrantAccountIds.indexOf(id) + 1);
   return <section className="hgr-solo" aria-label="Mega Board tournaments">
     <header className="hgr-solo-heading"><h2>Solo tournaments</h2>
-      <button type="button" className="button-outline" onClick={onOpenGuilds}>Guild tournaments →</button>
+      {!account.disabledFeatures?.includes("guilds") && <button type="button" className="button-outline" onClick={onOpenGuilds}>Guild tournaments →</button>}
     </header>
     <div className="hgr-solo-rules"><strong>Four players. Every round counts.</strong>
       <p>Single elimination ends after one loss. Double elimination gives each player two losses:
