@@ -1,5 +1,15 @@
 # HGR Release Review ? owner validation guide
 
+## 12 December 2026 · Recovery review on 4.9.1
+
+**Proposed release scope** for 4.9.2 keeps Mega Board participant replays and reports, earlier checkpoints, navigation, integrity and privacy. Include the dependency remediation, gameplay corrections and verified mobile and Control repairs. Keep unaccepted pilot features off. The [recovery register](HGR_RECOVERY_REGISTER.md) separates source evidence from hardware and service acceptance. Main at `22b6c02443f2445aafb58efe51003f9612ec62e2` has fingerprint `hgr-4.9.1-24f586d997e97241`. The last recorded installation is 4.9.1. No fresh production probe was needed.
+
+1. Review the integrated tree once. It incorporates #295, #299 and #300. Do not stack their overlapping copies. Resolve outstanding release findings and obtain explicit owner authority for main. Keep the deploy decision separate.
+2. Once the 4.9.2 scope is accepted, use the existing release process for VERSION, package versions, cache identity and generated manifest. Run `npm ci`, `npm run prepare:release`, `npm run validate:release`, audit, typecheck, build and the entire Windows and Ubuntu workflow on the final revision. Record its SHA and generated fingerprint together. Never deploy a review fingerprint as the next version.
+3. Before activation, verify an independent source restore, a recoverable previous application, and a protected backup of durable data using the [deployment procedure](DEPLOYMENT.md). Preserve owner edits, secrets, sessions, saves, account stores, histories, feedback and logs outside the staged application. Authorise the exact revision and maintenance window. Do not launch interactive shells on the owner machine.
+4. Use the existing guarded installer and both idle-room gates. Abort on an active room, identity drift, unreadable staging or failed backup. Check local service health and exact version plus fingerprint before reopening. Confirm the public identity once after activation. An update notification alone is insufficient.
+5. On failure keep the original diagnostics, let the installer restore the previous application, and verify its recorded identity before reopening. Do not overwrite live data with a source bundle. If automatic restoration fails, keep access restricted and escalate for owner recovery. Record the actual outcome before promoting a tag or responding to feedback.
+
 ## 4.8.1 production stability patch — 11 November 2026
 
 4.8.0 was merged in PR #246 after Windows/Ubuntu CI passed and preserved as protected tag v4.8.0. Its Oracle activation failed and automatically restored 4.7.14. This 4.8.1 candidate preserves every 4.8 tournament, spectator-layout and gameplay fix while correcting the two findings below. Source validation is not a claim of successful production activation.
