@@ -66,7 +66,12 @@ try {
   assert.equal(archive.tournament.tournamentId, "tournament-1");
   const downloaded = serializeHgrReplay(archive);
   assert.deepEqual(JSON.parse(downloaded).tournament.boardMatchId, firstRecord.boardMatchId);
-  assert.match(replayAsPlainText(archive), /Alice rolls/);
+  const text = replayAsPlainText(archive);
+  assert.match(text, /Alice rolls/);
+  assert.match(text, /Results: Alice — winner/);
+  assert.match(text, /Tournament: tournament-1\nFixture: fixture-1\nBoard: board-1/);
+  assert.match(text, /Last checkpoint: #2/);
+  assert.doesNotMatch(text, /TOP-SECRET|must-not-leak|never export/);
   assert.deepEqual(REPLAY_GAME_IDS, ["mega-board", "poker", "blackjack", "whot", "ludo", "hidden-dictator", "connect-four", "word-game", "password", "anagrams-race", "cheat", "dominoes", "ayo", "word-board", "tic-tac-toe"]);
   assert(!downloaded.includes("TOP-SECRET") && !downloaded.includes("never export") &&
     !downloaded.includes("must-not-leak"));

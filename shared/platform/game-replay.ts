@@ -125,19 +125,31 @@ export function replayAsPlainText(archive: HgrGameReplayArchive): string {
       !(REPLAY_GAME_IDS as readonly string[]).includes(archive.gameId)) {
     throw new Error("Unsupported HGR game replay archive");
   }
+  const singleLine = (value: string) => value.replace(/[\r\n\t\u2028\u2029]+/g, " ").trim();
   const lines = [
     "HGR Game Replay", `Game: ${archive.gameId}`, `Match: ${archive.matchId}`,
     `Room: ${archive.roomCode}`, `Started: ${new Date(archive.startedAt).toISOString()}`,
     `Finished: ${new Date(archive.finishedAt).toISOString()}`,
-    `Players: ${archive.players.map(p => p.name).join(", ")}`,
+    `Players: ${archive.players.map(p => singleLine(p.name)).join(", ")}`,
+    `Results: ${archive.players.map(p => singleLine(p.name) + " — " + singleLine(p.result ?? "finished")).join(" · ")}`,
+    `Recorded actions: ${archive.events.length}`, `Checkpoints: ${archive.track.frames.length}`,
     `Replay: ${archive.track.kind}`,
   ];
   if(archive.track.kind==="tic-tac-toe-board")lines.push(`Board: ${archive.track.size}×${archive.track.size}`,`Opening mark: ${archive.track.starting}`);
-  if (archive.tournament) lines.push(`Tournament: ${archive.tournament.tournamentId} / ${archive.tournament.fixtureId}`);
-  lines.push(archive.track.truncated ? "Coverage: Partial; earlier checkpoints are not retained." : "Coverage: Retained checkpoints and recorded events only; not a deterministic full-game recording.");
+  if (archive.tournament) lines.push(`Tournament: ${archive.tournament.tournamentId}`,
+    `Fixture: ${archive.tournament.fixtureId}`, `Board: ${archive.tournament.boardMatchId}`);
+  if (archive.track.kind === "mega-board-checkpoints" && archive.track.frames.length) {
+    const first = archive.track.frames[0], last = archive.track.frames.at(-1)!;
+    lines.push(`Recorded turns: ${first.turn}–${last.turn}`, `Last checkpoint: #${last.sequence}`);
+    for (const player of last.players) lines.push(
+      `  ${singleLine(player.name)} · £${player.cash.toLocaleString("en-GB")} · ${player.owned.length} assets${player.bankrupt ? " · Out" : ""}`);
+  }
+  lines.push(archive.track.truncated ? "Coverage: Partial. Earlier checkpoints are unavailable." :
+    archive.track.kind === "tic-tac-toe-board" ? "Coverage: Verified board moves." :
+    "Coverage: Only recorded events and retained checkpoints are shown.");
   lines.push("", "Game events:");
   for (const e of archive.events) {
-    lines.push(`${String(e.sequence).padStart(4, "0")}. ${e.turn === null ? "" : `Turn ${e.turn}: `}${e.description}`);
+    lines.push(`${String(e.sequence).padStart(4, "0")}. ${e.turn === null ? "" : `Turn ${e.turn}: `}${singleLine(e.description)}`);
   }
   return lines.join("\n") + "\n";
 }
