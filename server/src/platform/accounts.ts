@@ -661,12 +661,17 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
     const gameState = state?.gameState ?? state;
     const players = Array.isArray(gameState?.players) ? gameState.players : Array.isArray(state?.players) ? state.players : [];
     if (gameState.playStyle === "couch-coop") {
-      if ((game !== "connect-four" && game !== "tic-tac-toe") || archive.status !== "completed" || !gameState.startedAt || gameState.matchMode !== "casual") continue;
+      if (!["connect-four","tic-tac-toe","ludo"].includes(game) || archive.status !== "completed" || !gameState.startedAt || gameState.matchMode !== "casual") continue;
       const seats = players.filter((p:any)=>!p.isAi);
-      if (seats.length !== 2 || seats.some((p:any)=>!p.progressionIdentity?.accountId || p.progressionIdentity.beta) || seats[0].progressionIdentity.accountId === seats[1].progressionIdentity.accountId) continue;
+      if (seats.length !== players.length || seats.length < 2 || seats.length > (game === "ludo" ? 4 : 2)) continue;
+      const accounts = seats.map((p:any)=>p.progressionIdentity?.accountId);
+      if (accounts.some((id:unknown)=>typeof id !== "string" || !id) || new Set(accounts).size !== seats.length ||
+          seats.some((p:any)=>p.progressionIdentity?.beta !== false) || new Set(seats.map((p:any)=>p.id)).size !== seats.length) continue;
       const matched = seats.find((p:any)=>p.progressionIdentity.accountId === account.id);
       if (!matched) continue;
       const winner = seats.find((p:any)=>p.id === gameState.winnerPlayerId);
+      if (game === "ludo" && (gameState.phase !== "finished" || winner?.pieces?.length !== 4 ||
+          !winner.pieces.every((piece:any)=>piece.steps === 57))) continue;
       const won = winner?.id === matched.id;
       countResult(couchCoop, won);
       recent.push({game,gameTitle:game==="tic-tac-toe"?"Tic-Tac-Toe":GAME_TITLES[game],roomCode:String(archive.roomCode??"—"),at:Number(archive.finalisedAt??archive.updatedAt??archive.createdAt??0),won,result:won?"Win":winner?"Loss":"Draw",matchMode:"casual",opponentType:"human-only",playStyle:"couch-coop"});

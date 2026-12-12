@@ -306,7 +306,7 @@ function startRoom(room: LudoRoom): string | null {
 
 /**
  * Internal shared-screen rules adapter. Not registered in the live rooms map,
- * socket catalogue or archive. Caller must establish verified multi-account
+ * socket catalogue. Caller must establish verified multi-account
  * consent and cross-game reservations before binding; no synthetic sockets.
  */
 export function createLudoCouchEngine(hostSocketId:string, roster:readonly {accountId:string;name:string}[],
@@ -317,6 +317,25 @@ export function createLudoCouchEngine(hostSocketId:string, roster:readonly {acco
  const players:LudoPlayer[]=roster.map((p,i)=>({id:"ludo-local-"+randomBytes(16).toString("hex"),reconnectToken:"",name:normaliseName(p.name),isHost:i===0,isAi:false,aiDifficulty:null,isConnected:true,seat:i,colour:COLOURS[i],pieces:piecesFor(COLOURS[i]),finishedCount:0,autopilotEnabled:false,result:null,orderRoll:null}));
  const room:LudoRoom={isolatedCouchEngine:true,code,createdAt,startedAt:null,updatedAt:createdAt,started:false,phase:"lobby",matchMode:"casual",rulesPreset:"halieus-classic",rules:{...DEFAULT_RULES},players,spectators:new Map(),currentTurnPlayerId:null,orderRound:0,orderContenderPlayerIds:[],lastRoll:null,canRoll:false,awaitingMove:false,winnerPlayerId:null,turnNumber:0,status:"All local accounts paired.",actionSequence:0,actionLog:[]};
  let transport=hostSocketId,withdrawn=false;
+ let archivedStart:number|null=null;
+ // The private archive owns account attribution. Public state and result
+ // acknowledgements never carry the roster or the host recovery credential.
+ async function archiveResult(){
+   if(room.phase!=="finished" || !room.startedAt || !room.winnerPlayerId) return false;
+   if(archivedStart===room.startedAt) return true;
+   const startedAt=room.startedAt;
+   const winner=players.find(p=>p.id===room.winnerPlayerId);
+   if(!winner || finishedCount(winner)!==4)return false;
+   const state=publicState(room,null,false);
+   const payload={...state,playStyle:"couch-coop",players:state.players.map(p=>({
+     ...p,progressionIdentity:{accountId:accountIds[p.seat],beta:false,activePlayMs:0,lastActionAt:null,lastActionKey:null}
+   }))};
+   await finalizeSession("ludo",room.code,room.createdAt,"completed",payload,{
+     matchMode:"casual",playStyle:"couch-coop",winner:winner.name,players:players.length
+   });
+   archivedStart=startedAt;
+   return true;
+ }
  const hostAllowed=(socketId:string)=>{const identity=getProgressionSocketIdentity(socketId);return !withdrawn&&transport===socketId&&identity?.accountId===accountIds[0]&&!identity.beta;};
  function snapshot(){
    const viewer=transport&&!withdrawn?(room.currentTurnPlayerId??players[0].id):null;
@@ -326,6 +345,9 @@ export function createLudoCouchEngine(hostSocketId:string, roster:readonly {acco
    if(!hostAllowed(socketId)||!Number.isSafeInteger(sequence)||sequence!==room.actionSequence)return {ok:false,reason:"Shared-screen host or current action unavailable."};
    const active=players.find(p=>p.id===room.currentTurnPlayerId);
    let reason:string|null;
+   if(action==="start" && room.phase==="finished" && archivedStart!==room.startedAt){
+     return {ok:false,reason:"Save the previous result before starting a rematch."};
+   }
    if(action==="start" && room.phase==="finished" && !accountIds.every(availableForRematch)){
      return {ok:false,reason:"A paired account is unavailable for a rematch."};
    }
@@ -351,7 +373,7 @@ export function createLudoCouchEngine(hostSocketId:string, roster:readonly {acco
    if(!withdrawn){withdrawn=true;room.actionSequence++;if(room.phase!=="finished"){room.phase="finished";room.currentTurnPlayerId=null;room.canRoll=false;room.awaitingMove=false;room.winnerPlayerId=null;room.status="Couch Co-op consent withdrawn.";}}
    return true;
  }
- return {snapshot,act,disconnect,recover,withdraw,recoveryToken,reserves:(accountId:string)=>!withdrawn&&room.phase!=="finished"&&accountIds.includes(accountId)};
+ return {snapshot,act,disconnect,recover,withdraw,archiveResult,recoveryToken,reserves:(accountId:string)=>!withdrawn&&room.phase!=="finished"&&accountIds.includes(accountId)};
 }
 
 export function getLudoRoomCount(): number { return [...rooms.values()].filter((room) => room.phase !== "finished" && (room.players.some((player) => !player.isAi && player.isConnected) || room.spectators.size > 0)).length; }
