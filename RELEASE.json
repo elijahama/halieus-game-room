@@ -1,10 +1,10 @@
 {
   "product": "Halieus Game Room",
   "version": "4.9.1",
-  "fingerprint": "hgr-4.9.1-62d111b14768e60b",
+  "fingerprint": "hgr-4.9.1-1b0ce7ece3282e1e",
   "algorithm": "sha256",
-  "sourceHash": "62d111b14768e60b248d4fe2317bf7086942c4781d95f6116f6b8d5c9a782762",
-  "integrityFileCount": 661,
+  "sourceHash": "1b0ce7ece3282e1e7857aa749c93ee7ee01b81af8be34274d6f46cf64cbd498b",
+  "integrityFileCount": 662,
   "integrityFiles": [
     ".github/workflows/pull-request-validation.yml",
     ".github/workflows/release-identity.yml",
@@ -539,6 +539,7 @@
     "shared/games/mega-board/game-rules.ts",
     "shared/games/mega-board/game-state.ts",
     "shared/games/mega-board/models.ts",
+    "shared/games/mega-board/purchase-management.ts",
     "shared/games/mega-board/ranked.ts",
     "shared/games/mega-board/replay.ts",
     "shared/games/mega-board/season.ts",

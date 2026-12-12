@@ -296,7 +296,7 @@ export function GameSidebar({
       (gameState.pendingPurchase && !(activePanel === "properties" && purchaseFundsAvailable)) ||
       gameState.pendingCard ||
       gameState.pendingAuction ||
-      gameState.pendingSpeedDieAction ||
+      (gameState.pendingSpeedDieAction && !purchaseFundsAvailable) ||
       gameState.pendingMegaAction
     );
 

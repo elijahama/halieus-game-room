@@ -111,7 +111,11 @@ function validatePlayerTurn(
   socketId: string,
   allowPurchaseLiquidation = false,
 ): string | null {
-  if (allowPurchaseLiquidation && canRaisePurchaseFunds(gameState, socketId)) return null;
+  if (gameState.turnPhase === "purchase") {
+    return allowPurchaseLiquidation && canRaisePurchaseFunds(gameState, socketId)
+      ? null
+      : "Only the active buyer can raise funds for a pending purchase.";
+  }
   if (gameState.phase !== "playing") {
     return "Property management is only available during gameplay.";
   }

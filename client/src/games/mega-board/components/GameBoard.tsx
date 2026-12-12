@@ -381,7 +381,7 @@ export function GameBoard({
   const pendingPurchaseSpace = pendingPurchase
     ? getBoardSpace(pendingPurchase.spaceId)
     : undefined;
-  const isMyPendingPurchase = pendingPurchase?.playerId === playerId;
+  const isMyPendingPurchase = !isSpectator && canRaisePurchaseFunds(gameState, playerId);
   const canAffordPendingPurchase = Boolean(
     currentGamePlayer &&
       pendingPurchaseSpace &&
@@ -983,6 +983,7 @@ export function GameBoard({
       travellingPlayerId !== null ||
       !isMyTurn ||
       isResolvingSpeedDie ||
+      gameState.turnPhase !== "speed-die-choice" ||
       action?.type !== "mr-monopoly"
     ) {
       return;
@@ -999,6 +1000,7 @@ export function GameBoard({
     return () => window.clearTimeout(timer);
   }, [
     gameState.pendingSpeedDieAction,
+    gameState.turnPhase,
     isMyTurn,
     isResolvingSpeedDie,
     onSpeedDieMrMonopoly,
@@ -1659,7 +1661,7 @@ export function GameBoard({
           (activeGamePlayer?.inJail && gameState.turnPhase === "jail-decision") ||
           (gameState.pendingAuction && !mobileAuctionSheet) ||
           (gameState.pendingCard?.playerId === playerId) ||
-          (pendingPurchase && !(purchaseManagementOpen && canRaisePurchaseFunds(gameState, playerId)))
+          (pendingPurchase && !(purchaseManagementOpen && isMyPendingPurchase))
         ) && (
           <div className="board-decision-layer" aria-live="polite">
             <div className="board-decision-card-shell">
@@ -1750,7 +1752,7 @@ export function GameBoard({
                 canAfford={canAffordPendingPurchase}
                 isResolving={isResolvingPurchase}
                 theme={theme}
-                onManageProperties={!isSpectator && canRaisePurchaseFunds(gameState, playerId) ? () => onOpenActionPanel("properties") : undefined}
+                onManageProperties={isMyPendingPurchase ? () => onOpenActionPanel("properties") : undefined}
                 onBuy={onPurchase}
                 onPass={onDeclinePurchase}
               />

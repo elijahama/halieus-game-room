@@ -787,7 +787,7 @@ export function registerTradeHandlers(
     const code = payload.code?.trim().toUpperCase();
     const room = code ? rooms.get(code) : undefined;
     const gameState = room?.gameState;
-    if (!code || !room?.started || !gameState || gameState.phase !== "playing" || gameState.pendingTrade) return;
+    if (!code || !room?.started || !gameState || gameState.phase !== "playing" || gameState.pendingTrade || gameState.pendingPurchase) return;
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id || currentPlayer.isBankrupt) return;
     const preview = buildLiveTradePreview(gameState, currentPlayer, payload);
