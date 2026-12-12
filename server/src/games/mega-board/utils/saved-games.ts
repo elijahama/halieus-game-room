@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { GameRoom } from "../types/game.js";
+import { restoreEarlierFrames, roomWithReplay, type SavedRoom } from "./replay-prefix.js";
 import { getSavePath } from "./persistence.js";
 import { replacePlayerId } from "./reconnection.js";
 import { getGuildFixtureBoundRoom } from "../../../platform/guildFixtures.js";
@@ -20,7 +21,7 @@ interface SaveDocument {
   at: number;
   code: string;
   gameStartedAt: number;
-  room: GameRoom;
+  room: SavedRoom;
 }
 const SLOTS: SaveSlot[] = ["slot-1", "slot-2", "slot-3"];
 const locks = new Set<string>();
@@ -108,7 +109,7 @@ export async function createSaveSlot(room: GameRoom, slot: SaveSlot): Promise<Sa
   const document: SaveDocument = {
     version: 1, at: Date.now(), code: room.code,
     gameStartedAt: room.gameState!.gameStartedAt,
-    room: JSON.parse(JSON.stringify(room)) as GameRoom,
+    room: JSON.parse(JSON.stringify(roomWithReplay(room))) as SavedRoom,
   };
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = fullPath + "." + randomUUID() + ".tmp";
@@ -182,6 +183,7 @@ export async function restoreSaveSlot(room: GameRoom, slot: SaveSlot, stillCurre
       player.isConnected = Boolean(current?.isConnected);
       player.autopilotEnabled = false;
     }
+    restoreEarlierFrames(next, stored);
     room.gameState = next;
     room.updatedAt = Date.now();
   } finally {

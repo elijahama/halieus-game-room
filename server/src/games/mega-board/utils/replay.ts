@@ -1,6 +1,8 @@
 import type { GameState } from "../../../../../shared/games/mega-board/game-state.js";
 import type { MegaReplayFrame } from "../../../../../shared/games/mega-board/replay.js";
 
+import { keepEarlierFrame } from "./replay-prefix.js";
+
 // Short, bounded in-room replay journal. This is intentionally *not* a save file.
 // No unrevealed deck, recovery credential, private chat or session data is copied.
 const MAX_FRAMES = 240;
@@ -18,11 +20,12 @@ export function captureMegaReplayFrame(state: GameState, at = Date.now()): void 
     players: state.players.map(player => ({
       id: player.id, name: player.name, tokenId: player.tokenId,
       colour: player.colour, position: player.position, cash: player.cash,
-      bankrupt: player.isBankrupt, owned: [...player.properties],
+      bankrupt: player.isBankrupt, inJail: player.inJail, owned: [...player.properties],
     })),
     propertyOwners: { ...state.propertyOwners },
     developments: { ...state.propertyDevelopments },
     mortgages: { ...state.mortgagedProperties },
+    depots: { ...state.railroadDepots },
     pot: state.freeParkingPot,
     dice: state.lastDiceRoll ? { ...state.lastDiceRoll } : null,
     winnerId: state.winnerId,
@@ -35,5 +38,13 @@ export function captureMegaReplayFrame(state: GameState, at = Date.now()): void 
   }
   state.replayFrames ??= [];
   state.replayFrames.push(frame);
-  if (state.replayFrames.length > MAX_FRAMES) state.replayFrames.splice(0, state.replayFrames.length - MAX_FRAMES);
+  if (state.replayFrames.length > MAX_FRAMES) {
+    const evicted = state.replayFrames.splice(0, state.replayFrames.length - MAX_FRAMES);
+    try {
+      for (const frame of evicted) keepEarlierFrame(state, frame);
+    } catch {
+      // An optional playback write must not interrupt play or the room save.
+      console.warn("Could not retain an earlier Mega Board replay checkpoint.");
+    }
+  }
 }

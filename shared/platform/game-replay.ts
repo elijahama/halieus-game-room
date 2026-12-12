@@ -1,6 +1,6 @@
 import type { HalieusGameId } from "./game-activity.js";
 import { newGame, play, type BoardSize, type Mark } from "../games/tic-tac-toe/rules.js";
-import type { MegaReplayFrame } from "../games/mega-board/replay.js";
+import { copyMegaReplayFrame, type MegaReplayFrame } from "../games/mega-board/replay.js";
 
 /**
  * HGR-wide archive contract, independent of tournament mode or account ranking.
@@ -84,21 +84,17 @@ export function serializeHgrReplay(archive: HgrGameReplayArchive): string {
     if(archive.gameId!=="tic-tac-toe")throw Error("Replay game/track mismatch");
     reconstructTicTacToeReplay(archive.track);
   }
+  if (archive.track.kind === "mega-board-checkpoints" && archive.gameId !== "mega-board") {
+    throw Error("Replay game/track mismatch");
+  }
+  const seats = new Set(archive.players.map(p => p.id));
+  const events = new Set(archive.events.map(e => "event-" + e.sequence));
   const track: HgrReplayTrack = archive.track.kind === "mega-board-checkpoints"
     ? {
       kind: "mega-board-checkpoints", truncated: Boolean(archive.track.truncated),
-      frames: archive.track.frames.map((f) => ({
-        sequence: f.sequence, at: f.at, turn: f.turn, phase: f.phase,
-        activePlayerId: f.activePlayerId, label: f.label, lastActivityId: f.lastActivityId,
-        players: f.players.map((p) => ({
-          id: p.id, name: p.name, tokenId: p.tokenId, colour: p.colour,
-          position: p.position, cash: p.cash, bankrupt: p.bankrupt, owned: [...p.owned],
-        })),
-        propertyOwners: { ...f.propertyOwners },
-        developments: { ...f.developments }, mortgages: { ...f.mortgages },
-        pot: f.pot, dice: f.dice ? { white1: f.dice.white1, white2: f.dice.white2, speed: f.dice.speed, movementTotal: f.dice.movementTotal, ...(f.dice.doublesStage !== undefined ? { doublesStage: f.dice.doublesStage } : {}) } : null,
-        winnerId: f.winnerId,
-      })),
+      frames: archive.track.frames.map(frame => copyMegaReplayFrame(frame,
+        id => id && seats.has(id) ? id : null,
+        id => id && events.has(id) ? id : null)),
     }
     : archive.track.kind === "tic-tac-toe-board" ? {kind:"tic-tac-toe-board",size:archive.track.size,starting:archive.track.starting,truncated:false,frames:archive.track.frames.map(f=>({index:f.index,mark:f.mark,sequence:f.sequence,at:f.at}))}
     : { kind: "event-timeline", truncated: Boolean(archive.track.truncated), frames: [] };

@@ -21,6 +21,8 @@ import { BLITZ_TURN_ROLL_AUTOPILOT_DURATION_MS, TURN_ROLL_AUTOPILOT_DURATION_MS 
 import { rooms } from "../state/rooms.js";
 import { ensurePlayerStats, captureStats } from "./stats.js";
 
+import { restoreEarlierFrames, roomWithReplay, type SavedRoom } from "./replay-prefix.js";
+
 const SAVE_VERSION = 1;
 const configuredSavePath =
   process.env.ROOM_SAVE_PATH?.trim();
@@ -34,7 +36,7 @@ const TEMP_PATH = `${SAVE_PATH}.tmp`;
 interface SaveDocument {
   version: number;
   savedAt: number;
-  rooms: GameRoom[];
+  rooms: SavedRoom[];
 }
 
 let saveChain: Promise<void> =
@@ -218,6 +220,7 @@ export async function loadRoomsFromDisk(options: { strict?: boolean } = {}): Pro
       const room = prepareLoadedRoom(
         savedRoom,
       );
+      if (room.gameState) restoreEarlierFrames(room.gameState, savedRoom);
       rooms.set(room.code, room);
     }
 
@@ -247,7 +250,7 @@ async function writeSnapshot(): Promise<void> {
   const document: SaveDocument = {
     version: SAVE_VERSION,
     savedAt: Date.now(),
-    rooms: [...rooms.values()],
+    rooms: [...rooms.values()].map(roomWithReplay),
   };
 
   await writeFile(
