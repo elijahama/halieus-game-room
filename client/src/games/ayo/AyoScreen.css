@@ -1,0 +1,52 @@
+/* Keep the two six-house rows intact, including when chat is beside the board. */
+.ayo-page:has(> .ayo-live-shell) {
+  height: 100dvh;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+.ayo-page .ayo-table-panel { grid-template-columns: minmax(0, 1fr); }
+.ayo-page .ayo-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.ayo-page .ayo-row button { min-width: 0; min-height: 44px; padding: 0; width: 100%; }
+.ayo-page .ayo-row button:focus-visible { outline: 3px solid var(--game-text); outline-offset: 1px; }
+.ayo-page .ayo-turn-banner strong { overflow-wrap: anywhere; }
+.ayo-page .ayo-player-name-line :is(em,b) { flex-shrink: 0; }
+.ayo-page .ayo-player-name-line b { color: #181109; background: #efb96f; }
+
+@media (max-width: 700px) {
+  .ayo-page.page-enter { padding: max(8px,env(safe-area-inset-top)) 6px calc(18px + env(safe-area-inset-bottom)); }
+  .ayo-page > .halieus-game-chrome { position: relative !important; inset: auto !important; margin-bottom: 6px; }
+  .ayo-page > .card-game-header { padding: 4px 4px 8px !important; gap: 6px !important; margin-bottom: 6px !important; }
+  .ayo-page .ayo-table-panel { padding: 0 !important; }
+  .ayo-page .ayo-row { gap: 3px; }
+  .ayo-page .ayo-board-wrap { padding: 6px; }
+  .ayo-page .ayo-board { padding: 5px; }
+  .ayo-page .ayo-row button b { right: 2px; bottom: 2px; padding: 1px 5px; background: #321806; }
+  .ayo-page .ayo-turn-banner { min-height: 24px; }
+  .ayo-page .ayo-player-marker { gap: 6px; }
+}
+
+/* Short landscape screens keep room, connection and navigation on the same line. */
+@media (min-width: 701px) and (max-height: 520px) {
+  .ayo-page.page-enter { padding: max(5px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 16px max(12px,env(safe-area-inset-left)); }
+  .ayo-page > .card-game-header {
+    display: flex !important; flex-flow: row wrap !important; align-items: center !important;
+    padding: 0 240px 6px 0 !important; gap: 8px !important; margin-bottom: 0 !important;
+  }
+  .ayo-page .card-game-header :is(.card-game-meta,.card-game-brand-lockup) { width: auto !important; flex: 0 1 auto !important; }
+  .ayo-page .card-game-brand-lockup p { display: none; }
+  .ayo-page .ayo-live-shell { margin-top: 6px; grid-template-columns: minmax(0,1fr) minmax(220px,34%); }
+  .ayo-page .ayo-table-panel { gap: 4px !important; padding: 0 !important; }
+  .ayo-page .ayo-turn-banner { min-height: 20px; }
+  .ayo-page .ayo-board-wrap { padding: 6px; max-width: 440px; }
+  .ayo-page .ayo-board { padding: 4px; }
+  .ayo-page .ayo-board-ridge { height: 12px; }
+  .ayo-page .ayo-player-marker { min-height: 44px; padding-block: 2px; }
+  .ayo-page .ayo-player-copy small { display: none; }
+  .ayo-page .ayo-capture-score { display: flex; align-items: center; gap: 6px; }
+}
+
+@media (min-width: 701px) and (max-width: 850px) and (min-height: 521px) {
+  .ayo-page .ayo-live-shell { grid-template-columns: minmax(0, 1fr); }
+}

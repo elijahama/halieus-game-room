@@ -58,6 +58,8 @@ interface GameResultsScreenProps {
   headline: string;
   subtitle?: string;
   rows: GameResultPlayer[];
+  /** Draws and cancelled games have no podium winner. */
+  unplacedLabel?: string;
   stats?: GameResultStat[];
   awards?: GameResultAward[];
   graph?: GameResultGraph;
@@ -145,6 +147,7 @@ export function GameResultsScreen({
   headline,
   subtitle,
   rows,
+  unplacedLabel,
   stats = [],
   awards = [],
   graph,
@@ -159,7 +162,7 @@ export function GameResultsScreen({
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
   const sortedRows = useMemo(() => rows.slice().sort((a, b) => a.rank - b.rank), [rows]);
   const podium = sortedRows.slice(0, 3);
-  const winner = sortedRows[0];
+  const winner = unplacedLabel ? undefined : sortedRows[0];
   const ceremonySteps = useMemo(() => finalEventSteps?.length ? finalEventSteps : [headline, subtitle ?? `${gameTitle} has finished.`, "Final standings locked."], [finalEventSteps, gameTitle, headline, subtitle]);
   const [finishStepIndex, setFinishStepIndex] = useState(0);
   const [finishSequenceDismissed, setFinishSequenceDismissed] = useState(false);
@@ -216,9 +219,9 @@ export function GameResultsScreen({
             <div className="halieus-results-results-tab">
               <section className={`halieus-results-podium has-${podium.length}`} aria-label="Podium">
                 {podium.map((row) => (
-                  <article key={`podium-${row.id}`} className={`is-rank-${row.rank} ${row.winner ? "is-winner" : ""}`} style={{ ["--player-accent" as string]: row.accent ?? accent }}>
-                    <span aria-hidden="true">{row.rank === 1 ? "👑" : row.rank === 2 ? "🥈" : "🥉"}</span>
-                    <small>{row.rank === 1 ? "Winner" : ordinal(row.rank)}</small>
+                  <article key={`podium-${row.id}`} className={`is-rank-${unplacedLabel ? 0 : row.rank} ${row.winner ? "is-winner" : ""}`} style={{ ["--player-accent" as string]: row.accent ?? accent }}>
+                    <span aria-hidden="true">{unplacedLabel ? "–" : row.rank === 1 ? "👑" : row.rank === 2 ? "🥈" : "🥉"}</span>
+                    <small>{unplacedLabel ?? (row.rank === 1 ? "Winner" : ordinal(row.rank))}</small>
                     <strong>{row.name}</strong>
                     <p>{row.detail}</p>
                   </article>
@@ -229,7 +232,7 @@ export function GameResultsScreen({
                 <div className="final-results-heading halieus-final-results-grid"><span>Place</span><span>Player</span><span>Status</span><span>Final result</span></div>
                 {sortedRows.map((row) => (
                   <article key={row.id} className={`final-player-row halieus-final-results-grid ${row.winner ? "is-winner" : ""}`}>
-                    <span className="final-placement">{row.rank === 1 ? "👑 1st" : row.rank === 2 ? "🥈 2nd" : row.rank === 3 ? "🥉 3rd" : ordinal(row.rank)}</span>
+                    <span className="final-placement">{unplacedLabel ?? (row.rank === 1 ? "👑 1st" : row.rank === 2 ? "🥈 2nd" : row.rank === 3 ? "🥉 3rd" : ordinal(row.rank))}</span>
                     <div className="final-player-name-cell"><span className="final-token" style={{ background: row.accent ?? accent }}>{row.name.charAt(0).toUpperCase()}</span><div><strong>{row.name}</strong><small>{row.winner ? "Winner" : row.status ?? "Finished"}</small></div></div>
                     <strong>{row.status ?? (row.winner ? "Winner" : "Finished")}</strong>
                     <span>{row.detail}</span>
@@ -247,7 +250,7 @@ export function GameResultsScreen({
                 {sortedRows.map((row) => {
                   const isExpanded = expandedPlayerId === row.id;
                   return <article key={`stats-${row.id}`} className="results-player-stats halieus-results-player-stats">
-                    <header><span className="final-token" style={{ background: row.accent ?? accent }}>{row.name.charAt(0).toUpperCase()}</span><div><strong>{row.name}</strong><small>{row.actions?.length ?? 0} recorded game actions · {ordinal(row.rank)}</small></div></header>
+                    <header><span className="final-token" style={{ background: row.accent ?? accent }}>{row.name.charAt(0).toUpperCase()}</span><div><strong>{row.name}</strong><small>{row.actions?.length ?? 0} recorded game actions · {unplacedLabel ?? ordinal(row.rank)}</small></div></header>
                     <div className="results-stat-summary halieus-results-stat-summary">
                       {(row.metrics?.length ? row.metrics : [{ label: "Final result", value: row.detail }]).map((metric) => <span key={`${row.id}-${metric.label}`}><small>{metric.label}</small><strong className={metric.tone === "positive" ? "result-profit-positive" : metric.tone === "negative" ? "result-profit-negative" : ""}>{metric.value}</strong></span>)}
                     </div>
