@@ -38,10 +38,6 @@ export function GuildFixturesPanel({ account, guild, liveRooms, onOpenLiveRoom }
   const [opponent, setOpponent] = useState("");
   const [board1, setBoard1] = useState("");
   const [board2, setBoard2] = useState("");
-  const [away1, setAway1] = useState("");
-  const [away2, setAway2] = useState("");
-  const [code1, setCode1] = useState("");
-  const [code2, setCode2] = useState("");
   const belonging = useMemo(() => fixtures.filter((fixture) =>
     fixture.homeGuildId === guild.id || fixture.awayGuildId === guild.id),
   [fixtures, guild.id]);
@@ -128,7 +124,7 @@ export function GuildFixturesPanel({ account, guild, liveRooms, onOpenLiveRoom }
         const managerCanBind = guild.canManage && fixture.status === "lineups-locked";
         const canCancel = guild.canManage && fixture.status !== "cancelled" && fixture.status !== "completed" &&
           (fixture.status !== "rooms-bound" || !fixture.boardResults?.length);
-        return <article key={fixture.id} className="halieus-guild-fixture-card">
+        return <article key={fixture.id} className="halieus-guild-fixture-card" aria-label={`Fixture ${fixture.id.slice(0, 8)}`}>
           <header>
             <strong>{home ? "Your Guild versus opponent" : "Opponent versus your Guild"}</strong>
             <span>{fixtureStatus(fixture)}</span>
@@ -136,42 +132,29 @@ export function GuildFixturesPanel({ account, guild, liveRooms, onOpenLiveRoom }
           <small>Fixture {fixture.id.slice(0, 8)} · {new Date(fixture.createdAt).toLocaleDateString()}</small>
           <p>Board 1: {home ? fixture.homeLineups[0].map((id) => accountName(guild, id)).join(", ") : fixture.awayLineups?.[0].map((id) => accountName(guild, id)).join(", ") ?? "Awaiting approval"}
             {" · "}Board 2: {home ? fixture.homeLineups[1].map((id) => accountName(guild, id)).join(", ") : fixture.awayLineups?.[1].map((id) => accountName(guild, id)).join(", ") ?? "Awaiting approval"}</p>
-          {managerCanApprove && <form className="halieus-guild-fixture-form" onSubmit={(event) => {
-            event.preventDefault();
-            void mutate(`/guild-fixtures/${fixture.id}/accept`, {
-              awayLineups: [[away1], [away2]],
-            }, "Both Guild lineups are locked. Arrange two ordinary Mega Board lobbies.");
-          }}>
-            <h4>Approve opposing Guild challenge</h4>
-            <div className="halieus-guild-fixture-fields">
-              {memberPicker(away1, setAway1, "Your Board 1 player")}
-              {memberPicker(away2, setAway2, "Your Board 2 player")}
-            </div>
-            <button className="button-primary" type="submit" disabled={busy || !away1 || !away2 || away1 === away2}>Approve lineups</button>
-          </form>}
-          {managerCanBind && <form className="halieus-guild-fixture-form" onSubmit={(event) => {
-            event.preventDefault();
-            void mutate(`/guild-fixtures/${fixture.id}/bind-rooms`, {
-              roomCodes: [code1.trim().toUpperCase(), code2.trim().toUpperCase()],
-            }, "Both actual Mega Board rooms are now bound. Start them normally.");
-          }}>
-            <h4>Bind two existing Mega Board rooms</h4>
-            <p>Create two ordinary, unranked Mega Board lobbies in Games. All assigned players must join their correct board using their signed-in HGR accounts; no AI or extra seats.</p>
-            <div className="halieus-guild-fixture-fields">
-              <label>Board 1 room code<input value={code1} onChange={(event) => setCode1(event.target.value.toUpperCase())} maxLength={12} placeholder="Room code" required /></label>
-              <label>Board 2 room code<input value={code2} onChange={(event) => setCode2(event.target.value.toUpperCase())} maxLength={12} placeholder="Room code" required /></label>
-            </div>
-            <button className="button-primary" type="submit" disabled={busy || code1.trim().length < 4 || code2.trim().length < 4 || code1.trim() === code2.trim()}>Bind boards</button>
-          </form>}
+          {(managerCanApprove || managerCanBind) && <FixtureDraft
+            key={managerCanApprove ? "accept" : "bind"}
+            approve={managerCanApprove} guild={guild} busy={busy}
+            onSubmit={(first, second) => managerCanApprove
+              ? mutate(`/guild-fixtures/${fixture.id}/accept`, { awayLineups: [[first], [second]] },
+                  "Both lineups are locked. Set up two unranked Mega Board rooms.")
+              : mutate(`/guild-fixtures/${fixture.id}/bind-rooms`, { roomCodes: [first, second] },
+                  "Both rooms are linked. Start each game in its room.")} />}
           {fixture.boards?.map((link, index) => {
-            const live = liveRooms.find((room) => room.game === "mega-board" && room.code === link.roomCode);
+            const live = fixture.status !== "rooms-bound" ? undefined : liveRooms.find((room) =>
+              room.game === "mega-board" && room.code === link.roomCode && room.createdAt === link.roomCreatedAt);
+            const seated = link.seatAccountIds.includes(account.id);
             const result = fixture.boardResults?.find((row) => row.boardMatchId === link.boardMatchId);
             return <div key={link.boardMatchId} className="halieus-guild-fixture-board">
               <strong>Board {index + 1}: {link.roomCode}</strong>
               <span>{result
                 ? `Won by ${result.winnerGuildId === guild.id ? "your Guild" : "opposing Guild"}`
-                : live?.started ? "Match ongoing" : "Awaiting match start"}</span>
-              {live && !result && <button type="button" className="button-outline" onClick={() => onOpenLiveRoom(live, link.seatAccountIds.includes(account.id) ? "join" : live.started ? "watch" : "join")}>{link.seatAccountIds.includes(account.id) ? "Return to board" : live.started ? "Watch board" : "Join board"}</button>}
+                : fixture.status === "cancelled" ? "Cancelled"
+                : !live ? "Room unavailable" : live.started ? "Match ongoing" : "Awaiting match start"}</span>
+              {live && !result && (seated || live.spectatable) &&
+                <button type="button" className="button-outline" onClick={() => onOpenLiveRoom(live, seated ? "join" : "watch")}>
+                  {seated ? "Return to board" : "Watch board"}
+                </button>}
             </div>;
           })}
           <GuildTiebreakerPanel account={account} guild={guild} fixture={fixture} liveRooms={liveRooms} onOpenLiveRoom={onOpenLiveRoom} onUpdated={()=>void refresh()} />
@@ -186,4 +169,45 @@ export function GuildFixturesPanel({ account, guild, liveRooms, onOpenLiveRoom }
     </section>
     <p className="halieus-guild-fixture-disclaimer">Verified board results are not F1 standings or tournament ratings. Beta practice matches remain non-scoring and separate from official Guild fixtures.</p>
   </section>;
+}
+
+// A draft belongs to one keyed fixture and one stage. Polling can reorder
+// fixtures without transferring another challenge's players or room codes.
+function FixtureDraft({ approve, guild, busy, onSubmit }: {
+  approve: boolean;
+  guild: HalieusGuildDetail;
+  busy: boolean;
+  onSubmit: (first: string, second: string) => Promise<void>;
+}) {
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const a = first.trim(), b = second.trim();
+  const duplicate = Boolean(a && a === b);
+  const valid = !busy && !duplicate && (approve
+    ? [a, b].every(id => guild.members.some(member => member.accountId === id))
+    : a.length >= 4 && b.length >= 4);
+  function field(board: number, value: string, update: (value: string) => void) {
+    return approve ? <label>Your Board {board} player
+      <select value={value} onChange={event => update(event.target.value)} disabled={busy} required>
+        <option value="">Select participant</option>
+        {guild.members.map(member => <option key={member.accountId} value={member.accountId}>{member.displayName}</option>)}
+      </select>
+    </label> : <label>Board {board} room code
+      <input value={value} onChange={event => update(event.target.value.toUpperCase())}
+        disabled={busy} maxLength={12} placeholder="Room code" autoComplete="off" required />
+    </label>;
+  }
+  return <form className="halieus-guild-fixture-form" onSubmit={event => {
+    event.preventDefault();
+    if (valid) void onSubmit(a, b);
+  }}>
+    <h4>{approve ? "Approve opposing Guild challenge" : "Bind two existing Mega Board rooms"}</h4>
+    {!approve && <p>Create two unranked Mega Board rooms. Only assigned players can join their board. Everyone must sign in.</p>}
+    <div className="halieus-guild-fixture-fields">
+      {field(1, first, setFirst)}
+      {field(2, second, setSecond)}
+    </div>
+    {duplicate && <p role="status">{approve ? "Choose a different player for each board." : "Enter a different room code for each board."}</p>}
+    <button className="button-primary" type="submit" disabled={!valid}>{approve ? "Approve lineups" : "Bind boards"}</button>
+  </form>;
 }

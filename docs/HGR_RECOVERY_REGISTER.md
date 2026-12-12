@@ -1,5 +1,9 @@
 # HGR recovery and acceptance register
 
+## 12 December 2026 · 4.9.3 interface checks
+
+The combined Tournament Mode browser test reproduced player selections crossing fixture boundaries on 4.9.2. The corrected test passes with two challenges, two room forms, reordered cards, rejection, reused codes, member refresh and keyboard switching. Six screen sizes at 100% and 200% text passed. The existing Solo, Guild and fixture checks passed separately. Physical device tests and human finals remain open. This changes no live version or scoring rule.
+
 ## 4.9.2 · Replay and report update · 12 December 2026
 
 [Review #301](https://github.com/elijahama/halieus-game-room/pull/301) carries the [versioned release](HGR_RELEASE_4.9.2.md) and records the checks on the exact source. The intake counts, earlier hashes and test evidence below refer to the recovery review. Retain outstanding acceptance checks after publication.

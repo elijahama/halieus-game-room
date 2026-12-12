@@ -1,5 +1,9 @@
 # Halieus Game Room Masterbook
 
+## 12 December 2026 · Tournament Mode interface review
+
+Keep Guild lineup and room drafts local to a single fixture and stage. A rejected submission retains that draft. The live room must match the bound game, code and creation time. Offer Return to assigned seats and Watch to eligible spectators only. Recheck membership before loading Guild details. Solo remains available independently. Arrow keys, Home and End move between the format buttons.
+
 ## 4.9.2 · Replay and report update · 12 December 2026
 
 The owner authorised publication of the [4.9.2 source](HGR_RELEASE_4.9.2.md) through [review #301](https://github.com/elijahama/halieus-game-room/pull/301) after validation. Use the generated release identity on main for Control discovery. Installation, live data backups and device acceptance remain separate. Keep the existing launcher family, Beta scoring restrictions, independent Solo and Guild records and Couch pilot gates.

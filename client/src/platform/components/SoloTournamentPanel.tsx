@@ -91,8 +91,7 @@ export function SoloTournamentPanel({ account, onCreateRoom, onOpenRoom, onOpenG
   const label = (t: SoloTournament, id: string | null) => !id ? "To be decided" :
     id === account.id ? "You" : names[id] ?? "Entrant " + (t.entrantAccountIds.indexOf(id) + 1);
   return <section className="hgr-solo" aria-label="Mega Board tournaments">
-    <header className="hgr-solo-heading"><div><p>Mega Board</p><h1>Tournaments</h1>
-      <p>Enter a Solo bracket or organise a Guild fixture.</p></div>
+    <header className="hgr-solo-heading"><h2>Solo tournaments</h2>
       <button type="button" className="button-outline" onClick={onOpenGuilds}>Guild tournaments →</button>
     </header>
     <div className="hgr-solo-rules"><strong>Four players. Every round counts.</strong>
