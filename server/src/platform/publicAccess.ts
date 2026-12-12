@@ -122,13 +122,15 @@ function enqueueAccessChange(makeNext: () => HgrPublicAccessState | null): Promi
     const next = makeNext();
     if (!next) return getPublicAccessState();
     const previous = state;
-    // Block new public connections immediately; restore the prior gate if disk fails.
-    state = next;
+    // Exclude new rooms synchronously on closure. Reopening grants access,
+    // so keep the previous gate in force until the new record is durable.
+    if (next.closed) state = next;
     try {
       await mkdir(getAccountDataDirectory(), { recursive: true });
       const tmp = file + "." + randomUUID() + ".tmp";
       await writeFile(tmp, JSON.stringify(next, null, 2), { encoding: "utf8", mode: 0o600 });
       await rename(tmp, file);
+      state = next;
     } catch (error) {
       state = previous;
       throw error;
