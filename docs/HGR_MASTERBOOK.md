@@ -4,6 +4,14 @@
 
 The [recovery register](HGR_RECOVERY_REGISTER.md) maps each open issue to evidence, a responsible workstream and its remaining acceptance gate. The reviewed baseline is 4.9.1 at `22b6c02443f2445aafb58efe51003f9612ec62e2`. The source still identifies as 4.9.1. Older notes below record the state when each batch was written. [Release review](HGR_RELEASE_REVIEWS.md) governs the handoff.
 
+### Follow-up evidence and privacy decisions
+
+The [extended checks](HGR_RECOVERY_REGISTER.md#extended-integration-checks) include two complete normal knockouts using explicit Autopilot after authenticated opening rolls. Keep the ordinary-play proof separate from the deterministic four-format forfeit suite. No fixture grants a new production score or human acceptance.
+
+WHOT uses shared results with no fabricated winner on manual closure. Only an eligible seated host can restart. Blackjack participants and spectators cannot hold conflicting seats. Keep recovery keys, private cards and running totals out of spectator views. Use the existing table options and settled chips to determine eligibility. Hidden Dictator waits for valid ballots and policy choices. A deferred election cannot reopen a closed game.
+
+The admin catalogue now shows dated checks, source revision and remaining work separately from each game's version and readiness. Preserve Beta and Ayo's repair status until accepted. Linked tracking issues represent the review date. A game without linked issues may still have outstanding defects.
+
 ### Rules enforced by this candidate
 
 - **Mega Board.** Stationary occupants group by space. Jail, visiting and pending release have separate membership. Movers keep a position and disconnected players retain a place. Bankrupt seats and spectators do not occupy spaces. Keep the full property name available when a measured tile needs a short label. A pending buyer can raise cash through lawful sales of buildings or depots and mortgages. Price, decision and turn remain authoritative through manager close, pause and reconnect. Investment and trading stay unavailable during that decision.
