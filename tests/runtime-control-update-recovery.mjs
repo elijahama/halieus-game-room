@@ -24,8 +24,11 @@ const telemetry={schema:1,operationId:'local-update',sequence:1,observedAt:at,ta
  id:i+1,label,state:i===0?'running':'queued',startedAt:i===0?at:null,finishedAt:null,
 }))};
 const stored={requestId:'cloud-id',action:'update',state:'running',progress:0,requestedAt:at,updatedAt:at,
- localOperationId:'local-update',taskTelemetry:telemetry,requestedByAccountId:'private-id',deviceId:'private-device'};
+ localOperationId:'local-update',taskTelemetry:telemetry,taskTiming:{basis:'historical',remainingMs:15000},
+ taskSamples:[[1,2,3]],requestedByAccountId:'private-id',deviceId:'private-device'};
 assert.deepEqual(project(stored).taskTelemetry,telemetry);
+assert.equal(project(stored).taskTiming.remainingMs,15000);
+assert.equal(project(stored).taskSamples,undefined);
 assert.equal(project({...stored,localOperationId:'different-id'}).taskTelemetry,undefined);
 for(const action of ['start','restart','close',undefined]){
  const item=project({...stored,action});

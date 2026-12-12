@@ -629,6 +629,7 @@
       state: stateValue,
       startedAt: value.startedAt || null,
       updatedAt: value.updatedAt || null,
+      taskTiming: value.action === "update" && value.taskTiming?.basis === "historical" ? value.taskTiming : null,
       taskTelemetry: value.action==="update" && value.taskTelemetry?.schema===1 && Array.isArray(value.taskTelemetry.tasks) && value.taskTelemetry.tasks.length===11 ? value.taskTelemetry : null,
     };
   }
@@ -800,17 +801,25 @@
     const elapsed=element("small","","");
     elapsed.id="operationTaskElapsed";
     details.append(elapsed);
-    const estimate=element("small","",operation.state==="running"?"Estimated time remaining: calculating (no comparable history yet)":"");
+    const estimate=element("small","");
+    estimate.id="operationTaskEstimate";
     details.append(estimate);
     const list=element("ol","operation-task-list");
     for(const task of snapshot.tasks){
       const item=element("li","operation-task-row");
       item.dataset.taskState=task.state;
-      item.append(element("span","",task.label),element("b","",task.state[0].toUpperCase()+task.state.slice(1)));
+      const duration=Date.parse(task.finishedAt)-Date.parse(task.startedAt);
+      const measured=Number.isFinite(duration)&&duration>=0 ? " · "+formatTaskDuration(duration) : "";
+      item.append(element("span","",task.label),element("b","",task.state[0].toUpperCase()+task.state.slice(1)+measured));
       list.append(item);
     }
     details.append(list);
     refreshTaskElapsed();
+  }
+  function formatTaskDuration(ms) {
+    if (ms < 1000) return "<1s";
+    const seconds = Math.floor(ms / 1000);
+    return seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s";
   }
   function refreshTaskElapsed(){
     const node=$("operationTaskElapsed"), operation=state.activeOperation;
@@ -820,7 +829,22 @@
     const elapsed=Number.isFinite(seconds)?Math.floor(seconds/60)+"m "+seconds%60+"s":"Unavailable";
     const last=Date.parse(operation.taskTelemetry.observedAt);
     const age=Number.isFinite(last)?Math.max(0,Math.floor((Date.now()-last)/1000)):null;
-    node.textContent="Elapsed: "+elapsed+(operation.state==="running"&&age!==null?" · Last task checkpoint "+age+"s ago":"");
+    const running=operation.state==="running";
+    node.textContent="Elapsed: "+elapsed+(running&&age!==null?" · Last task checkpoint "+age+"s ago":"");
+    const estimate=$("operationTaskEstimate");
+    if(!estimate)return;
+    const remaining=operation.taskTiming?.remainingMs;
+    const basis=operation.taskTiming ? "Progress weighted by past durations" : "Progress by task count";
+    const timing=age===null||age>=30 ? "Waiting for the next checkpoint"
+      : Number.isFinite(remaining)&&remaining>0 ? "Estimated remaining at checkpoint: "+formatTaskDuration(remaining)
+      : "Time estimate unavailable";
+    estimate.textContent=running ? basis+" · "+timing : basis;
+    const active=$("operationTaskEvidence").querySelector('[data-task-state="running"] b');
+    const task=operation.taskTelemetry.tasks.find(t=>t.state==="running");
+    if(active&&task){
+      const duration=Date.now()-Date.parse(task.startedAt);
+      active.textContent=!running ? "Unconfirmed" : Number.isFinite(duration)&&duration>=0 ? "Running · "+formatTaskDuration(duration) : "Running";
+    }
   }
 
   function setOperation(value) {

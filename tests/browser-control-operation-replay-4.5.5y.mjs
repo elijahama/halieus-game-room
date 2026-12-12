@@ -116,6 +116,11 @@ try {
     assert.equal(await page.locator('#operationTaskEvidence [data-task-state="running"]').count(),1);
     assert.match(await page.locator("#operationTaskElapsed").innerText(),/Elapsed:/);
     assert.match(await page.locator("#operationTaskEvidence").innerText(),/1 passed/);
+    assert.match(await page.locator("#operationTaskEstimate").innerText(),/Progress by task count/);
+    await emit(page,{...taskLive,taskTiming:{basis:"historical",remainingMs:75000}});
+    assert.match(await page.locator("#operationTaskEstimate").innerText(),/weighted by past durations.*1m 15s/);
+    assert.match(await page.locator('#operationTaskEvidence [data-task-state="running"] b').innerText(),/Running ·/);
+    assert.equal(await page.locator("#operationPercent").innerText(),"9%","Elapsed time never advances progress");
     await emit(page,{...taskLive,progress:88,taskTelemetry:undefined});
     assert.equal(await page.locator("#operationPercent").innerText(),"9%");
     const terminalReceipt={...receipt,sequence:22,tasks:receipt.tasks.map(t=>({...t,state:"passed",startedAt:taskAt,finishedAt:taskAt}))};

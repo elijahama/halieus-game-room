@@ -1,5 +1,8 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { validateIsolatedTaskTelemetry, acceptIsolatedTaskTelemetry, isolatedTaskPercent, type IsolatedTaskTelemetry } from "../../../shared/platform/control-task-telemetry.js";
+import {
+  validateIsolatedTaskTelemetry, acceptIsolatedTaskTelemetry, isolatedTaskPercent,
+  isolatedTaskHistory, isolatedTaskEstimate, type IsolatedTaskTelemetry,
+} from "../../../shared/platform/control-task-telemetry.js";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
@@ -47,6 +50,10 @@ interface StoredRequest {
   reason: string | null;
   localOperationId: string | null;
   taskTelemetry?: IsolatedTaskTelemetry;
+  /** Freeze the device's same-schema durations on first receipt, including an
+   * empty cold start. Never accept client weights or expose previous runs. */
+  taskSamples?: number[][];
+  taskTiming?: { basis: "historical" | "task-count"; remainingMs: number | null };
   /** Private actor identity; never copied to publicOperation(). */
   requestedByAccountId?: string;
   /** Last durable push milestone to avoid repeated background alerts. */
@@ -282,6 +289,7 @@ function publicOperation(request: StoredRequest | null) {
     updatedAt: request.updatedAt,
     localOperationId: request.localOperationId,
     taskTelemetry: request.taskTelemetry,
+    taskTiming: request.taskTiming,
     reason: request.reason,
   };
 }
@@ -460,10 +468,20 @@ async function handleProgress(request: IncomingMessage, response: ServerResponse
       return {found:true,conflict:true,notification:null};
     // Never let an earlier log-based running report replace accepted task evidence.
     if(operation.taskTelemetry&&!taskTelemetry&&state==="running")return {found:true,notification:null};
-    if(taskTelemetry)operation.taskTelemetry=taskTelemetry;
+    if (taskTelemetry) {
+      // Retain count weighting for pre-upgrade operations already in progress.
+      operation.taskSamples ??= operation.taskTelemetry ? []
+        : isolatedTaskHistory(store.requests, operation.deviceId, taskTelemetry.operationId);
+      operation.taskTelemetry = taskTelemetry;
+    }
     operation.state = state;
-    operation.progress = state === "succeeded" ? 100 : operation.taskTelemetry
-      ? isolatedTaskPercent(operation.taskTelemetry,state === "queued" ? "running" : state) : Math.min(99,Math.max(operation.progress,progress));
+    if (operation.taskTelemetry) {
+      const estimate = isolatedTaskEstimate(operation.taskTelemetry, state === "queued" ? "running" : state, operation.taskSamples);
+      operation.progress = estimate.percent;
+      operation.taskTiming = { basis: estimate.weightBasis, remainingMs: estimate.eta.remainingMs };
+    } else {
+      operation.progress = state === "succeeded" ? 100 : Math.min(99,Math.max(operation.progress,progress));
+    }
     operation.phase = phase;
     operation.reason = reason;
     operation.localOperationId = localOperationId ?? operation.localOperationId;
