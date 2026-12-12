@@ -1,3 +1,4 @@
+import "./fixtures/temporary-game-store.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

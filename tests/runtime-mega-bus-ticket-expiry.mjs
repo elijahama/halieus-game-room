@@ -1,3 +1,4 @@
+import "./fixtures/temporary-game-store.mjs";
 import assert from "node:assert/strict";
 import { createInitialGameState } from "../shared/games/mega-board/game-state.ts";
 import { BUS_TICKET_CARDS } from "../shared/games/mega-board/cards.ts";
