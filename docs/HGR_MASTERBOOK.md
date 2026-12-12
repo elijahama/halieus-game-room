@@ -4,6 +4,8 @@
 
 The owner authorised publication of the [4.9.2 source](HGR_RELEASE_4.9.2.md) through [review #301](https://github.com/elijahama/halieus-game-room/pull/301) after validation. Use the generated release identity on main for Control discovery. Installation, live data backups and device acceptance remain separate. Keep the existing launcher family, Beta scoring restrictions, independent Solo and Guild records and Couch pilot gates.
 
+The shared results screen must resize immediately with reduced motion enabled. A fractional transition on every property left the desktop width in place for a frame, moving the WHOT restart button beyond the phone viewport. Keep the reduced-motion override scoped to the results screen. The WHOT browser regression now checks the width transition and restart bounds when switching between desktop, compact phone and landscape.
+
 The [release review](HGR_RELEASE_REVIEWS.md) tracks the handoff. The following 4.9.1 entries describe the review baseline.
 
 ## 12 December 2026 · Consolidated recovery candidate

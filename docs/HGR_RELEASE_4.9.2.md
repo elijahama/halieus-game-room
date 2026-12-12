@@ -6,7 +6,7 @@
 
 - From Mega Board history, participants can revisit turns and highlights and download a report in text or JSON. A partial replay is labelled. Older games cannot recover events they never recorded.
 - Mega Board keeps the purchase decision open through eligible property sales. Compact boards fit longer property names and multiple pieces more reliably.
-- Poker has clearer turn and seat controls on small screens. Ayo preserves seeds during long relays. WHOT shows shared results, Blackjack protects private totals and Hidden Dictator recovers unfinished votes.
+- Poker has clearer turn and seat controls on small screens. Ayo preserves seeds during long relays. WHOT shows shared results and keeps restart in reach when resizing with reduced motion. Blackjack protects private totals and Hidden Dictator recovers unfinished votes.
 - Control gives owners more detail on update progress, availability and the outcome of an operation. Scheduled reopening respects the current maintenance window.
 
 ### Rules and privacy

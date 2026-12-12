@@ -147,3 +147,13 @@
     overflow: visible !important;
   }
 }
+
+/* The global reduced-motion duration can start a transition on every property,
+ * including the results width. Keep the shell and its controls in the same
+ * viewport during a desktop-to-phone resize. */
+@media (prefers-reduced-motion: reduce) {
+  .halieus-victory-stage,
+  .halieus-victory-stage * {
+    transition-property: none !important;
+  }
+}

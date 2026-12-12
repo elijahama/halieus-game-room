@@ -163,11 +163,24 @@ try {
     assert.deepEqual(await page.locator(".final-placement").allTextContents(),["Ended","Ended"]);
   }
   await page.locator(".winner-sequence-layer").waitFor({state:"hidden"});
-  for(const [width,height] of [[1366,768],[390,844]]) {
+  // Reduced motion must not start a width transition on resize. Even a
+  // fractional duration can leave the desktop shell in the phone viewport.
+  const stage=page.locator(".halieus-victory-stage");
+  const animatesWidth=await stage.evaluate(el=>{
+    const style=getComputedStyle(el);
+    const durations=style.transitionDuration.split(",").map(value=>parseFloat(value));
+    return style.transitionProperty.split(",").some((property,i)=>
+      ["all","width","inline-size"].includes(property.trim()) && durations[i%durations.length]>0);
+  });
+  assert.equal(animatesWidth,false,"Reduced motion must apply the results width immediately");
+  for(const [width,height] of [[1366,768],[320,568],[780,360],[1366,768],[390,844]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     const button=await restart.boundingBox();
-    assert.ok(button && button.x>=0 && button.x+button.width<=width+1);
+    const shell=await stage.boundingBox();
+    assert.ok(shell && Math.abs(shell.width-width)<=1,"Results width at "+width+": "+JSON.stringify(shell));
+    assert.ok(button && button.x>=0 && button.x+button.width<=width+1,
+      "Restart outside "+width+"px viewport: "+JSON.stringify(button));
     assert.equal(await page.locator(".halieus-game-menu-trigger").count(),0);
   }
   await restart.tap();
