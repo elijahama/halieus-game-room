@@ -1,6 +1,6 @@
 {
   "name": "halieus-game-room",
-  "version": "4.9.2",
+  "version": "4.9.3",
   "private": true,
   "workspaces": [
     "client",
@@ -112,6 +112,7 @@
     "test:browser:guild-tournaments": "node --import tsx tests/browser-guild-tournaments.mjs",
     "test:browser:mega:spectator-desktop": "node tests/browser-mega-spectator-desktop.mjs",
     "test:tournaments:regular": "node --import tsx tests/runtime-tournament-regular-play.mjs",
+    "test:tournaments:regular-double": "node --import tsx tests/runtime-tournament-regular-play.mjs --double",
     "test:tournaments:e2e": "node tests/runtime-tournaments-release-e2e.mjs",
     "test:archive:memory": "node tests/runtime-archive-memory.mjs",
     "test:browser:intro:fit": "node tests/browser-intro-viewport-centering.mjs",

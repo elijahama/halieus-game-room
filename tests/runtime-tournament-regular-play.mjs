@@ -1,4 +1,5 @@
-// Run separately with node --import tsx tests/runtime-tournament-regular-play.mjs
+// Run separately with npm run test:tournaments:regular or npm run test:tournaments:regular-double
+import { bracketRecords } from "../shared/platform/fourEntrantBracket.ts";
 // Real dice and unseeded draws make duration and decider coverage variable.
 // Two distinct authenticated accounts
 // opt into ordinary Autopilot on each board after real turn-order and dice rolls.
@@ -15,6 +16,7 @@ import express from "express";
 import { Server } from "socket.io";
 import { io } from "socket.io-client";
 
+const double = process.argv.includes("--double");
 const started = Date.now();
 const restored = process.send && process.argv.includes("--verify-restart")
   ? (await once(process, "message"))[0] : null;
@@ -26,7 +28,7 @@ process.env.MEGA_MONOPOLY_DATA_DIR = join(data, "mega-board");
 process.env.ROOM_SAVE_PATH = join(data, "rooms.json");
 process.env.HALIEUS_OWNER_BOOTSTRAP_FILE = codeFile;
 
-const { registerAccountRoutes, getAuthenticatedAccount, getAccountSummaryById, loadAccountStore } = await import("../server/src/platform/accounts.ts");
+const { registerAccountRoutes, registerPlayerAccess, getAuthenticatedAccount, getAccountSummaryById, loadAccountStore } = await import("../server/src/platform/accounts.ts");
 const { registerGameHistoryRoutes } = await import("../server/src/platform/game-history.ts");
 const { registerGuildRoutes, loadGuildStore } = await import("../server/src/platform/guilds.ts");
 const { registerSoloTournamentRegistrationRoutes, loadSoloTournamentRegistration } = await import("../server/src/platform/soloTournamentRegistration.ts");
@@ -50,6 +52,7 @@ registerSoloTournamentRegistrationRoutes(app, getAuthenticatedAccount, getAccoun
 const http = createServer(app);
 const transport = new Server(http);
 transport.on("connection", socket => {
+  registerPlayerAccess(socket);
   registerLobbyHandlers(transport, socket);
   registerSessionHandlers(transport, socket);
   registerOrderHandlers(transport, socket);
@@ -205,6 +208,19 @@ async function check(board, link, owner) {
     replay.track.frames.length, "retained checkpoints, ordinary bankruptcy and authorised replay");
 }
 
+function verifyStandings(entrants, matches, champion) {
+  const completed = matches.filter(row => row.status === "completed");
+  assert.ok(entrants.includes(champion));
+  assert.equal(completed.length, double ? (completed.some(row => row.id === "reset-final") ? 7 : 6) : 3);
+  const results = bracketRecords(entrants, matches);
+  assert.equal(results.reduce((total, row) => total + row.wins, 0), completed.length);
+  for (const row of results) {
+    if (row.id === champion) assert.ok(row.losses < (double ? 2 : 1));
+    else assert.equal(row.losses, double ? 2 : 1);
+  }
+  return completed.length;
+}
+
 async function exercise() {
   const code = (await readFile(codeFile, "utf8")).match(/OWNER-[A-Z0-9-]+/)?.[0];
   assert.ok(code);
@@ -225,11 +241,12 @@ async function exercise() {
   }
   const byId = new Map(people.map(p => [p.id, p]));
   const host = people[0];
-  let solo = (await post("/tournaments/solo", host, { name: "Regular Solo", format: "four-player-single-elimination" })).tournament;
+  let solo = (await post("/tournaments/solo", host, { name: "Regular Solo", format: double ? "four-player-double-elimination" : "four-player-single-elimination" })).tournament;
   for (const p of people.slice(1, 4))
     await post("/tournaments/solo/" + solo.id + "/join", p);
   solo = (await post("/tournaments/solo/" + solo.id + "/seed", host)).tournament;
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; solo.status !== "completed"; round++) {
+    assert.ok(round < (double ? 7 : 3), "Solo bracket failed to finish");
     const match = solo.matches.find(m => m.status === "awaiting-room");
     assert.ok(match, "An official Solo match must be ready");
     const one = await room(byId.get(match.homeAccountId), byId.get(match.awayAccountId));
@@ -240,10 +257,13 @@ async function exercise() {
     assert.equal(recorded.winnerAccountId, one.winner.id);
     await check(one, { tournamentId: solo.id, fixtureId: match.id, boardMatchId: recorded.boardMatchId }, owner);
 
-    if (round === 2) assert.equal(solo.championAccountId, one.winner.id);
+    if (solo.status === "completed") assert.equal(solo.championAccountId, one.winner.id);
   }
   assert.equal(solo.status, "completed");
-  console.log("PASS Solo knockout, two semifinals and final");
+  const soloCount = verifyStandings(solo.entrantAccountIds, solo.matches.map(m => ({
+    ...m, homeId: m.homeAccountId, awayId: m.awayAccountId, winnerId: m.winnerAccountId,
+  })), solo.championAccountId);
+  console.log("PASS Solo", solo.format, soloCount, "matches and verified standings");
   const guilds = [];
   for (let i = 0; i < 4; i++) {
     const members = people.slice(i * 2, i * 2 + 2), lead = members[0];
@@ -253,14 +273,15 @@ async function exercise() {
   }
   const lead = guilds[0].lead;
   let t = (await post("/guild-tournaments", lead, {
-    guildId: guilds[0].id, name: "Regular Guild", format: "four-guild-knockout"
+    guildId: guilds[0].id, name: "Regular Guild", format: double ? "four-guild-double-elimination" : "four-guild-knockout"
   })).tournament;
   for (const g of guilds.slice(1))
     await post("/guild-tournaments/" + t.id + "/register", g.lead, { guildId: g.id });
   t = (await post("/guild-tournaments/" + t.id + "/start", lead)).tournament;
   let deciders = 0;
   const getBracket = async () => (await api("/guild-tournaments", lead)).json.tournaments.find(x => x.id === t.id);
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; t.status !== "completed"; round++) {
+    assert.ok(round < (double ? 7 : 3), "Guild bracket failed to finish");
     const m = t.matches.find(x => x.status === "ready");
     assert.ok(m, "An official Guild match must be ready");
     const home = guilds.find(g => g.id === m.homeGuildId), away = guilds.find(g => g.id === m.awayGuildId);
@@ -305,11 +326,14 @@ async function exercise() {
     }
     t = await getBracket();
     assert.equal(t.matches.find(x => x.id === m.id).winnerGuildId, winner);
-    if (round === 2) assert.equal(t.championGuildId, winner);
+    if (t.status === "completed") assert.equal(t.championGuildId, winner);
   }
   assert.equal(t.status, "completed");
-  assert.equal(archived.size, 9 + deciders);
-  console.log("PASS Guild knockout, two semifinals and final. Eligible deciders", deciders);
+  const guildCount = verifyStandings(t.entrants, t.matches.map(m => ({
+    ...m, homeId: m.homeGuildId, awayId: m.awayGuildId, winnerId: m.winnerGuildId,
+  })), t.championGuildId);
+  assert.equal(archived.size, soloCount + 2 * guildCount + deciders);
+  console.log("PASS Guild", t.format, guildCount, "fixtures and verified standings. Deciders", deciders);
   return { data, solo, guild: t, host, archives: Array.from(archived.values()) };
 }
 
@@ -350,7 +374,7 @@ try {
     const done = once(child, "exit");
     child.send(expected);
     assert.equal((await done)[0], 0, "Fresh-process restart verification failed");
-    console.log("PASS regular knockout integration in", (Date.now() - started) / 1000, "seconds");
+    console.log("PASS regular tournament integration in", (Date.now() - started) / 1000, "seconds");
   }
 } finally {
   if (!restored) await rm(data, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });

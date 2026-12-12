@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { verifySpectatorRecovery } from './browser-spectator-recovery.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const version = (await readFile(resolve(root, 'VERSION'), 'utf8')).trim();
@@ -16,8 +17,10 @@ const port = process.env.HGR_IDENTITY_TEST_PORT || '39461';
 const base = `http://127.0.0.1:${port}`;
 const server = spawn(process.execPath, [resolve(root, 'server/dist/server/src/index.js')], {
   cwd: resolve(root, 'server'),
-  env: { ...process.env, PORT: port, SERVE_CLIENT: 'true', CLIENT_ORIGINS: base, HALIEUS_DATA_DIR: data, HALIEUS_OWNER_BOOTSTRAP_FILE: resolve(data, 'bootstrap.txt') },
-  stdio: 'pipe',
+  env: { ...process.env, PORT: port, SERVE_CLIENT: 'true', CLIENT_ORIGINS: base, HALIEUS_DATA_DIR: data,
+    HALIEUS_ACCOUNT_DATA_DIR: resolve(data, 'accounts'), MEGA_MONOPOLY_DATA_DIR: resolve(data, 'mega-board'),
+    ROOM_SAVE_PATH: resolve(data, 'rooms.json'), HALIEUS_OWNER_BOOTSTRAP_FILE: resolve(data, 'bootstrap.txt') },
+  windowsHide: true, stdio: 'pipe',
 });
 let output = '';
 server.stdout.on('data', (s) => output += s);
@@ -67,6 +70,8 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(`PASS: rendered Build ${label}; browser/server ${version}; ${release.fingerprint}; cache ${expectedCache}; favicon identity; no page errors`);
+  await context.close();
+  await verifySpectatorRecovery(browser, base, resolve(data, 'bootstrap.txt'));
 } finally {
   await browser?.close();
   server.kill();

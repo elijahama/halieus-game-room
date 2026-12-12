@@ -1,5 +1,11 @@
 # Halieus Game Room Masterbook
 
+## 4.9.3 · Tournament interface and player access
+
+The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) uses the server’s completed bracket rows in seed order. A Guild fixture contributes one win and one loss only after the result settles. Ignore ties awaiting a decider, unused resets and duplicate match IDs. Elimination takes one loss in single elimination and two in double. The server alone names the champion. These records never write points to a rating system.
+
+A linked spectator route carries the room creation time. Check it again on entry and reload. Preserve the saved player seat when viewing another board. Existing code-only invitations still work. Use the [access guide](HGR_PLAYER_ACCESS.md) for owner switches. Signed-in access restrictions apply alongside existing eligibility checks.
+
 ## 12 December 2026 · Owner-managed player access
 
 Use the [player access guide](HGR_PLAYER_ACCESS.md) for invitation settings, player changes, presets and limits. Keep the existing player role. Owner-selected restrictions remove features from a signed-in player without expanding eligibility, changing scoring or cancelling ongoing games. Missing limits retain existing access. Apply server checks at each new action and refresh the player's display through the existing account heartbeat. Guest play remains independent.

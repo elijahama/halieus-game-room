@@ -1,5 +1,9 @@
 # HGR Delivery Timeline and Tournament Roadmap
 
+## 4.9.3 · Tournament interface and player access
+
+[Review #302](https://github.com/elijahama/halieus-game-room/pull/302) combines the approved tournament interface scope with owner-managed player limits. The [test register](HGR_RECOVERY_REGISTER.md) tracks four competition formats, deciders, viewing permissions and seat recovery. Physical device checks and human finals remain open. The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) leaves the 4.9.4 security and recovery milestone in place.
+
 ## 4.9.2 · Replay and report update · 12 December 2026
 
 The [4.9.2 release](HGR_RELEASE_4.9.2.md) carries the accepted replay and report scope and integrated recovery fixes. Track source validation in [#301](https://github.com/elijahama/halieus-game-room/pull/301) and installation in the [release review](HGR_RELEASE_REVIEWS.md). The remaining timeline below still applies. Human finals, physical devices and pilot acceptance require their own evidence.
