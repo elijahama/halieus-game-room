@@ -309,7 +309,8 @@ function startRoom(room: LudoRoom): string | null {
  * socket catalogue or archive. Caller must establish verified multi-account
  * consent and cross-game reservations before binding; no synthetic sockets.
  */
-export function createLudoCouchEngine(hostSocketId:string, roster:readonly {accountId:string;name:string}[]){
+export function createLudoCouchEngine(hostSocketId:string, roster:readonly {accountId:string;name:string}[],
+  availableForRematch: (accountId:string) => boolean = () => true){
  const hostIdentity=getProgressionSocketIdentity(hostSocketId);
  if(!hostIdentity||hostIdentity.beta||roster.length<2||roster.length>4||roster[0].accountId!==hostIdentity.accountId||new Set(roster.map(p=>p.accountId)).size!==roster.length||roster.some(p=>!p.accountId||!normaliseName(p.name)))return null;
  const accountIds=roster.map(p=>p.accountId),createdAt=Date.now(),code=randomBytes(3).toString("hex").toUpperCase(),recoveryToken=randomBytes(24).toString("hex").toUpperCase();
@@ -325,6 +326,9 @@ export function createLudoCouchEngine(hostSocketId:string, roster:readonly {acco
    if(!hostAllowed(socketId)||!Number.isSafeInteger(sequence)||sequence!==room.actionSequence)return {ok:false,reason:"Shared-screen host or current action unavailable."};
    const active=players.find(p=>p.id===room.currentTurnPlayerId);
    let reason:string|null;
+   if(action==="start" && room.phase==="finished" && !accountIds.every(availableForRematch)){
+     return {ok:false,reason:"A paired account is unavailable for a rematch."};
+   }
    if(action==="start")reason=startRoom(room);
    else if(!active)reason="No active Ludo seat.";
    else if(action==="roll")reason=room.phase==="ordering"?rollForOrder(room,active):rollFor(room,active);
