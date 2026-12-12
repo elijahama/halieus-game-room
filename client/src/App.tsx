@@ -311,6 +311,7 @@ export default function App() {
   const [whotSavedSession, setWhotSavedSession] = useState<SavedSession | null>(() => readCardSavedSession(WHOT_SESSION_KEY));
   const [ludoSavedSession, setLudoSavedSession] = useState<SavedSession | null>(() => readCardSavedSession(LUDO_SESSION_KEY));
   const [connectFourSavedSession, setConnectFourSavedSession] = useState<SavedSession | null>(() => readCardSavedSession(CONNECT_FOUR_SESSION_KEY));
+  const ayoRematchSeat = useRef<{ session: SavedSession; viewerId: string; createdAt: number } | null>(null);
   const [ayoSavedSession, setAyoSavedSession] = useState<SavedSession | null>(() => readCardSavedSession(AYO_SESSION_KEY));
   const [sparSavedSession, setSparSavedSession] = useState<SavedSession | null>(() => readCardSavedSession(SPAR_SESSION_KEY));
   const [wordBoardSavedSession, setWordBoardSavedSession] = useState<SavedSession | null>(() => readCardSavedSession(WORD_BOARD_SESSION_KEY));
@@ -387,6 +388,7 @@ export default function App() {
   const [selectedPlayerDetailId, setSelectedPlayerDetailId] = useState<string | null>(null);
   const [turnActionsCloseSignal, setTurnActionsCloseSignal] = useState(0);
   const [turnActionsOpenSignal, setTurnActionsOpenSignal] = useState(0);
+  const [purchaseManagementOpen, setPurchaseManagementOpen] = useState(false);
   const [turnActionPanel, setTurnActionPanel] = useState<"properties" | "trade" | "history" | null>(null);
   const [localClock, setLocalClock] = useState(() => new Date());
 
@@ -1222,7 +1224,24 @@ export default function App() {
     function handleBlackjackState(nextState: BlackjackPublicState) { setBlackjackState(nextState); setSelectedGame("blackjack"); setRoomCode(nextState.code); setMessage(""); if (nextState.phase === "finished") { clearCardSession(BLACKJACK_SESSION_KEY); setBlackjackSavedSession(null); setBlackjackRecoveryCode(""); } }
     function handleWhotState(nextState: WhotPublicState) { setWhotState(nextState); setWhotMatchMode(nextState.matchMode); setSelectedGame("whot"); setRoomCode(nextState.code); setMessage(""); }
     function handleLudoState(nextState: LudoPublicState) { setLudoState(nextState); setLudoMatchMode(nextState.matchMode); setSelectedGame("ludo"); setRoomCode(nextState.code); setMessage(""); }
-    function handleAyoState(nextState: AyoPublicState) { setAyoState(nextState); setSelectedGame("ayo"); setRoomCode(nextState.code); setMessage(""); if (nextState.phase === "finished") { clearCardSession(AYO_SESSION_KEY); setAyoSavedSession(null); setAyoRecoveryCode(""); } }
+    function handleAyoState(nextState: AyoPublicState) {
+      setAyoState(nextState); setSelectedGame("ayo"); setRoomCode(nextState.code); setMessage("");
+      if (nextState.isSpectator || !nextState.viewerPlayerId) return;
+      const seat = ayoRematchSeat.current;
+      if (nextState.phase === "playing" && seat) {
+        if (seat.session.code === nextState.code && seat.viewerId === nextState.viewerPlayerId && seat.createdAt === nextState.createdAt) {
+          saveCardSession(AYO_SESSION_KEY, seat.session);
+          setAyoSavedSession(seat.session); setAyoRecoveryCode(seat.session.reconnectToken);
+        }
+        ayoRematchSeat.current = null;
+      }
+      const saved = readCardSavedSession(AYO_SESSION_KEY);
+      // Keep the private seat only in memory while the results screen offers a rematch.
+      if (nextState.phase === "finished" && saved?.code === nextState.code) { clearCardSession(AYO_SESSION_KEY);
+        ayoRematchSeat.current = { session: saved, viewerId: nextState.viewerPlayerId, createdAt: nextState.createdAt };
+        setAyoSavedSession(null); setAyoRecoveryCode("");
+      }
+    }
     function handleSparState(nextState: SparPublicState) { setSparState(nextState); setSelectedGame("spar"); setRoomCode(nextState.code); setMessage(""); if (nextState.phase === "finished" && !nextState.isSpectator) { clearCardSession(SPAR_SESSION_KEY); setSparSavedSession(null); setSparRecoveryCode(""); } }
     function handleWordBoardState(nextState: WordBoardPublicState) { setWordBoardState(nextState); setSelectedGame("word-board"); setRoomCode(nextState.code); setMessage(""); if (nextState.phase === "finished") { clearCardSession(WORD_BOARD_SESSION_KEY); setWordBoardSavedSession(null); setWordBoardRecoveryCode(""); } }
     function handleConnectFourState(nextState: ConnectFourPublicState) { setConnectFourState(nextState); setConnectFourMatchMode(nextState.matchMode); setConnectFourBestOf(nextState.bestOf); setSelectedGame("connect-four"); setRoomCode(nextState.code); setMessage(""); }
@@ -3410,16 +3429,16 @@ function handleLeaveSpectator() {
     if (!response.ok || !response.state) return false;
     const code = response.code ?? response.state.code;
     setAyoState(response.state); setWordBoardState(null); setClassicState(null); setWordArenaState(null); setHiddenDictatorState(null); setConnectFourState(null); setLudoState(null); setWhotState(null); setBlackjackState(null); setPokerState(null); setSelectedGame("ayo"); setRoomCode(code); setPlayerName(name); setInviteCode(null); setLobby(null); setGameStarted(false); setGameState(null);
-    if (!spectator && response.reconnectToken) { const session={code,playerName:name,reconnectToken:response.reconnectToken}; saveCardSession(AYO_SESSION_KEY,session); setAyoSavedSession(session); setAyoRecoveryCode(response.reconnectToken); }
+    if (!spectator && response.reconnectToken && response.state.phase !== "finished") { const session={code,playerName:name,reconnectToken:response.reconnectToken}; saveCardSession(AYO_SESSION_KEY,session); setAyoSavedSession(session); setAyoRecoveryCode(response.reconnectToken); }
     updateBrowserPath(`/ayo/${code}`); setMessage(""); return true;
   }
   function createAyo(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if(!playerName.trim()||!roomCode.trim()) return setMessage("Enter your name and room code first."); setIsCreating(true); socket.emit("ayo:create",{code:roomCode,playerName,matchMode:ayoMatchMode},(response:AyoResponse)=>{setIsCreating(false);if(!applyAyoResponse(response,playerName))setMessage(response.reason??"Unable to create Ayo room.")}); }
   function joinAyo(){if(!playerName.trim()||!roomCode.trim())return setMessage("Enter your name and Ayo room code.");setIsJoining(true);socket.emit("ayo:join",{code:roomCode,playerName},(response:AyoResponse)=>{setIsJoining(false);if(!applyAyoResponse(response,playerName))setMessage(response.reason??"Unable to join Ayo.")});}
   function spectateAyo(){if(!roomCode.trim())return setMessage("Enter the Ayo room code.");setIsJoining(true);socket.emit("ayo:spectate",{code:roomCode,playerName:playerName||"Spectator"},(response:AyoResponse)=>{setIsJoining(false);if(!applyAyoResponse(response,playerName||"Spectator",true))setMessage(response.reason??"Unable to spectate Ayo.")});}
   function recoverAyo(session:SavedSession){setIsRecovering(true);socket.emit("ayo:reconnect",session,(response:AyoResponse)=>{setIsRecovering(false);if(!applyAyoResponse(response,session.playerName))setMessage(response.reason??"Ayo room could not be recovered.")});}
-  function forfeitAyo(){if(!ayoState||ayoState.isSpectator)return;const code=ayoState.code;socket.emit("ayo:forfeit",{code},(response:AyoResponse)=>{if(!response.ok)return setMessage(response.reason??"Unable to forfeit Ayo.");clearCardSession(AYO_SESSION_KEY);setAyoSavedSession(null);setAyoRecoveryCode("");setAyoState(null);setSelectedGame("ayo");updateBrowserPath("/");setRoomCode(code);setMessage("Ayo seat forfeited.")});}
-  function endAyo(){if(!ayoState)return;const code=ayoState.code;socket.emit("ayo:end-game",{code},(response:AyoResponse)=>{if(!response.ok)return setMessage(response.reason??"Unable to end Ayo.");clearCardSession(AYO_SESSION_KEY);setAyoSavedSession(null);setAyoRecoveryCode("");setAyoState(null);setSelectedGame("ayo");updateBrowserPath("/");setRoomCode(code);setMessage("Ayo game ended and archived.")});}
-  function leaveAyo(){if(!ayoState)return;const code=ayoState.code;socket.emit("ayo:leave",{code},()=>undefined);setAyoState(null);setSelectedGame("ayo");updateBrowserPath("/");setRoomCode(code);setMessage("Returned to Game Room. Your Ayo seat is recoverable.");}
+  function forfeitAyo(){if(!ayoState||ayoState.isSpectator||ayoState.phase!=="playing")return;const code=ayoState.code;socket.emit("ayo:forfeit",{code,startedAt:ayoState.startedAt},(response:AyoResponse)=>{if(!response.ok)return setMessage(response.reason??"Unable to forfeit Ayo.");clearCardSession(AYO_SESSION_KEY);setAyoSavedSession(null);setAyoRecoveryCode("");ayoRematchSeat.current=null;socket.emit("ayo:leave",{code});setAyoState(null);setSelectedGame("ayo");updateBrowserPath("/");setRoomCode(code);setMessage("Ayo seat forfeited.")});}
+  function endAyo(){if(!ayoState)return;const code=ayoState.code;socket.emit("ayo:end-game",{code,startedAt:ayoState.startedAt},(response:AyoResponse)=>{if(!response.ok)return setMessage(response.reason??"Unable to end Ayo.");clearCardSession(AYO_SESSION_KEY);setAyoSavedSession(null);setAyoRecoveryCode("");ayoRematchSeat.current=null;socket.emit("ayo:leave",{code});setAyoState(null);setSelectedGame("ayo");updateBrowserPath("/");setRoomCode(code);setMessage("Ayo game ended and archived.")});}
+  function leaveAyo(){if(!ayoState)return;ayoRematchSeat.current=null;const code=ayoState.code;socket.emit("ayo:leave",{code},()=>undefined);setAyoState(null);setSelectedGame("ayo");updateBrowserPath("/");setRoomCode(code);setMessage(ayoState.phase==="finished"||ayoState.isSpectator?"Returned to Game Room.":"Returned to Game Room. Your Ayo seat is recoverable.");}
 
   function applySparResponse(response: SparResponse, name: string, spectator = false): boolean {
     if (!response.ok || !response.state) return false;
@@ -3651,7 +3670,7 @@ function handleLeaveSpectator() {
     document.title = "Halieus Game Room";
     favicon.type = "image/svg+xml";
     favicon.sizes = "any";
-    favicon.href = "/halieus-mark.svg?v=4.9.1-brand-h9";
+    favicon.href = "/halieus-mark.svg?v=4.9.2-brand-h9";
   }, [activeTabGameId]);
 
   const toggleSound = () =>
@@ -3730,7 +3749,7 @@ function handleLeaveSpectator() {
         gameLog={sparState.events.map(e=>({id:`spar-${e.id}`,at:e.at,label:e.description}))}/>}/>;
   }
   if (ayoState) {
-    return <AyoScreen state={ayoState} connectionStatus={connectionStatus} message={message} darkMode={darkMode} theme={theme} soundEnabled={soundEnabled} onToggleFullscreen={toggleFullscreen} onToggleDarkMode={toggleDarkMode} onToggleSound={toggleSound} onStart={()=>socket.emit("ayo:start",{code:ayoState.code},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to start Ayo.")})} onAddAi={(difficulty:AyoAiDifficulty)=>socket.emit("ayo:add-ai",{code:ayoState.code,difficulty},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to add Ayo AI.")})} onRemoveAi={(playerId)=>socket.emit("ayo:remove-ai",{code:ayoState.code,playerId},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to remove Ayo AI.")})} onSow={(pit)=>socket.emit("ayo:sow",{code:ayoState.code,pit},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"That Ayo move is unavailable.")})} onEndGame={endAyo} onForfeit={forfeitAyo} onLeave={leaveAyo} roomActivity={<RoomChatPanel embedded game="ayo" code={ayoState.code} accent="#b87938" spectatorCount={ayoState.spectatorCount} gameLog={ayoState.actionLog.map(e=>({id:`ayo-${e.sequence}`,at:e.at,label:e.detail}))}/>} />;
+    return <AyoScreen state={ayoState} connectionStatus={connectionStatus} message={message} darkMode={darkMode} theme={theme} soundEnabled={soundEnabled} onToggleFullscreen={toggleFullscreen} onToggleDarkMode={toggleDarkMode} onToggleSound={toggleSound} onStart={()=>socket.emit("ayo:start",{code:ayoState.code},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to start Ayo.")})} onAddAi={(difficulty:AyoAiDifficulty)=>socket.emit("ayo:add-ai",{code:ayoState.code,difficulty},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to add Ayo AI.")})} onRemoveAi={(playerId)=>socket.emit("ayo:remove-ai",{code:ayoState.code,playerId},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to remove Ayo AI.")})} onSow={(pit)=>socket.emit("ayo:sow",{code:ayoState.code,pit,startedAt:ayoState.startedAt,sequence:ayoState.actionLog.at(-1)?.sequence},(r:AyoResponse)=>{if(!r.ok)setMessage(r.reason??"That Ayo move is unavailable.")})} onEndGame={endAyo} onForfeit={forfeitAyo} onLeave={leaveAyo} roomActivity={<RoomChatPanel embedded game="ayo" code={ayoState.code} accent="#b87938" spectatorCount={ayoState.spectatorCount} gameLog={ayoState.actionLog.map(e=>({id:`ayo-${e.sequence}`,at:e.at,label:e.detail}))}/>} />;
   }
   if (wordBoardState) {
     return <WordBoardScreen state={wordBoardState} connectionStatus={connectionStatus} message={message} darkMode={darkMode} theme={theme} soundEnabled={soundEnabled} onToggleFullscreen={toggleFullscreen} onToggleDarkMode={toggleDarkMode} onToggleSound={toggleSound} onStart={()=>socket.emit("word-board:start",{code:wordBoardState.code},(r:WordBoardResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to start Word Board.")})} onAddAi={(difficulty:WordBoardAiDifficulty)=>socket.emit("word-board:add-ai",{code:wordBoardState.code,difficulty},(r:WordBoardResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to add Word Board AI.")})} onRemoveAi={(playerId)=>socket.emit("word-board:remove-ai",{code:wordBoardState.code,playerId},(r:WordBoardResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to remove Word Board AI.")})} onPlay={(placements:WordBoardPlacement[])=>socket.emit("word-board:play",{code:wordBoardState.code,placements},(r:WordBoardResponse)=>{if(!r.ok)setMessage(r.reason??"That word cannot be played.")})} onPass={()=>socket.emit("word-board:pass",{code:wordBoardState.code},(r:WordBoardResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to pass.")})} onExchange={(tileIds)=>socket.emit("word-board:exchange",{code:wordBoardState.code,tileIds},(r:WordBoardResponse)=>{if(!r.ok)setMessage(r.reason??"Unable to exchange those tiles.")})} onChallenge={()=>socket.emit("word-board:challenge",{code:wordBoardState.code},(r:WordBoardResponse)=>{if(!r.ok)setMessage(r.reason??"Challenge unavailable.")})} onEndGame={endWordBoard} onForfeit={forfeitWordBoard} onLeave={leaveWordBoard} roomActivity={<RoomChatPanel embedded game="word-board" code={wordBoardState.code} accent="#5b79a6" spectatorCount={wordBoardState.spectatorCount} gameLog={wordBoardState.actionLog.map(e=>({id:`word-board-${e.sequence}`,at:e.at,label:e.detail}))}/>} />;
@@ -3996,9 +4015,11 @@ function handleLeaveSpectator() {
         </header>
 
         {viewerIsSpectator && (
-          <div className="mega-spectator-banner" role="status" aria-label="Spectating live Mega Board">
-            <strong>Spectating</strong>
-            <span>Live Mega Board • Room {lobby.code} • Read-only view</span>
+          <div className="mega-spectator-banner" role="region" aria-label="Spectating live Mega Board">
+            <div className="mega-spectator-identity">
+              <strong>Spectating</strong>
+              <span>Read-only view</span>
+            </div>
             <SpectatorControls gameState={gameState}
               followedId={spectatorFollowId && nonBankruptPlayers.some(p=>p.id===spectatorFollowId) ? spectatorFollowId : null}
               onFollow={setSpectatorFollowId} />
@@ -4072,6 +4093,7 @@ function handleLeaveSpectator() {
             darkMode={darkMode}
             message={message}
             isSpectator={viewerIsSpectator}
+            purchaseManagementOpen={purchaseManagementOpen}
             isResolvingPurchase={isResolvingPurchase}
             isSubmittingRoll={isSubmittingRoll}
             isResolvingCard={isResolvingCard}
@@ -4204,6 +4226,7 @@ function handleLeaveSpectator() {
               openPanel={turnActionPanel}
               onOpenChange={(open, panel) => {
                 setMegaToolsOpen(open);
+                setPurchaseManagementOpen(open && panel === "properties");
                 if (open) {
                   if (panel === "trade") tradeCloseNoticeSentRef.current = false;
                   setPlayersDrawerOpen(false);

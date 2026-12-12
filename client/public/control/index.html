@@ -9,19 +9,19 @@
   <title>HGR Control</title>
   <link rel="icon" href="/control/control-icon.png?v=4.5.4.4-control-favicon1" />
   <link rel="apple-touch-icon" href="/control/control-icon.png?v=part26-control-approved2" />
-  <link rel="stylesheet" href="/control/control.css?v=4.9.1-room-close-8" />
+  <link rel="stylesheet" href="/control/control.css?v=4.9.2-room-close-8-feedback2-audit1" />
   <script src="/socket.io/socket.io.js" defer></script>
-  <script src="/control/control.js?v=4.9.1-room-close-8" defer></script>
+  <script src="/control/release-notice.js?v=control-release-notice-3" defer></script>
+  <script src="/control/control.js?v=4.9.2-room-close-8-feedback2-audit1" defer></script>
   <script src="/control/development.js?v=development-roadmap-v1" defer></script>
-  <script src="/control/release-notice.js?v=control-release-notice-2" defer></script>
   <link rel="stylesheet" href="/control-navigation.css?v=4.8.0-fonts-fullscreen-1" />
-  <link rel="stylesheet" href="/control/mobile-layout.css?v=lp-layout-mobile-2" />
+  <link rel="stylesheet" href="/control/mobile-layout.css?v=lp-layout-mobile-2-ops1" />
   <script src="/control-navigation.js?v=control-portrait-fullscreen-2" defer></script>
   <link rel="manifest" href="/control/manifest.webmanifest?v=4.8.0.19" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="HGR Control" />
-  <script src="/control/install.js?v=control-update-alerts-1" defer></script>
-  <script src="/control/update-alerts.js?v=control-update-alerts-1" defer></script>
+  <script src="/control/install.js?v=control-update-alerts-2" defer></script>
+  <script src="/control/update-alerts.js?v=control-update-alerts-2" defer></script>
 </head>
 <body>
   <div class="control-bg" aria-hidden="true"></div>
@@ -196,10 +196,10 @@
     </section>
 
     <section class="control-section" data-panel="operations">
-      <div class="section-heading-large"><div><p class="eyebrow">OWNER CONTROLS</p><h2>Manage HGR</h2><p>Public maintenance and releases are primary. Laptop window commands are separate and do not stop Oracle.</p></div></div>
+      <div class="section-heading-large"><div><p class="eyebrow">OWNER CONTROLS</p><h2>Manage HGR</h2><p>Laptop actions only affect the local browser.</p></div></div>
       <div id="controlOperationTabs" class="control-operation-tabs" role="tablist" aria-label="Operation categories">
         <button type="button" id="operationTabMaintenance" role="tab" data-operation-tab="maintenance" aria-selected="true" aria-controls="operationPanelMaintenance" tabindex="0"><span aria-hidden="true">🌐</span>Maintenance</button>
-        <button type="button" id="operationTabUpdate" role="tab" data-operation-tab="update" aria-selected="false" aria-controls="operationPanelUpdate" tabindex="-1"><span aria-hidden="true">↥</span>Update</button>
+        <button type="button" id="operationTabUpdate" role="tab" data-operation-tab="update" aria-selected="false" aria-controls="operationPanelUpdate" tabindex="-1"><span aria-hidden="true">⇧</span>Update</button>
         <button type="button" id="operationTabLaptop" role="tab" data-operation-tab="laptop" aria-selected="false" aria-controls="operationPanelLaptop" tabindex="-1"><span aria-hidden="true">▣</span>Laptop</button>
       </div>
       <section id="operationPanelMaintenance" role="tabpanel" aria-labelledby="operationTabMaintenance" data-operation-panel="maintenance">
@@ -253,13 +253,12 @@
       </article>
       </section>
       <section id="operationPanelUpdate" role="tabpanel" aria-labelledby="operationTabUpdate" data-operation-panel="update" hidden>
-        <p class="control-operation-intro">Run the approved release updater and follow its genuine progress and notifications.</p>
       <section class="control-operation-cluster control-operation-cluster--software" aria-labelledby="softwareUpdateHeading">
         <header class="control-operation-cluster-head">
           <div>
             <p class="eyebrow">RELEASE MANAGEMENT</p>
             <h3 id="softwareUpdateHeading">Software update</h3>
-            <p>Deploy the approved HGR release to the public server, with checks and rollback. This is not a window restart.</p>
+            <p>Deploy the approved release with health checks and rollback.</p>
           </div>
           <span class="control-operation-scope">Website release</span>
         </header>
@@ -271,7 +270,7 @@
           <p class="eyebrow">BACKGROUND UPDATES</p>
           <h2>Update notifications</h2>
           <p id="controlUpdateAlertsStatus" role="status">Checking browser notification support…</p>
-          <small>Optional, owner/admin only. Alerts report server-confirmed update milestones and final results when Control is in the background. Android and browser delivery can vary; Operations remains the authoritative record.</small>
+          <small>Owners and admins can opt in to release and progress alerts. Check Operations for the confirmed result.</small>
         </div>
         <div class="hgr-control-update-alerts-actions">
           <button class="secondary-action" id="controlUpdateAlerts" type="button" disabled>Enable update alerts</button>
@@ -300,7 +299,10 @@
       </section>
       </section>
       <button type="button" class="secondary-action development-jump" data-jump="development">View development batches &amp; GitHub checks</button>
-      <article class="panel-card operation-demo-info"><p class="eyebrow">MOBILE OPERATION UI</p><h2>Persistent operation status</h2><p>Approved Start, Restart, Close and Update operations remain traceable while you move around Control. On phones, a compact status chip expands to show progress, phase and the server-verified result.</p></article>
+      <details class="operation-help">
+        <summary>Where can I check progress?</summary>
+        <p>Tap the status bar to see the current task and result. Open Audit to review previous operations.</p>
+      </details>
     </section>
 
     <section class="control-section" data-panel="development" aria-label="Development activity">
@@ -355,6 +357,19 @@
 
     <section class="control-section" data-panel="audit">
       <div class="section-heading-large"><div><p class="eyebrow">AUDIT</p><h2>Administrative activity</h2><p>Recent account and platform administration events.</p></div><button class="secondary-action" id="refreshAudit" type="button">Refresh</button></div>
+      <section aria-labelledby="feedbackExportHeading">
+        <div class="section-heading-large"><div><p class="eyebrow">FEEDBACK</p><h2 id="feedbackExportHeading">Development reports</h2><p>Exporting leaves reports and read status unchanged. The file omits account identifiers and room codes. Review free text for personal information before sharing.</p></div></div>
+        <button class="secondary-action" id="exportFeedback" type="button">Export feedback (JSON)</button>
+        <p id="feedbackExportStatus" role="status" aria-live="polite"></p>
+      </section>
+      <section id="signInReview" aria-labelledby="signInReviewHeading" hidden>
+        <div class="section-heading-large"><div><p class="eyebrow">OWNER ONLY</p><h2 id="signInReviewHeading">Rejected sign-ins</h2>
+          <p>Counts reset at midnight UTC and on server restart. This view records no names, credentials or addresses.</p>
+        </div></div>
+        <button class="secondary-action" id="viewSignIns" type="button" aria-expanded="false" aria-controls="signInCounts">View counts</button>
+        <p id="signInStatus" role="status"></p>
+        <ul id="signInCounts" hidden></ul>
+      </section>
       <div id="auditList" class="audit-list"><div class="empty-state">Loading audit history…</div></div>
     </section>
   </main>

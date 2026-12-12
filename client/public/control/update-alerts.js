@@ -11,7 +11,6 @@
   let busy = false;
   let enabled = false;
   let subscription = null;
-  let registration = null;
 
   async function api(path, body) {
     const response = await fetch(path, {
@@ -37,12 +36,15 @@
     test.disabled = busy;
   }
   async function currentRegistration() {
-    if (registration) return registration;
-    registration = await navigator.serviceWorker.getRegistration("/control/");
-    if (!registration) {
-      registration = await navigator.serviceWorker.register("/control/sw.js?v=control-update-alerts-1",
+    // getRegistration() returns the longest matching prefix. During first
+    // install that can be the Game Room root worker and its social messages.
+    const scope = new URL("/control/", location.origin).href;
+    let registration = await navigator.serviceWorker.getRegistration("/control/");
+    if (registration?.scope !== scope) {
+      registration = await navigator.serviceWorker.register("/control/sw.js?v=control-update-alerts-2",
         { scope: "/control/", updateViaCache: "none" });
     }
+    if (registration?.scope !== scope) throw new Error("Control notifications are unavailable on this device.");
     return registration;
   }
   async function refresh() {
@@ -50,6 +52,10 @@
       show("Background alerts are unavailable in this browser. Update status remains in Control.");
       return;
     }
+    if (busy) return;
+    busy = true;
+    button.disabled = true;
+    test.disabled = true;
     try {
       const service = await currentRegistration();
       subscription = await service.pushManager.getSubscription();
@@ -61,10 +67,10 @@
         ? "Enabled for this device. Android may group milestone alerts; tap one to return to Control."
         : Notification.permission === "denied"
           ? "Notifications are blocked in your browser or Android settings."
-          : "Get verified stage, quarter-progress and final Update alerts outside the app.");
+          : "Get verified release, update progress and completion alerts outside the app.");
     } catch (error) {
       show(error instanceof Error ? error.message : "Could not check update notifications.");
-    }
+    } finally { busy = false; show(status.textContent); }
   }
   button.addEventListener("click", async () => {
     if (!supported || busy) return;

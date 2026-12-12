@@ -17,9 +17,27 @@ for(const [path,prefix] of [['client/public/sw.js','halieus-shell-'],['client/pu
  vm.runInNewContext(await read(path),context);
  handlers.activate({waitUntil:promise=>completion=promise});await completion;
  assert.deepEqual(deleted,[prefix+'old'],'workers only retire their own cache family');
- for(const pathname of ['/control/cloud/status','/control/operation-status','/control/operation-history','/auth/status','/admin/snapshot']){
+ for(const pathname of ['/control/cloud/status','/control/operation-status','/control/operation-history','/auth/status','/admin/snapshot',
+ '/game-history','/game-history/123?format=json','/game-history/124?format=text',
+ '/guilds','/guilds/message-notifications','/guild-fixtures','/guild-tournaments',
+ '/tournaments/solo','/accounts/profile','/feedback','/future-private-route']){
   let intercepted=false;handlers.fetch({request:{url:'http://localhost'+pathname,method:'GET',mode:'cors'},respondWith:()=>intercepted=true});
   assert.equal(intercepted,false,`${path}: ${pathname} must remain uncached`);
  }
+}
+// Notification clicks must leave both the owner console and a running game alone.
+const actions=[], listeners={};
+const windows=['/control/','/ayo/ABCD','/'].map(path=>({url:'https://example.test'+path,
+ async navigate(to){ actions.push([path,to]); }, async focus(){ actions.push(['focus',path]); }}));
+vm.runInNewContext(await read('client/public/sw.js'),{URL,self:{
+ location:{origin:'https://example.test',href:'https://example.test/sw.js'},
+ addEventListener:(type,fn)=>listeners[type]=fn,
+ clients:{matchAll:async()=>windows,openWindow:async to=>actions.push(['new',to])}
+}});
+for(const path of ['/?inbox=1','//elsewhere.test','/control/','https://elsewhere.test']){
+ let done;
+ listeners.notificationclick({notification:{data:{url:path},close(){}},waitUntil:p=>done=p});
+ await done;
+ assert.deepEqual(actions.splice(0),[['/',path==='/?inbox=1'?path:'/'],['focus','/']]);
 }
 console.log('PASS Cloud Control install identity, approved export and administrative cache isolation');

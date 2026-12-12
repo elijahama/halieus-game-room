@@ -5,6 +5,8 @@ import type { Express, Request } from "express";
 import { createHgrReplayStore, HGR_REPLAY_DIRECTORY } from "./game-replay-store.js";
 import { replayAsPlainText, serializeHgrReplay, type HgrGameReplayArchive } from "../../../shared/platform/game-replay.js";
 
+class InvalidReplayReceipt extends Error {}
+
 // Private ownership receipts never leave the server or enter portable exports.
 export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
   const store = createHgrReplayStore(root);
@@ -13,8 +15,21 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
   const key = (game: string, match: string) => createHash("sha256").update(game + ":" + match).digest("hex");
   async function receipt(id: string): Promise<{ gameId: HgrGameReplayArchive["gameId"]; matchId: string; owners: string[] } | null> {
     if (!/^[a-f0-9]{64}$/.test(id)) return null;
-    try { return JSON.parse(await readFile(path.join(receipts, id + ".json"), "utf8")); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
+    try {
+      const value = JSON.parse(await readFile(path.join(receipts, id + ".json"), "utf8"));
+      // Never authorise a partial account-ID match on a malformed string, or
+      // follow a displaced ownership receipt to a different match.
+      if (typeof value?.gameId !== "string" || typeof value.matchId !== "string" ||
+          key(value.gameId, value.matchId) !== id || !Array.isArray(value.owners) ||
+          !value.owners.every((owner: unknown) => typeof owner === "string" && owner.length > 0)) {
+        throw new InvalidReplayReceipt("Invalid replay ownership receipt");
+      }
+      return value;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      if (error instanceof SyntaxError) throw new InvalidReplayReceipt("Unreadable replay ownership receipt");
+      throw error;
+    }
   }
   async function record(archive: HgrGameReplayArchive, accountIds: string[]) {
     // Freeze input before asynchronous I/O; a later reconnect cannot change this finish.
@@ -24,8 +39,9 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
     const operation = chain.then(async () => {
       const existing = await receipt(id);
       if (existing) return id; // Never grant extra owners on duplicate finishes.
-      // A retry after an interrupted receipt write reuses the immutable archive.
-      if (!await store.get(safe.gameId, safe.matchId)) await store.put(safe);
+      // An interrupted ownership write may leave a replay without a receipt.
+      // The immutable store compares contents before allowing that retry.
+      await store.put(safe);
       await mkdir(receipts, { recursive: true });
       const target = path.join(receipts, id + ".json");
       const temp = target + "." + randomUUID() + ".tmp";
@@ -41,8 +57,7 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
   async function get(accountId: string, id: string) {
     const entry = await receipt(id);
     if (!entry || !entry.owners.includes(accountId)) return null;
-    const archive = await store.get(entry.gameId, entry.matchId);
-    return archive ? JSON.parse(serializeHgrReplay(archive)) as HgrGameReplayArchive : null;
+    return store.get(entry.gameId, entry.matchId);
   }
   async function list(accountId: string, offset = 0) {
     let files: string[];
@@ -52,9 +67,14 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
     for (const file of files) {
       if (!/^[a-f0-9]{64}\.json$/.test(file)) continue;
       const id = file.slice(0, -5);
-      const archive = await get(accountId, id);
+      // A damaged receipt is unusable, but must not hide other players’ matches.
+      const archive = await get(accountId, id).catch(error => {
+        if (error instanceof InvalidReplayReceipt) return null;
+        throw error;
+      });
       if (archive) matches.push({ id, gameId: archive.gameId, finishedAt: archive.finishedAt,
-        players: archive.players, truncated: archive.track.truncated });
+        players: archive.players, truncated: archive.track.truncated,
+        ...(archive.tournament ? { tournament: archive.tournament } : {}) });
     }
     matches.sort((a, b) => b.finishedAt - a.finishedAt || a.id.localeCompare(b.id));
     return { matches: matches.slice(offset, offset + 20), nextOffset: matches.length > offset + 20 ? offset + 20 : null };

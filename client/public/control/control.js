@@ -4,6 +4,7 @@
   const state = {
     account: null,
     snapshot: null,
+    canReviewSignIns: false,
     rooms: [],
     ticTacToeRooms: [],
     stats: null,
@@ -147,6 +148,7 @@
       setOperationToastMinimized(true, false);
     }
     state.currentSection = section;
+    syncSignInReview();
     queryAll(".control-section").forEach((panel) => panel.classList.toggle("is-active", panel.dataset.panel === section));
     queryAll("[data-section]").forEach((button) => {
       const active = button.dataset.section === section;
@@ -438,6 +440,100 @@
     });
   }
 
+  async function exportFeedback() {
+    const button = $("exportFeedback");
+    const status = $("feedbackExportStatus");
+    if (!button || !status || button.disabled || !["owner", "admin"].includes(state.account?.role)) return;
+    button.disabled = true;
+    status.textContent = "Reading live feedback…";
+    try {
+      const result = await api("/admin/feedback/export");
+      if (result?.schemaVersion !== 1 || !Array.isArray(result.entries) || result.count !== result.entries.length) {
+        throw new Error("Feedback export was not confirmed by the server.");
+      }
+      const blob = new Blob([JSON.stringify(result, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "hgr-feedback-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(link);
+      try { link.click(); } finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      status.textContent = `Requested ${result.count} report${result.count === 1 ? "" : "s"} (${result.pendingCount} pending).`;
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : "Unable to export feedback.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  // Never retain owner counts in the dashboard snapshot, storage or a
+  // background tab. Ignore late responses after navigation or session loss.
+  let signInRequest = 0;
+  function clearSignInReview() {
+    signInRequest++;
+    const button = $("viewSignIns");
+    if (!button) return;
+    clear($("signInCounts"));
+    $("signInCounts").hidden = true;
+    $("signInStatus").textContent = "";
+    button.setAttribute("aria-expanded", "false");
+    button.textContent = "View counts";
+    button.disabled = false;
+  }
+
+  function syncSignInReview() {
+    const panel = $("signInReview");
+    if (!panel) return;
+    panel.hidden = state.currentSection !== "audit" || state.account?.role !== "owner"
+      || state.canReviewSignIns !== true || document.hidden;
+    if (panel.hidden) clearSignInReview();
+  }
+
+  async function toggleSignInReview() {
+    syncSignInReview();
+    const button = $("viewSignIns");
+    const list = $("signInCounts");
+    const status = $("signInStatus");
+    if ($("signInReview").hidden || button.disabled) return;
+    if (!list.hidden) return clearSignInReview();
+    const request = ++signInRequest;
+    button.disabled = true;
+    status.textContent = "Checking sign-ins…";
+    try {
+      const { signInAudit } = await api("/admin/snapshot?view=sign-in-audit");
+      if (request !== signInRequest) return;
+      const rows = [
+        ["unknown", "Unknown account"], ["invalid", "Invalid details"],
+        ["suspended", "Suspended account"], ["limited", "Rate limited"],
+        ["ownerViews", "Owner views"], ["deniedViews", "Denied views"],
+      ].map(([key, label]) => {
+        const { count, lastMinute } = signInAudit.counts[key];
+        if (!Number.isSafeInteger(count) || count < 0 ||
+          (count && !Number.isSafeInteger(lastMinute))) throw new Error();
+        const row = element("li");
+        row.append(element("strong", "", label + " · " + count));
+        if (count) row.append(element("span", "", "Latest " + formatWhen(lastMinute)));
+        return row;
+      });
+      if (!Number.isSafeInteger(signInAudit.asOf)) throw new Error();
+      list.replaceChildren(...rows);
+      list.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      button.textContent = "Hide counts";
+      status.textContent = "As of " + formatWhen(signInAudit.asOf) + " in your local time. Views include this check.";
+    } catch (error) {
+      if (request !== signInRequest) return;
+      if (error?.status === 401 || error?.status === 403) {
+        state.canReviewSignIns = false;
+        syncSignInReview();
+      } else {
+        status.textContent = "Sign-in counts are unavailable. Try again.";
+      }
+    } finally {
+      if (request === signInRequest) button.disabled = false;
+    }
+  }
+
   function renderAudit() {
     const list = $("auditList");
     clear(list);
@@ -557,6 +653,8 @@
       api("/health"),
     ]);
     if (snapshotResult.status === "fulfilled") state.snapshot = snapshotResult.value;
+    state.canReviewSignIns = snapshotResult.status === "fulfilled" && snapshotResult.value?.canReviewSignIns === true;
+    syncSignInReview();
     roomListFresh = roomsResult.status === "fulfilled";
     if (roomListFresh) state.rooms = roomsResult.value.rooms || [];
     if (statsResult.status === "fulfilled") state.stats = statsResult.value.stats || null;
@@ -603,6 +701,7 @@
       state: stateValue,
       startedAt: value.startedAt || null,
       updatedAt: value.updatedAt || null,
+      taskTiming: value.action === "update" && value.taskTiming?.basis === "historical" ? value.taskTiming : null,
       taskTelemetry: value.action==="update" && value.taskTelemetry?.schema===1 && Array.isArray(value.taskTelemetry.tasks) && value.taskTelemetry.tasks.length===11 ? value.taskTelemetry : null,
     };
   }
@@ -774,17 +873,25 @@
     const elapsed=element("small","","");
     elapsed.id="operationTaskElapsed";
     details.append(elapsed);
-    const estimate=element("small","",operation.state==="running"?"Estimated time remaining: calculating (no comparable history yet)":"");
+    const estimate=element("small","");
+    estimate.id="operationTaskEstimate";
     details.append(estimate);
     const list=element("ol","operation-task-list");
     for(const task of snapshot.tasks){
       const item=element("li","operation-task-row");
       item.dataset.taskState=task.state;
-      item.append(element("span","",task.label),element("b","",task.state[0].toUpperCase()+task.state.slice(1)));
+      const duration=Date.parse(task.finishedAt)-Date.parse(task.startedAt);
+      const measured=Number.isFinite(duration)&&duration>=0 ? " · "+formatTaskDuration(duration) : "";
+      item.append(element("span","",task.label),element("b","",task.state[0].toUpperCase()+task.state.slice(1)+measured));
       list.append(item);
     }
     details.append(list);
     refreshTaskElapsed();
+  }
+  function formatTaskDuration(ms) {
+    if (ms < 1000) return "<1s";
+    const seconds = Math.floor(ms / 1000);
+    return seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s";
   }
   function refreshTaskElapsed(){
     const node=$("operationTaskElapsed"), operation=state.activeOperation;
@@ -794,7 +901,22 @@
     const elapsed=Number.isFinite(seconds)?Math.floor(seconds/60)+"m "+seconds%60+"s":"Unavailable";
     const last=Date.parse(operation.taskTelemetry.observedAt);
     const age=Number.isFinite(last)?Math.max(0,Math.floor((Date.now()-last)/1000)):null;
-    node.textContent="Elapsed: "+elapsed+(operation.state==="running"&&age!==null?" · Last task checkpoint "+age+"s ago":"");
+    const running=operation.state==="running";
+    node.textContent="Elapsed: "+elapsed+(running&&age!==null?" · Last task checkpoint "+age+"s ago":"");
+    const estimate=$("operationTaskEstimate");
+    if(!estimate)return;
+    const remaining=operation.taskTiming?.remainingMs;
+    const basis=operation.taskTiming ? "Progress weighted by past durations" : "Progress by task count";
+    const timing=age===null||age>=30 ? "Waiting for the next checkpoint"
+      : Number.isFinite(remaining)&&remaining>0 ? "Estimated remaining at checkpoint: "+formatTaskDuration(remaining)
+      : "Time estimate unavailable";
+    estimate.textContent=running ? basis+" · "+timing : basis;
+    const active=$("operationTaskEvidence").querySelector('[data-task-state="running"] b');
+    const task=operation.taskTelemetry.tasks.find(t=>t.state==="running");
+    if(active&&task){
+      const duration=Date.now()-Date.parse(task.startedAt);
+      active.textContent=!running ? "Unconfirmed" : Number.isFinite(duration)&&duration>=0 ? "Running · "+formatTaskDuration(duration) : "Running";
+    }
   }
 
   function setOperation(value) {
@@ -1136,6 +1258,10 @@
     $("refreshLive")?.addEventListener("click", () => void refreshCore());
     $("closeAllGameRooms")?.addEventListener("click", () => void closeAllGameRooms());
     $("refreshAudit")?.addEventListener("click", () => void refreshCore());
+    $("exportFeedback")?.addEventListener("click", () => void exportFeedback());
+    $("viewSignIns")?.addEventListener("click", () => void toggleSignInReview());
+    document.addEventListener("visibilitychange", syncSignInReview);
+    window.addEventListener("pagehide", clearSignInReview);
     restoreOperationToastLayout();
     bindOperationToastDrag();
     $("operationToastToggle")?.addEventListener("click", () => {

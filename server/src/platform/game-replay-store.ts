@@ -33,8 +33,8 @@ export function createHgrReplayStore(root: string = HGR_REPLAY_DIRECTORY) {
     }
     const value: HgrGameReplayArchive = JSON.parse(json);
     if (value.gameId !== gameId || value.matchId !== matchId) throw new Error("Replay archive identity mismatch");
-    serializeHgrReplay(value);
-    return value;
+    // Return only allowlisted content, including reads of older records.
+    return JSON.parse(serializeHgrReplay(value)) as HgrGameReplayArchive;
   }
 
   async function put(archive: HgrGameReplayArchive): Promise<HgrGameReplayArchive> {

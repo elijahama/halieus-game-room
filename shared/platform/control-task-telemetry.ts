@@ -22,7 +22,7 @@ export function validateIsolatedTaskTelemetry(value:unknown,operationId:string|n
  for(let i=0;i<11;i++){
   const item=value.tasks[i];
   if(!record(item)||item.id!==i+1||item.label!==ISOLATED_TASK_LABELS[i]||
-     !["queued","running","passed","failed","skipped"].includes(String(item.state)))return null;
+     typeof item.state!=="string"||!["queued","running","passed","failed","skipped"].includes(item.state))return null;
   const state=item.state as UpdateTaskState;
   if(unresolved&&state!=="queued")return null;
   if(state==="skipped"&&(i<2||i===10||i>2&&!skipped))return null;
@@ -42,13 +42,51 @@ export function validateIsolatedTaskTelemetry(value:unknown,operationId:string|n
  if(transitions!==value.sequence)return null;
  return {schema:1,operationId,sequence:value.sequence,observedAt,tasks};
 }
-export function isolatedTaskPercent(snapshot:IsolatedTaskTelemetry,state:"running"|"succeeded"|"failed"|"rejected") {
+interface PriorUpdate {
+  action: string;
+  state: string;
+  deviceId: string;
+  localOperationId: string | null;
+  taskTelemetry?: unknown;
+}
+
+/** Derive bounded measurement samples from distinct, fully completed isolated
+ * deployments on this device. Skips, partial results and other schemas cannot
+ * stand in for a comparable successful run. Never use reported phase text. */
+export function isolatedTaskHistory(history: readonly PriorUpdate[], deviceId: string, current: string): number[][] {
+  const samples = ISOLATED_TASK_LABELS.map(() => [] as number[]);
+  const seen = new Set([current]);
+  for (const prior of history) {
+    if (prior.action !== "update" || prior.state !== "succeeded" || prior.deviceId !== deviceId ||
+        !prior.localOperationId || seen.has(prior.localOperationId)) continue;
+    const snapshot = validateIsolatedTaskTelemetry(prior.taskTelemetry, prior.localOperationId);
+    if (!snapshot || snapshot.tasks.some(task => task.state !== "passed")) continue;
+    // An out-of-order clock or a below-resolution gate cannot supply a
+    // duration. Keep only positive samples, without rounding up to one tick.
+    const durations = snapshot.tasks.map(task => Date.parse(task.finishedAt!) - Date.parse(task.startedAt!));
+    if (snapshot.tasks.some((task, i) => i > 0 && Date.parse(task.startedAt!) < Date.parse(snapshot.tasks[i-1].finishedAt!))) continue;
+    seen.add(prior.localOperationId);
+    durations.forEach((duration, i) => {
+      if (duration > 0 && duration <= 55 * 60_000) samples[i].push(duration);
+    });
+    if (seen.size === 11) break; // Current ID plus ten recent comparable runs.
+  }
+  return samples.every(task => task.length >= 3) ? samples : [];
+}
+
+type ReceiptState = "running" | "succeeded" | "failed" | "rejected";
+
+export function isolatedTaskEstimate(snapshot: IsolatedTaskTelemetry, state: ReceiptState, history: number[][] = []) {
  const observedAtMs=Date.parse(snapshot.observedAt);
  return estimateControlUpdate({
-  tasks:snapshot.tasks.map((task,i)=>({id:String(task.id),stage:i,historicalDurationsMs:[],allowSkip:i>=2&&i<10})),
+  tasks:snapshot.tasks.map((task,i)=>({id:String(task.id),stage:i,historicalDurationsMs:Array.isArray(history?.[i])?history[i]:[],allowSkip:i>=2&&i<10})),
   observations:snapshot.tasks.map(task=>({id:String(task.id),state:task.state,...(task.startedAt?{startedAtMs:Date.parse(task.startedAt)}:{})})),
   observedAtMs,nowMs:observedAtMs,staleAfterMs:30_000,operationState:state,finalReceiptVerified:state==="succeeded",
- }).percent;
+ });
+}
+
+export function isolatedTaskPercent(snapshot: IsolatedTaskTelemetry, state: ReceiptState) {
+  return isolatedTaskEstimate(snapshot, state).percent;
 }
 /** Replayed identical snapshots can be acknowledged; stale or changed sequence cannot replace evidence. */
 export function acceptIsolatedTaskTelemetry(previous:IsolatedTaskTelemetry|undefined,next:IsolatedTaskTelemetry):boolean {

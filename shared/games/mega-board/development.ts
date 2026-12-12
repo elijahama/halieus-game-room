@@ -457,3 +457,19 @@ export function planGroupDevelopmentToLevel(
 
   return result(true, undefined, totalCost, steps, endingInventory);
 }
+
+/** Ownership, phase and mortgage checks are handled by the caller. */
+export function buildingSaleError(state: GameState, property: PropertyBoardSpace): string | null {
+  const level = state.propertyDevelopments[property.id] ?? 0;
+  if (!level) return "This property has no buildings to sell.";
+  if (getPropertyGroupSpaces(property.group).some(other => (state.propertyDevelopments[other.id] ?? 0) > level)) {
+    return "You must sell evenly across the colour group.";
+  }
+  if (level === 5 && state.bankInventory.houses < 4) {
+    return "The bank does not have four houses available to replace this hotel.";
+  }
+  if (level === 6 && state.bankInventory.hotels < 1) {
+    return "The bank does not have a hotel available to replace this skyscraper.";
+  }
+  return null;
+}

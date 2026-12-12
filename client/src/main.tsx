@@ -42,6 +42,8 @@ import "./styles/hgr-mega-zoom-readability-hotfix.css";
 import "./platform/control/admin-control-launcher.css";
 import "./styles/hgr-mega-mode-picker.css";
 import "./styles/hgr-desktop-scaled-viewport.css";
+import "./styles/hgr-shared-game-menu.css";
+import "./styles/hgr-poker-responsive-betting.css";
 import "./styles/hgr-intro-viewport-hotfix.css";
 
 // Keep exact release identity available to diagnostics without permanently

@@ -1,3 +1,4 @@
+import "./fixtures/temporary-game-store.mjs";
 import assert from "node:assert/strict";
 import {advanceSparDecisionClock,sparDecisionExpired,SPAR_DECISION_MS} from "../shared/games/spar/decisionClock.ts";
 import {registerSparHandlers,closeAllSparRooms} from "../server/src/games/spar/handlers.ts";

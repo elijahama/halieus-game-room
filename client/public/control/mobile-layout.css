@@ -247,3 +247,33 @@
     max-height:min(56dvh,450px)
   }
 }
+
+/* Compact Control operations: preserve action text, role colours and disabled
+   states; change only the arrangement of the existing controls. */
+@media(max-width:700px){
+  .control-operation-cluster .operation-grid button[data-operation]{
+    display:grid;grid-template-columns:28px minmax(0,1fr);
+    align-content:center;align-items:start;justify-content:stretch;
+    gap:3px 10px;min-height:72px;padding:11px 12px!important
+  }
+  .control-operation-cluster .operation-grid button[data-operation]>span:first-child{
+    grid-column:1;grid-row:1/4;align-self:center;justify-self:center
+  }
+  .control-operation-cluster .operation-grid button[data-operation]>:is(strong,.operation-effect,small){
+    grid-column:2;min-width:0;margin:0;overflow-wrap:anywhere
+  }
+  .control-operation-cluster .operation-grid button[data-operation] strong{margin:0}
+  .control-operation-cluster .operation-grid button[data-operation] small{margin:0}
+  .control-operation-cluster-head{flex-wrap:wrap;gap:6px}
+  .control-operation-cluster-head>*{min-width:0;overflow-wrap:anywhere}
+  .operation-readiness,.hgr-control-update-alerts{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:960px) and (max-height:500px) and (orientation:landscape){
+  .control-topbar{min-height:54px;padding-block:5px;margin-bottom:10px}
+  .control-mobile-nav{padding-block:4px calc(4px + env(safe-area-inset-bottom))}
+  .control-mobile-nav button{min-height:44px;padding:3px 4px;flex-direction:row;gap:5px}
+  .control-mobile-nav button svg{width:18px;height:18px}
+  .control-main{padding-bottom:calc(72px + env(safe-area-inset-bottom))!important}
+  .control-mobile-more{bottom:calc(60px + env(safe-area-inset-bottom));max-height:calc(100dvh - 124px - env(safe-area-inset-bottom))}
+  .operation-toast.is-minimized[data-corner^="bottom"]{bottom:calc(60px + env(safe-area-inset-bottom))}
+}

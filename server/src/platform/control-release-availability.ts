@@ -71,12 +71,13 @@ export function classifyRelease(
 
 // A well-formed manifest alone is not a packaging greenlight. Confirm the
 // pinned canonical commit and successful release-identity run before notifying.
-export async function verifyPackagedRelease(candidate: ReleaseAvailability, fetcher: typeof fetch = fetch): Promise<boolean> {
-  if (candidate.status !== "available" || !candidate.candidateFingerprint) return false;
+async function readPinnedRelease(fetcher: typeof fetch, expected?: ReleaseAvailability): Promise<ReleaseAvailability> {
+  const unverified: ReleaseAvailability = expected
+    ? { ...expected, status: "unverified" } : classifyRelease(null);
   const api = "https://api.github.com/repos/" + REPO;
   async function json(url: string): Promise<any> {
     const response = await fetcher(url, {
-      headers: { Accept: "application/json", "User-Agent": "HGR-Control-release-notice" },
+      headers: { Accept: "application/json", "User-Agent": "HGR-Control-release-notice", "Cache-Control": "no-cache" },
       signal: AbortSignal.timeout(8000), redirect: "error",
     });
     if (!response.ok) throw new Error("Packaging evidence unavailable");
@@ -85,11 +86,12 @@ export async function verifyPackagedRelease(candidate: ReleaseAvailability, fetc
   try {
     const head = await json(api + "/commits/main");
     const sha = head?.sha;
-    if (typeof sha !== "string" || !/^[a-f0-9]{40}$/.test(sha)) return false;
+    if (typeof sha !== "string" || !/^[a-f0-9]{40}$/.test(sha)) return unverified;
     const pinned = classifyRelease(await json("https://raw.githubusercontent.com/" + REPO + "/" + sha + "/RELEASE.json"),
-      candidate.installedVersion, candidate.installedFingerprint);
-    if (pinned.status !== "available" || pinned.candidateVersion !== candidate.candidateVersion ||
-        pinned.candidateFingerprint !== candidate.candidateFingerprint) return false;
+      expected?.installedVersion, expected?.installedFingerprint);
+    if (expected && (pinned.candidateVersion !== expected.candidateVersion ||
+        pinned.candidateFingerprint !== expected.candidateFingerprint)) return unverified;
+    if (pinned.status !== "available") return pinned;
     // The identity workflow may generate one final commit or leave an already
     // current manifest untouched. Require a successful run for the exact source.
     const parent = head?.parents?.[0]?.sha;
@@ -99,10 +101,31 @@ export async function verifyPackagedRelease(candidate: ReleaseAvailability, fetc
     const run = runs?.workflow_runs?.find((item: any) =>
       item?.head_sha === source && item?.head_branch === "main" &&
       item?.path === ".github/workflows/release-identity.yml");
-    return Boolean(run && run.status === "completed" && run.conclusion === "success" &&
+    const packaged = run && run.status === "completed" && run.conclusion === "success" &&
       (run.event === "push" || run.event === "workflow_dispatch") &&
-      run.repository?.full_name === REPO && run.head_repository?.full_name === REPO);
-  } catch { return false; }
+      run.repository?.full_name === REPO && run.head_repository?.full_name === REPO;
+    return packaged ? pinned : unverified;
+  } catch { return unverified; }
+}
+
+export async function verifyPackagedRelease(candidate: ReleaseAvailability, fetcher: typeof fetch = fetch): Promise<boolean> {
+  if (candidate.status !== "available" || !candidate.candidateFingerprint) return false;
+  return (await readPinnedRelease(fetcher, candidate)).status === "available";
+}
+
+async function discoverRelease(fetcher: typeof fetch, fresh: boolean): Promise<ReleaseAvailability> {
+  // On a signed completion wake the raw branch alias can still point to the
+  // previous release. Resolve main independently and read only the pinned SHA.
+  if (fresh) return readPinnedRelease(fetcher);
+  // Keep the inexpensive raw manifest probe for routine five-minute polls.
+  const response = await fetcher(RELEASE_URL, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error("Merged GitHub release not available.");
+  const data = classifyRelease(await response.json());
+  return data.status === "available" ? readPinnedRelease(fetcher, data) : data;
 }
 
 let cached: { at: number; data: ReleaseAvailability } | null = null;
@@ -119,17 +142,7 @@ export async function currentReleaseAvailability(
   if (fresh) cached = null;
   if (!pending) {
     pending = (async () => {
-      const response = await fetcher(RELEASE_URL, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(8000),
-        redirect: "error",
-      });
-      if (!response.ok) throw new Error("Merged GitHub release not available.");
-      const raw = await response.json();
-      const data = classifyRelease(raw);
-      if (data.status === "available" && !await verifyPackagedRelease(data, fetcher)) {
-        return { ...data, status: "unverified" as const };
-      }
+      const data = await discoverRelease(fetcher, fresh);
       if (data.status !== "unverified") cached = { at: Date.now(), data };
       return data;
     })().finally(() => { pending = null; });

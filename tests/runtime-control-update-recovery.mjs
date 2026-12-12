@@ -2,16 +2,41 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { validateIsolatedTaskTelemetry, ISOLATED_TASK_LABELS } from '../shared/platform/control-task-telemetry.ts';
 import { expireUnreportedUpdates } from '../server/src/platform/control-operation-recovery.ts';
 
 const now=Date.now(), old=new Date(now-56*60*1000).toISOString();
 const entries=['running','succeeded','failed','queued'].map(state=>({state,updatedAt:old,phase:'original',reason:null}));
 entries.push({state:'running',updatedAt:new Date(now-1000).toISOString(),phase:'fresh',reason:null});
-expireUnreportedUpdates(entries,now);
+assert.equal(expireUnreportedUpdates(entries,now),true,"Persist newly expired receipts");
 assert.equal(entries[0].state,'failed');
 assert.match(entries[0].reason,/could not be confirmed/);
 assert.deepEqual(entries.slice(1).map(e=>e.state),['succeeded','failed','queued','running']);
-const unchanged=JSON.stringify(entries);expireUnreportedUpdates(entries,now+1000);assert.equal(JSON.stringify(entries),unchanged);
+const unchanged=JSON.stringify(entries);assert.equal(expireUnreportedUpdates(entries,now+1000),false,"Idle status reads require no store rewrite");assert.equal(JSON.stringify(entries),unchanged);
+
+// Exercise the fallback response used by older callers, including persisted
+// records. Action and task projection must match the live cloud route.
+const ui=await readFile(new URL('../server/src/platform/control-cloud-ui-preload.ts',import.meta.url),'utf8');
+const projection=ui.slice(ui.indexOf('function publicOperation('),ui.indexOf('async function readOperationHistory('));
+const project=vm.runInNewContext(ts.transpile(projection,{target:ts.ScriptTarget.ES2022})+"\npublicOperation",{validateIsolatedTaskTelemetry});
+const at=new Date(now).toISOString();
+const telemetry={schema:1,operationId:'local-update',sequence:1,observedAt:at,tasks:ISOLATED_TASK_LABELS.map((label,i)=>({
+ id:i+1,label,state:i===0?'running':'queued',startedAt:i===0?at:null,finishedAt:null,
+}))};
+const stored={requestId:'cloud-id',action:'update',state:'running',progress:0,requestedAt:at,updatedAt:at,
+ localOperationId:'local-update',taskTelemetry:telemetry,taskTiming:{basis:'historical',remainingMs:15000},
+ taskSamples:[[1,2,3]],requestedByAccountId:'private-id',deviceId:'private-device'};
+assert.deepEqual(project(stored).taskTelemetry,telemetry);
+assert.equal(project(stored).taskTiming.remainingMs,15000);
+assert.equal(project(stored).taskSamples,undefined);
+assert.equal(project({...stored,localOperationId:'different-id'}).taskTelemetry,undefined);
+for(const action of ['start','restart','close',undefined]){
+ const item=project({...stored,action});
+ assert.equal(item.action,action??'unknown');
+ assert.doesNotMatch(item.title,/updat/i);
+ assert.equal(item.taskTelemetry,undefined);
+ assert.doesNotMatch(JSON.stringify(item),/private-/);
+}
 
 // Execute the actual observer and restart recovery functions with isolated I/O.
 const source=await readFile(new URL('../server/src/control-cloud-agent.ts',import.meta.url),'utf8');

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
+import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 
 const dir = await mkdtemp(resolve(tmpdir(), "hgr-zoned-maintenance-"));
 process.env.HALIEUS_DATA_DIR = dir;
@@ -13,7 +15,7 @@ try {
     loadPublicAccessState, getPublicAccessState, setPublicAccessState,
     schedulePublicMaintenance, cancelPublicMaintenance, enableMaintenanceScheduler,
     configureMaintenanceRoomCount, processScheduledWindow, reconcileDuePublicMaintenance,
-    getMaintenanceSchedulerStatus, renderPublicClosedPage,
+    getMaintenanceSchedulerStatus, renderPublicClosedPage, onPublicAccessChanged,
   } = await import("../server/src/platform/publicAccess.ts");
 
   assert.equal(resolveMaintenanceWallTime("2026-11-01T12:00", "Europe/London"),
@@ -88,10 +90,20 @@ try {
     {startAt:startAt+70_000,endAt:endAt+70_000,startTimeZone:"UTC",endTimeZone:"UTC"},
     "Not accepted","owner-test"), /Cancel the existing/);
 
+  // A synchronous closure reserves the gate before the durable write.
+  // Observe the commit notification before simulating a process reload.
+  function tickAndWait(status) {
+    return new Promise((resolve,reject)=>{
+      const detach=onPublicAccessChanged(next=>{
+        if(next.scheduledWindow?.status!==status)return;
+        clearTimeout(timeout); detach(); resolve();
+      });
+      const timeout=setTimeout(()=>{detach();reject(Error("No committed "+status+" notification"));},3000);
+      watchdogCallback();
+    });
+  }
   now = startAt + 1000;
-  watchdogCallback(); // The real periodic callback reconciles the due window.
-  for (let i = 0; i < 100 && getPublicAccessState().scheduledWindow?.status !== "waiting-for-rooms"; i++)
-    await new Promise(done => setTimeout(done, 20));
+  await tickAndWait("waiting-for-rooms");
   assert.equal(getPublicAccessState().closed, false, "Active rooms must never be kicked");
   assert.equal(getPublicAccessState().scheduledWindow?.status,"waiting-for-rooms");
   await processScheduledWindow();
@@ -99,18 +111,31 @@ try {
 
   rooms = 0;
   now = startAt + 17_000;
-  watchdogCallback();
-  for (let i = 0; i < 100 && !getPublicAccessState().closed; i++)
-    await new Promise(done => setTimeout(done, 20));
+  await tickAndWait("active");
   assert.equal(getPublicAccessState().closed, true, "Close only after rooms are empty");
   assert.equal(getPublicAccessState().scheduledWindow?.status,"active");
   assert.equal(getPublicAccessState().reopenAt,endAt, "Exact original end is retained after a delayed start");
   await loadPublicAccessState();
   assert.equal(getPublicAccessState().closed,true,"Active window recovered after restart");
   now=endAt+1000;
-  watchdogCallback();
-  for (let i = 0; i < 100 && getPublicAccessState().closed; i++)
-    await new Promise(done => setTimeout(done, 20));
+  // Pause the real atomic rename to prove the public gate remains closed
+  // even if a request arrives during the final disk write.
+  const originalRename=fs.rename;
+  let release,signal;
+  const barrier=new Promise(resolve=>{release=resolve;});
+  const entered=new Promise(resolve=>{signal=resolve;});
+  fs.rename=async (...args)=>{signal();await barrier;return originalRename(...args);};
+  syncBuiltinESMExports();
+  const completed=tickAndWait("completed");
+  try {
+    await Promise.race([entered,completed]);
+    assert.equal(getPublicAccessState().closed,true,"Never reopen before the completed window is durable");
+  } finally {
+    fs.rename=originalRename;
+    syncBuiltinESMExports();
+    release();
+    await completed;
+  }
   assert.equal(getPublicAccessState().closed,false,"Reopen at exact end");
   assert.equal(getPublicAccessState().scheduledWindow?.status,"completed");
   assert.equal(getPublicAccessState().reopenAt,null);

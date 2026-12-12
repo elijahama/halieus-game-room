@@ -1,3 +1,5 @@
+import { buildingSaleError } from "../../../../../shared/games/mega-board/development.js";
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management.js";
 import { publicProgressionState } from "../../../platform/progression.js";
 import { recordActivity } from "../utils/activity.js";
 import { recordCashFlow } from "../utils/stats.js";
@@ -80,35 +82,16 @@ function ownerHasGroupBuildings(
   );
 }
 
-function canSellEvenly(
-  gameState: GameState,
-  property: PropertyBoardSpace,
-): boolean {
-  const group =
-    getGroupProperties(property);
-
-  const targetLevel =
-    getDevelopmentLevel(
-      gameState,
-      property.id,
-    );
-
-  const highestLevel = Math.max(
-    ...group.map((groupProperty) =>
-      getDevelopmentLevel(
-        gameState,
-        groupProperty.id,
-      ),
-    ),
-  );
-
-  return targetLevel === highestLevel;
-}
-
 function validatePlayerTurn(
   gameState: GameState,
   socketId: string,
+  allowPurchaseLiquidation = false,
 ): string | null {
+  if (gameState.turnPhase === "purchase") {
+    return allowPurchaseLiquidation && canRaisePurchaseFunds(gameState, socketId)
+      ? null
+      : "Only the active buyer can raise funds for a pending purchase.";
+  }
   if (gameState.phase !== "playing") {
     return "Property management is only available during gameplay.";
   }
@@ -165,24 +148,12 @@ function sellOneDevelopmentLevel(
   }
 
   if (currentLevel === 5) {
-    if (
-      gameState.bankInventory.houses < 4
-    ) {
-      return "The bank does not have four houses available to replace this hotel.";
-    }
-
     gameState.bankInventory.hotels += 1;
     gameState.bankInventory.houses -= 4;
     return null;
   }
 
   if (currentLevel === 6) {
-    if (
-      gameState.bankInventory.hotels < 1
-    ) {
-      return "The bank does not have a hotel available to replace this skyscraper.";
-    }
-
     gameState.bankInventory.skyscrapers += 1;
     gameState.bankInventory.hotels -= 1;
     return null;
@@ -239,6 +210,7 @@ export function registerAssetHandlers(
             "optional-actions",
             "jail-decision",
             "debt",
+            "purchase",
           ],
         );
 
@@ -254,6 +226,7 @@ export function registerAssetHandlers(
         validatePlayerTurn(
           gameState,
           socket.id,
+          true,
         );
 
       if (turnError) {
@@ -575,6 +548,7 @@ export function registerAssetHandlers(
             "optional-actions",
             "jail-decision",
             "debt",
+            "purchase",
           ],
         );
 
@@ -590,6 +564,7 @@ export function registerAssetHandlers(
         validatePlayerTurn(
           gameState,
           socket.id,
+          true,
         );
 
       if (turnError) {
@@ -646,26 +621,9 @@ export function registerAssetHandlers(
           space.id,
         );
 
-      if (currentLevel === 0) {
-        acknowledge({
-          ok: false,
-          reason:
-            "This property has no buildings to sell.",
-        });
-        return;
-      }
-
-      if (
-        !canSellEvenly(
-          gameState,
-          space,
-        )
-      ) {
-        acknowledge({
-          ok: false,
-          reason:
-            "You must sell evenly across the colour group.",
-        });
+      const saleError = buildingSaleError(gameState, space);
+      if (saleError) {
+        acknowledge({ ok: false, reason: saleError });
         return;
       }
 

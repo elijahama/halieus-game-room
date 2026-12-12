@@ -1,4 +1,6 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management";
 import { ModalPortal } from "../../../platform/components/ModalPortal";
+import { buildBoardOccupancy, remainingJailAttempts, type OccupancyZone } from "../boardOccupancy";
 import {
   useEffect,
   useMemo,
@@ -43,6 +45,7 @@ interface GameBoardProps {
   darkMode: boolean;
   message: string;
   isSpectator?: boolean;
+  purchaseManagementOpen?: boolean;
   isResolvingPurchase: boolean;
   isSubmittingRoll: boolean;
   isResolvingCard: boolean;
@@ -191,17 +194,6 @@ function getCardMovementDirection(
   return undefined;
 }
 
-const TOKEN_OFFSETS = [
-  { x: -9, y: -9 },
-  { x: 9, y: -9 },
-  { x: -9, y: 9 },
-  { x: 9, y: 9 },
-  { x: 0, y: -14 },
-  { x: 0, y: 14 },
-  { x: -14, y: 0 },
-  { x: 14, y: 0 },
-] as const;
-
 function getWeightedGridCentre(index: number): number {
   const weights = [1.55, ...Array(12).fill(1), 1.55];
   const total = weights.reduce((sum, value) => sum + value, 0);
@@ -230,6 +222,20 @@ function getBoardSide(
   }
 
   return "right";
+}
+
+// At phone scale a full station name can need five lines of 3px type.
+// Distinguish repeated initials, keeping every full name on the tile and deed.
+const compactTileNames: Record<string, string> = {
+  "Euston Road": "EuR", "Edgware Road": "EdR",
+  "Bow Street": "Bow", "Bond Street": "BnS",
+  "Marlborough Street": "MrS", "Elephant & Castle": "E&C",
+};
+function compactTileName(name: string): string {
+  const words = name.split(" ");
+  return compactTileNames[name] ?? (words.length === 1
+    ? name.slice(0, 3)
+    : words.map(word => word[0]).join(""));
 }
 
 function getSpaceIcon(
@@ -335,6 +341,7 @@ export function GameBoard({
   darkMode,
   message,
   isSpectator = false,
+  purchaseManagementOpen = false,
   isResolvingPurchase,
   isSubmittingRoll,
   isResolvingCard,
@@ -388,7 +395,7 @@ export function GameBoard({
   const pendingPurchaseSpace = pendingPurchase
     ? getBoardSpace(pendingPurchase.spaceId)
     : undefined;
-  const isMyPendingPurchase = pendingPurchase?.playerId === playerId;
+  const isMyPendingPurchase = !isSpectator && canRaisePurchaseFunds(gameState, playerId);
   const canAffordPendingPurchase = Boolean(
     currentGamePlayer &&
       pendingPurchaseSpace &&
@@ -990,6 +997,7 @@ export function GameBoard({
       travellingPlayerId !== null ||
       !isMyTurn ||
       isResolvingSpeedDie ||
+      gameState.turnPhase !== "speed-die-choice" ||
       action?.type !== "mr-monopoly"
     ) {
       return;
@@ -1006,6 +1014,7 @@ export function GameBoard({
     return () => window.clearTimeout(timer);
   }, [
     gameState.pendingSpeedDieAction,
+    gameState.turnPhase,
     isMyTurn,
     isResolvingSpeedDie,
     onSpeedDieMrMonopoly,
@@ -1014,62 +1023,59 @@ export function GameBoard({
   ]);
 
 
-  const tokenLayout = useMemo(
-    () =>
-      gameState.players
-        .filter(
-          (player) =>
-            !player.isBankrupt,
-        )
-        .map((player) => {
-          const sameSpacePlayers =
-            gameState.players.filter(
-              (candidate) =>
-                !candidate.isBankrupt &&
-                (visualPositions[candidate.id] ?? candidate.position) ===
-                  (visualPositions[player.id] ?? player.position),
-            );
+  const boardGridRef = useRef<HTMLDivElement | null>(null);
+  const [occupancyBoardSize, setOccupancyBoardSize] = useState(0);
+  const [selectedOccupancyKey, setSelectedOccupancyKey] = useState<string | null>(null);
+  useEffect(() => {
+    const node = boardGridRef.current;
+    if (!node) return;
+    const measure = () => {
+      // Offsets are applied inside the grid. Measure in its own CSS pixels
+      // so page zoom never scales corner offsets twice.
+      setOccupancyBoardSize(Math.min(node.clientWidth, node.clientHeight));
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, []);
+  const occupancy = useMemo(() => buildBoardOccupancy(gameState.players, visualPositions,
+    travellingPlayerId, gameState.pendingJailMove?.playerId ?? null, occupancyBoardSize),
+    [gameState.players, visualPositions, travellingPlayerId, gameState.pendingJailMove, occupancyBoardSize]);
+  const selectedOccupancy = occupancy.groups.find(group => group.key === selectedOccupancyKey);
+  useEffect(() => {
+    if (selectedOccupancyKey && !selectedOccupancy) setSelectedOccupancyKey(null);
+  }, [selectedOccupancyKey, selectedOccupancy]);
 
-          const stackIndex =
-            sameSpacePlayers.findIndex(
-              (candidate) =>
-                candidate.id ===
-                player.id,
-            );
-
-          const baseOffset =
-            TOKEN_OFFSETS[
-              stackIndex %
-                TOKEN_OFFSETS.length
-            ];
-
-          const visualPosition = visualPositions[player.id] ?? player.position;
-          const jailZone = visualPosition === JAIL_POSITION
-            ? (player.inJail ? "jail" : "visiting")
-            : null;
-          const jailBias = jailZone === "jail"
-            ? { x: 18, y: -18 }
-            : jailZone === "visiting"
-              ? { x: -18, y: 18 }
-              : { x: 0, y: 0 };
-          const offset = {
-            x: baseOffset.x + jailBias.x,
-            y: baseOffset.y + jailBias.y,
-          };
-
-          const gridPosition =
-            getBoardGridPosition(visualPosition);
-
-          return {
-            player,
-            left: getWeightedGridCentre(gridPosition.column),
-            top: getWeightedGridCentre(gridPosition.row),
-            offset,
-            jailZone,
-          };
-        }),
-    [gameState.players, visualPositions],
-  );
+  // Match the weighted grid tracks. A Jail quadrant must leave room for
+  // both neighbouring zones, even when two individual pieces share it.
+  const track = Math.max(12, occupancyBoardSize / 15.1);
+  const cornerQuarter = track * 1.55 / 4;
+  const occupancyAnchor = (position: number, zone: OccupancyZone, index = 0, count = 1) => {
+    const grid = getBoardGridPosition(position);
+    const dx = zone === "space" ? 0 : zone === "visiting" ? -cornerQuarter : cornerQuarter;
+    const dy = zone === "space" ? 0 : zone === "jail" ? -cornerQuarter : cornerQuarter;
+    const side = getBoardSide(position);
+    const vertical = side === "left" || side === "right";
+    const available = zone === "space" ? track * 1.55 : cornerQuarter * 2;
+    const diameter = Math.floor(Math.min(24, track - 1, available / count - 1));
+    const pair = count === 2 ? (index === 0 ? -1 : 1) * (diameter + 1) / 2 : 0;
+    return { left: getWeightedGridCentre(grid.column), top: getWeightedGridCentre(grid.row), diameter,
+      offset: { x: dx + (vertical ? pair : 0), y: dy + (vertical ? 0 : pair) } };
+  };
+  const tokenLayout = [
+    ...occupancy.groups.flatMap(group => group.collapsed ? [] : group.players.map((player,index) => ({
+      player, ...occupancyAnchor(group.position, group.zone, index, group.players.length),
+      jailZone: group.zone,
+    }))),
+    ...occupancy.moving.map(({player,position}) => ({
+      player, ...occupancyAnchor(position,"space"), jailZone: "space" as OccupancyZone,
+    })),
+  ];
+  const occupancyLabel = (position: number, zone: OccupancyZone) => zone === "jail" ? "Jail"
+    : zone === "visiting" ? "Just Visiting" : zone === "release-pending" ? "Jail release pending"
+    : getBoardSpace(position)?.name ?? "Board space";
 
   const hasPendingVisualMovement = gameState.players.some(
     (player) =>
@@ -1228,6 +1234,7 @@ export function GameBoard({
       }}
     >
       <div
+        ref={boardGridRef}
         className="board-grid"
         style={{
           ...styles.board,
@@ -1247,6 +1254,55 @@ export function GameBoard({
           const isFreeParking = space.name === "Free Parking";
           const canInspectDeed = isOwnableBoardSpace(space);
           const isInteractiveSpace = true;
+          const spaceCopy = <>
+              {space.position === JAIL_POSITION ? (
+                <div className="jail-corner-visual" aria-label="Jail and Just Visiting">
+                  <span className="jail-cell-zone"><b>JAIL</b></span>
+                  <span className="just-visiting-zone"><b>JUST</b><b>VISITING</b></span>
+                </div>
+              ) : (
+                <>
+                  {getSpaceIcon(space) && (
+                    <span
+                      className="board-space-icon"
+                      aria-hidden="true"
+                    >
+                      {getSpaceIcon(space)}
+                    </span>
+                  )}
+
+                  <strong
+                    className="board-space-name"
+                    data-compact-name={canInspectDeed ? compactTileName(space.name) : undefined}
+                    style={{
+                      ...styles.spaceName,
+                      fontSize: corner
+                        ? "10px"
+                        : space.name.length >= 20
+                          ? "5.25px"
+                          : space.name.length >= 17
+                            ? "5.65px"
+                            : space.name.length >= 14
+                              ? "6.05px"
+                              : space.name.length >= 11
+                                ? "6.65px"
+                                : "8px",
+                      lineHeight: space.name.length >= 14 ? 1 : space.name.length >= 11 ? 1.04 : 1.12,
+                    }}
+                  >
+                    {canInspectDeed ? <span>{space.name}</span> : space.name}
+                  </strong>
+                </>
+              )}
+
+              {getSpacePrice(space) && (
+                <span className="board-space-price">
+                  {getSpacePrice(space)}
+                </span>
+              )}
+
+          </>;
+
 
           const activateSpace = () => {
             if (busChoiceDistance !== undefined) {
@@ -1282,6 +1338,7 @@ export function GameBoard({
                 space.position,
               )}
               data-space-name={space.name}
+              title={canInspectDeed ? space.name : undefined}
               data-mortgaged={gameState.mortgagedProperties[space.id] ? "true" : undefined}
               role={isInteractiveSpace ? "button" : undefined}
               tabIndex={isInteractiveSpace ? 0 : undefined}
@@ -1355,50 +1412,7 @@ export function GameBoard({
 
               <span className="board-space-number" style={styles.spaceNumber}>{space.position}</span>
 
-              {space.position === JAIL_POSITION ? (
-                <div className="jail-corner-visual" aria-label="Jail and Just Visiting">
-                  <span className="jail-cell-zone"><b>JAIL</b></span>
-                  <span className="just-visiting-zone"><b>JUST</b><b>VISITING</b></span>
-                </div>
-              ) : (
-                <>
-                  {getSpaceIcon(space) && (
-                    <span
-                      className="board-space-icon"
-                      aria-hidden="true"
-                    >
-                      {getSpaceIcon(space)}
-                    </span>
-                  )}
-
-                  <strong
-                    className="board-space-name"
-                    style={{
-                      ...styles.spaceName,
-                      fontSize: corner
-                        ? "10px"
-                        : space.name.length >= 20
-                          ? "5.25px"
-                          : space.name.length >= 17
-                            ? "5.65px"
-                            : space.name.length >= 14
-                              ? "6.05px"
-                              : space.name.length >= 11
-                                ? "6.65px"
-                                : "8px",
-                      lineHeight: space.name.length >= 14 ? 1 : space.name.length >= 11 ? 1.04 : 1.12,
-                    }}
-                  >
-                    {space.name}
-                  </strong>
-                </>
-              )}
-
-              {getSpacePrice(space) && (
-                <span className="board-space-price">
-                  {getSpacePrice(space)}
-                </span>
-              )}
+              {canInspectDeed ? <div className="board-asset-copy">{spaceCopy}</div> : spaceCopy}
 
               {busChoiceDistance !== undefined ? (
                 <span className="movement-preview-badge is-bus-choice" aria-hidden="true">
@@ -1419,18 +1433,38 @@ export function GameBoard({
           className="animated-token-layer"
           aria-label="Player positions"
         >
+          {occupancy.groups.filter(group => group.collapsed).map(group => {
+            const {left,top,offset,diameter} = occupancyAnchor(group.position,group.zone);
+            const label = occupancyLabel(group.position,group.zone);
+            const countLabel = `${label}: ${group.players.length} ${group.players.length === 1 ? "player" : "players"}`;
+            const ticket = gameState.pendingMegaAction;
+            const ticketDestination = ticket?.type === "bus-ticket" && ticket.playerId === playerId &&
+              ticket.allowedPositions.includes(group.position);
+            return <button key={group.key} type="button" className="board-occupancy-counter"
+              data-zone={group.zone} data-count={group.players.length}
+              aria-label={`${countLabel}. Inspect occupants`}
+              title={countLabel}
+              disabled={busChoicePreview.has(group.position) || ticketDestination}
+              onClick={() => setSelectedOccupancyKey(group.key)}
+              style={{left:`${left}%`,top:`${top}%`,
+                transform:`translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
+                "--occupancy-size": `${diameter}px`} as CSSProperties}>
+              {group.players.length}
+            </button>;
+          })}
           {tokenLayout.map(
             ({
               player,
               left,
               top,
               offset,
+              diameter,
               jailZone,
             }) => (
               <span
                 key={player.id}
-                title={jailZone === "jail" ? `${player.name}, in Jail` : jailZone === "visiting" ? `${player.name}, Just Visiting` : `${player.name}, position ${player.position}`}
-                aria-label={jailZone === "jail" ? `${player.name} is in Jail` : jailZone === "visiting" ? `${player.name} is Just Visiting` : `${player.name} is on position ${player.position}`}
+                title={jailZone === "jail" ? `${player.name}, in Jail · ${remainingJailAttempts(player)} attempts left` : jailZone === "visiting" ? `${player.name}, Just Visiting` : jailZone === "release-pending" ? `${player.name}, Jail release pending` : `${player.name}, position ${player.position}`}
+                aria-label={jailZone === "jail" ? `${player.name} is in Jail, ${remainingJailAttempts(player)} attempts left` : jailZone === "visiting" ? `${player.name} is Just Visiting` : jailZone === "release-pending" ? `${player.name}, Jail release pending` : `${player.name} is on position ${visualPositions[player.id] ?? player.position}`}
                 className={`animated-board-token ${
                   player.id ===
                   activeGamePlayer?.id
@@ -1442,6 +1476,7 @@ export function GameBoard({
                 style={{
                   left: `${left}%`,
                   top: `${top}%`,
+                  ["--occupancy-size" as string]: `${diameter}px`,
                   color:
                     player.colour,
                   transform:
@@ -1609,7 +1644,7 @@ export function GameBoard({
               </div>
             )}
 
-            <div className="centre-roll-readout" style={{ color: theme.mutedText }}>
+            <div className={`centre-roll-readout${currentTurnDice ? " has-dice" : " is-status-only"}`} style={{ color: theme.mutedText }}>
               {currentTurnDice ? (
                 <>
                   <div
@@ -1654,7 +1689,7 @@ export function GameBoard({
           (activeGamePlayer?.inJail && gameState.turnPhase === "jail-decision") ||
           (gameState.pendingAuction && !mobileAuctionSheet) ||
           (gameState.pendingCard?.playerId === playerId) ||
-          pendingPurchase
+          (pendingPurchase && !(purchaseManagementOpen && isMyPendingPurchase))
         ) && (
           <div className="board-decision-layer" aria-live="polite">
             <div className="board-decision-card-shell">
@@ -1745,6 +1780,7 @@ export function GameBoard({
                 canAfford={canAffordPendingPurchase}
                 isResolving={isResolvingPurchase}
                 theme={theme}
+                onManageProperties={isMyPendingPurchase ? () => onOpenActionPanel("properties") : undefined}
                 onBuy={onPurchase}
                 onPass={onDeclinePurchase}
               />
@@ -1854,6 +1890,34 @@ export function GameBoard({
             }}
           />
         )}
+      {selectedOccupancy && (
+        <ModalPortal onClose={() => setSelectedOccupancyKey(null)}>
+          <div className="board-space-info-layer" onMouseDown={() => setSelectedOccupancyKey(null)}>
+            <section className="board-space-info-card board-occupancy-inspector" role="dialog" aria-modal="true"
+              aria-label={occupancyLabel(selectedOccupancy.position, selectedOccupancy.zone)}
+              onMouseDown={event => event.stopPropagation()}
+              style={{background: theme.cardBackground,borderColor:theme.border,color:theme.text}}>
+              <button type="button" className="modal-close-button" aria-label="Close occupants" onClick={() => setSelectedOccupancyKey(null)}>×</button>
+              <p className="modal-eyebrow">Board occupants</p>
+              <h2>{occupancyLabel(selectedOccupancy.position,selectedOccupancy.zone)}</h2>
+              <ul className="board-occupancy-list">
+                {selectedOccupancy.players.map(player => <li key={player.id}>
+                  <span style={{color:player.colour}}><MegaTokenGlyph tokenId={player.tokenId} fallback={player.name.charAt(0).toUpperCase()} /></span>
+                  <strong>{player.name}</strong>
+                  {selectedOccupancy.zone === "jail" && <small>{remainingJailAttempts(player)} {remainingJailAttempts(player) === 1 ? "attempt" : "attempts"} left</small>}
+                  {selectedOccupancy.zone === "release-pending" && <small>Movement pending</small>}
+                </li>)}
+              </ul>
+              {isOwnableBoardSpace(getBoardSpace(selectedOccupancy.position)) && (
+                <button type="button" className="button-outline" onClick={() => {
+                  setSelectedDeedSpaceId(selectedOccupancy.position);
+                  setSelectedOccupancyKey(null);
+                }}>View title deed</button>
+              )}
+            </section>
+          </div>
+        </ModalPortal>
+      )}
       {selectedDeedSpace && isOwnableBoardSpace(selectedDeedSpace) && (
         <PropertyDeedModal
           space={selectedDeedSpace}
@@ -1871,6 +1935,14 @@ export function GameBoard({
             <h2>{selectedInfo.title}</h2>
             <p>{selectedInfo.description}</p>
             {selectedInfo.detail && <small>{selectedInfo.detail}</small>}
+            {selectedInfoSpace.position === JAIL_POSITION && occupancy.groups
+              .filter(group => group.position === JAIL_POSITION)
+              .map(group => <button type="button" key={group.key} className="button-outline" onClick={() => {
+                setSelectedInfoSpaceId(null);
+                setSelectedOccupancyKey(group.key);
+              }}>
+                {occupancyLabel(group.position, group.zone)} ({group.players.length})
+              </button>)}
           </section>
         </div>
       )}

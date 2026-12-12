@@ -1,3 +1,4 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management.js";
 import { publicProgressionState } from "../../../platform/progression.js";
 import { pushGlobalNotice, recordActivity } from "../utils/activity.js";
 import { recordCashFlow } from "../utils/stats.js";
@@ -107,11 +108,11 @@ export function registerPurchaseHandlers(
         return;
       }
 
-      if (pendingPurchase.playerId !== socket.id) {
+      if (!canRaisePurchaseFunds(gameState, socket.id)) {
         acknowledge({
           ok: false,
           reason:
-            "Only the player who landed on this space can purchase it.",
+            "The active buyer must have a valid purchase decision to buy this space.",
         });
         return;
       }
@@ -242,11 +243,11 @@ export function registerPurchaseHandlers(
         return;
       }
 
-      if (pendingPurchase.playerId !== socket.id) {
+      if (!canRaisePurchaseFunds(gameState, socket.id)) {
         acknowledge({
           ok: false,
           reason:
-            "Only the player who landed on this space can decline it.",
+            "The active buyer must have a valid purchase decision to pass this space.",
         });
         return;
       }

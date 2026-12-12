@@ -8,16 +8,18 @@ The Web Notifications API has two relevant image fields:
 - `icon` — the larger, full-colour notification artwork.
 - `badge` — the small status-bar image Android masks to a single-colour silhouette. It needs transparency so the background does not become a solid square.
 
-## Approved mapping (first audited batch)
+## Approved mapping and derived game masks
 
 | Event source | Expanded `icon` | Android small `badge` |
 | --- | --- | --- |
 | HGR general, friends, guilds, Inbox | `/app-icon-192.png` (generated from canonical `halieus-app-icon.svg`) | `/notification-badges/hgr.png` (canonical H only) |
 | HGR Control owner update | `/control/control-icon.png` (approved blue Control H/cog) | `/notification-badges/control.png` (its actual H/cog silhouette only) |
 | Mega Board invitation / game request | `/game-icons/mega-board.svg` (existing game catalog SVG) | `/notification-badges/mega-board.png` (the exact source `M` glyph only) |
-| Other currently catalogued game invitations | `/game-icons/{approved-game-id}.svg` | Canonical H fallback until game-specific source silhouettes have been visually validated |
+| Other currently catalogued game invitations | `/game-icons/{approved-game-id}.svg` | `/notification-badges/{approved-game-id}.png` from the matching catalogue SVG |
 
-The three badge files are 96 × 96 transparent PNG derivatives, extracted from the **existing** approved artwork: `client/public/brand/glyphs/H-white.svg`, `client/public/control/control-icon.png`, and the unchanged M text element in `client/public/game-icons/mega-board.svg`. No independent H was drawn, and no launcher or full-colour game icon was altered. The control icon still uses its approved blue artwork in the expanded notification.
+The three original badge files are 96 × 96 transparent PNG derivatives, extracted from the **existing** approved artwork: `client/public/brand/glyphs/H-white.svg`, `client/public/control/control-icon.png`, and the unchanged M text element in `client/public/game-icons/mega-board.svg`. No independent H was drawn, and no launcher or full-colour game icon was altered. The control icon still uses its approved blue artwork in the expanded notification.
+
+The recovery candidate adds fourteen game masks for fifteen catalogue games in total. `scripts/derive-game-badges.mjs` takes the foreground from each approved SVG and writes a transparent 96 × 96 PNG. The H, Control H/cog, Mega Board M and full-colour originals remain unchanged. Unknown IDs retain the main H fallback. Physical Android status-bar acceptance is pending.
 
 ## Event routing and safety
 

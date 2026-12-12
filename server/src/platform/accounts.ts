@@ -9,6 +9,7 @@ import { readPlayerProgression } from "./progression.js";
 import { getGuildPeerAccountIds } from "./guilds.js";
 import { sendHgrPush } from "./pushNotifications.js";
 import { getPublicAccessState, setPublicAccessState, schedulePublicMaintenance, cancelPublicMaintenance, getMaintenanceSchedulerStatus, reconcileDuePublicMaintenance } from "./publicAccess.js";
+import { createSignInAudit } from "./signInAudit.js";
 import { validateMaintenanceWindow } from "./maintenanceTimeZones.js";
 import type { Express, Request, Response } from "express";
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
@@ -661,12 +662,17 @@ async function personalStats(account: StoredAccount): Promise<HalieusPersonalSta
     const gameState = state?.gameState ?? state;
     const players = Array.isArray(gameState?.players) ? gameState.players : Array.isArray(state?.players) ? state.players : [];
     if (gameState.playStyle === "couch-coop") {
-      if ((game !== "connect-four" && game !== "tic-tac-toe") || archive.status !== "completed" || !gameState.startedAt || gameState.matchMode !== "casual") continue;
+      if (!["connect-four","tic-tac-toe","ludo"].includes(game) || archive.status !== "completed" || !gameState.startedAt || gameState.matchMode !== "casual") continue;
       const seats = players.filter((p:any)=>!p.isAi);
-      if (seats.length !== 2 || seats.some((p:any)=>!p.progressionIdentity?.accountId || p.progressionIdentity.beta) || seats[0].progressionIdentity.accountId === seats[1].progressionIdentity.accountId) continue;
+      if (seats.length !== players.length || seats.length < 2 || seats.length > (game === "ludo" ? 4 : 2)) continue;
+      const accounts = seats.map((p:any)=>p.progressionIdentity?.accountId);
+      if (accounts.some((id:unknown)=>typeof id !== "string" || !id) || new Set(accounts).size !== seats.length ||
+          seats.some((p:any)=>p.progressionIdentity?.beta !== false) || new Set(seats.map((p:any)=>p.id)).size !== seats.length) continue;
       const matched = seats.find((p:any)=>p.progressionIdentity.accountId === account.id);
       if (!matched) continue;
       const winner = seats.find((p:any)=>p.id === gameState.winnerPlayerId);
+      if (game === "ludo" && (gameState.phase !== "finished" || winner?.pieces?.length !== 4 ||
+          !winner.pieces.every((piece:any)=>piece.steps === 57))) continue;
       const won = winner?.id === matched.id;
       countResult(couchCoop, won);
       recent.push({game,gameTitle:game==="tic-tac-toe"?"Tic-Tac-Toe":GAME_TITLES[game],roomCode:String(archive.roomCode??"—"),at:Number(archive.finalisedAt??archive.updatedAt??archive.createdAt??0),won,result:won?"Win":winner?"Loss":"Draw",matchMode:"casual",opponentType:"human-only",playStyle:"couch-coop"});
@@ -979,6 +985,7 @@ function publicGameInvites(accountId: string): HalieusGameInviteSummary[] {
 }
 
 export function registerAccountRoutes(app: Express): void {
+  const signInAudit = createSignInAudit();
   // Public closure is a distinct, persisted Oracle visitor mode. It never
   // invokes the Windows HGR Close launcher or terminates the Oracle process.
   app.get("/admin/public-access", async (request, response) => {
@@ -1532,15 +1539,20 @@ export function registerAccountRoutes(app: Express): void {
   });
 
   app.post("/auth/login", async (request, response) => {
-    if (!allowAuthAttempt(request, response, "login", 12)) return;
+    if (!allowAuthAttempt(request, response, "login", 12)) {
+      signInAudit.rejected("limited");
+      return;
+    }
     cleanExpiredSessions();
     const username = normaliseUsername(request.body?.username);
     const password = typeof request.body?.password === "string" ? request.body.password : "";
     const account = store.accounts.find((candidate) => candidate.username === username && candidate.status !== "deleted");
     if (!account || !password || !(await verifyPassword(password, account))) {
+      signInAudit.rejected(!account && validUsername(username) && password ? "unknown" : "invalid");
       response.status(401).json({ ok: false, reason: "Username or password is incorrect." }); return;
     }
     if (account.status === "suspended") {
+      signInAudit.rejected("suspended");
       response.status(403).json({ ok: false, reason: "This Halieus account is suspended." }); return;
     }
     addAudit(account.id, "session.login", "session", null, `${account.displayName} signed in.`);
@@ -1665,8 +1677,27 @@ export function registerAccountRoutes(app: Express): void {
   });
 
   app.get("/admin/snapshot", (request, response) => {
-    if (!requireAdmin(request, response)) return;
-    response.json({ ok: true, ...adminSnapshot() });
+    response.set("Cache-Control", "private, no-store");
+    if (request.query.view === "sign-in-audit") {
+      // This Control view is always same-origin, even where other clients
+      // are permitted to request ordinary account data over CORS.
+      const origin = request.get("origin");
+      const site = request.get("sec-fetch-site");
+      if ((origin && origin !== `${request.protocol}://${request.get("host")}`) || (site && site !== "same-origin")) {
+        signInAudit.denied();
+        response.status(403).json({ ok: false, reason: "Open this view from Control." });
+        return;
+      }
+      if (!requireOwner(request, response)) {
+        signInAudit.denied();
+        return;
+      }
+      response.json({ ok: true, signInAudit: signInAudit.review() });
+      return;
+    }
+    const actor = requireAdmin(request, response);
+    if (!actor) return;
+    response.json({ ok: true, ...adminSnapshot(), canReviewSignIns: actor.role === "owner" || undefined });
   });
 
   app.get("/admin/rooms/tic-tac-toe", (request,response)=>{

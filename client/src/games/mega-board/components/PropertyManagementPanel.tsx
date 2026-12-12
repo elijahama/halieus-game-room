@@ -1,3 +1,4 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management";
 import {
   BOARD_SPACES,
   getBoardSpace,
@@ -9,6 +10,7 @@ import {
   type PropertyBoardSpace,
 } from "../../../../../shared/games/mega-board/board";
 import {
+  buildingSaleError,
   getSingleDevelopmentEligibility,
   planGroupDevelopmentToLevel,
 } from "../../../../../shared/games/mega-board/development";
@@ -119,12 +121,13 @@ export function PropertyManagementPanel({
     gameState.phase === "playing" &&
     !gameState.pendingPurchase;
 
-  const canLiquidateNow =
+  const funding = canRaisePurchaseFunds(gameState, playerId);
+  const canLiquidateNow = funding || (
     canManageAssetsNow &&
     (gameState.turnPhase === "roll" ||
       gameState.turnPhase === "optional-actions" ||
       gameState.turnPhase === "jail-decision" ||
-      gameState.turnPhase === "debt");
+      gameState.turnPhase === "debt"));
 
   const canInvestNow =
     canManageAssetsNow &&
@@ -132,7 +135,7 @@ export function PropertyManagementPanel({
       gameState.turnPhase === "optional-actions" ||
       gameState.turnPhase === "jail-decision");
 
-  const groupTargetRows = [...new Set(ownedColourProperties.map((property) => property.group))]
+  const groupTargetRows = funding ? [] : [...new Set(ownedColourProperties.map((property) => property.group))]
     .map((groupName) => {
       const groupSpaces = getPropertyGroupSpaces(groupName);
       const ownedGroupSpaces = groupSpaces.filter(
@@ -174,7 +177,8 @@ export function PropertyManagementPanel({
         <p style={styles.eyebrow}>Property manager</p>
         <h3 style={styles.propertyManagerTitle}>Manage your portfolio</h3>
         <p style={{ ...styles.propertyManagerText, color: theme.mutedText }}>
-          Build, sell, mortgage and manage Train Depots from the same asset card.
+          {funding ? "Sell buildings or Train Depots, or mortgage eligible assets."
+            : "Build, sell, mortgage and manage Train Depots from the same asset card."}
         </p>
       </div>
 
@@ -304,10 +308,12 @@ export function PropertyManagementPanel({
               player.cash >= unmortgageCost &&
               !isManagingAsset;
 
+            const saleError = isProperty && level > 0 ? buildingSaleError(gameState, space) : null;
             const canSellLevel =
               canLiquidateNow &&
               isProperty &&
               level > 0 &&
+              !saleError &&
               !mortgaged &&
               !isManagingAsset;
 
@@ -346,7 +352,9 @@ export function PropertyManagementPanel({
               singleAffordable &&
               !isBuilding,
             );
-            const warning = isProperty && !mortgaged && level < 6
+            const warning = funding
+              ? saleError
+              : isProperty && !mortgaged && level < 6
               ? !canDevelopNow
                 ? hasMandatoryDecision
                   ? "Finish the current mandatory decision before developing."
@@ -387,7 +395,7 @@ export function PropertyManagementPanel({
                     {mortgaged
                       ? `Mortgaged • Release £${unmortgageCost.toLocaleString()}`
                       : isProperty
-                        ? `${developmentLabel(level)}${level < 6 ? ` • Next build £${space.houseCost.toLocaleString()}` : " • Maximum development"}`
+                        ? `${developmentLabel(level)}${!funding && level < 6 ? ` • Next build £${space.houseCost.toLocaleString()}` : level === 6 ? " • Maximum development" : ""}`
                         : isRailroad
                           ? hasDepot
                             ? `Train Depot installed • Mortgage £${space.mortgage.toLocaleString()}`
@@ -402,7 +410,7 @@ export function PropertyManagementPanel({
                 </div>
 
                 <div className="property-development-actions property-unified-actions">
-                  {isProperty && !mortgaged && level < 6 && (
+                  {!funding && isProperty && !mortgaged && level < 6 && (
                     <button
                       type="button"
                       onClick={() => onBuild(space.id)}
@@ -429,13 +437,14 @@ export function PropertyManagementPanel({
                       type="button"
                       onClick={() => onSellBuilding(space.id)}
                       disabled={!canSellLevel}
+                      title={saleError ?? undefined}
                       className="property-build-action is-sell"
                     >
                       Sell level • £{Math.floor(space.houseCost / 2).toLocaleString()}
                     </button>
                   )}
 
-                  {mortgaged ? (
+                  {funding && mortgaged ? null : mortgaged ? (
                     <button
                       type="button"
                       onClick={() => onUnmortgage(space.id)}
@@ -455,7 +464,7 @@ export function PropertyManagementPanel({
                     </button>
                   )}
 
-                  {isRailroad && (
+                  {isRailroad && (!funding || hasDepot) && (
                     <button
                       type="button"
                       onClick={() => hasDepot ? onSellDepot(space.id) : onBuildDepot(space.id)}

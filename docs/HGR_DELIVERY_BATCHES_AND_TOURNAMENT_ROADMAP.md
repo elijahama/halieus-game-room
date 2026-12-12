@@ -1,5 +1,25 @@
 # HGR Delivery Timeline and Tournament Roadmap
 
+## 4.9.2 · Replay and report update · 12 December 2026
+
+The [4.9.2 release](HGR_RELEASE_4.9.2.md) carries the accepted replay and report scope and integrated recovery fixes. Track source validation in [#301](https://github.com/elijahama/halieus-game-room/pull/301) and installation in the [release review](HGR_RELEASE_REVIEWS.md). The remaining timeline below still applies. Human finals, physical devices and pilot acceptance require their own evidence.
+
+## 12 December 2026 · Recovery sequence
+
+Use the [issue and PR register](HGR_RECOVERY_REGISTER.md) for the current state and [version roadmap](HGR_VERSION_ROADMAP.md) for acceptance. The historical 4.8.1 snapshot below has been overtaken by 4.9.1 on main. The 4.9.9 gate recorded in #276 is mandatory. Approval of a review branch does not advance VERSION.
+
+| Target | Required outcome before advancing |
+| --- | --- |
+| 4.9.2 | Preserve replay and report scope. Include the compatible dependency repair and verified urgent fixes. Review participant downloads, retention gaps, old archives, denied restores and normal played finals before freezing the release. |
+| 4.9.3 | Validate Solo and Guild registration, lineups, brackets, both boards, decider, spectators, standings and reports across phone, tablet, keyboard and desktop. |
+| 4.9.4 | Verify account and room recovery, crash consistency, access controls, push privacy and pilot isolation. Keep policy-dependent blocks and unaccepted pilots gated. |
+| 4.9.5 | Complete integrated performance, abuse, mobile and recovery tests. Rehearse installation and rollback. Verify independent restoration of the accepted checkpoint. |
+| 4.9.9 | Audit the entire platform, including every shipped game's rules, interaction, framing, visual design, zoom, accessibility, data handling, operations, performance, security and rollback. Fix and retest every serious finding. Obtain owner acceptance and preserve the checkpoint. |
+| 5.0.0 | Require full production Solo and Guild runs from entry through final and independent standings, reports and replays. Require explicit owner acceptance of both. |
+| 5.0.5 | Resolve launch findings, confirm stability and independently restore the accepted development snapshot while keeping 5.0.0 intact. |
+
+At each accepted checkpoint record the SHA, release fingerprint, protected tag and independently restorable source snapshot. A branch bundle verifies source recovery only. It cannot restore a running service or its durable data.
+
 **Source snapshot:** 31 October 2026. This is a planned delivery order, not a running job queue. The Development screen inside owner Control shows these mini-batches, and reads GitHub PR status separately. A code merge is never proof of an Oracle production deployment. Labels and links use feature names, not conversation numbering.
 
 ## Versioned delivery allocation — 24 November 2026

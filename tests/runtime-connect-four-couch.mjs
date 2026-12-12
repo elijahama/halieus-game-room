@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readdir, readFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 const data=await mkdtemp(join(tmpdir(),"hgr-couch-"));
 process.env.HALIEUS_DATA_DIR=data;
-const {registerConnectFourHandlers,bindConnectFourCouchRoom,withdrawConnectFourCouchConsent,getConnectFourLiveRoomSummaries,closeAllConnectFourRooms}=await import("../server/src/games/connect-four/handlers.ts");
+const {registerConnectFourHandlers,bindConnectFourCouchRoom,withdrawConnectFourCouchConsent,getConnectFourLiveRoomSummaries,closeAllConnectFourRooms,hasConnectFourReservedAccount,loadConnectFourCouchRooms}=await import("../server/src/games/connect-four/handlers.ts");
 const {registerProgressionIdentity}=await import("../server/src/platform/progression.ts");
 const {flushFinalSessionWrites}=await import("../server/src/platform/sessionArchive.ts");
 const handlers=new Map(), latest=new Map();
@@ -80,6 +80,41 @@ try{
  assert.equal(latest.get("returning").couchConsentWithdrawn,true);
  assert.equal(call("returning","start",{code:ended.code}).ok,false);
  assert.equal(call("returning","reconnect",{code:ended.code,reconnectToken:ended.reconnectToken}).ok,false);
+ // Fault injection uses only the isolated checkpoint directory. A failed
+ // winning write must reserve both accounts until a durable retry succeeds.
+ process.env.HGR_COUCH_COOP_PILOT="1";
+ const interrupted=bindConnectFourCouchRoom("returning",pair,names,1,"AAAAABBBBB");
+ assert.ok(interrupted);
+ const interruptedCode=interrupted.code;
+ assert.equal(call("returning","start",{code:interruptedCode}).ok,true);
+ const drop=column=>call("returning","drop",{code:interruptedCode,column,expectedActionSequence:latest.get("returning").actionLog.at(-1).sequence});
+ for(const column of [0,1,0,1,0,1])assert.equal(drop(column).ok,true);
+ const temp=join(data,"couch","connect-four",interruptedCode+".json.tmp");
+ await mkdir(temp);
+ const originalError=console.error,errors=[];
+ try{
+   console.error=(...args)=>errors.push(args);
+   assert.equal(drop(0).ok,false);
+ }finally{console.error=originalError;}
+ assert.match(errors[0]?.[0],/checkpoint failed/);
+ assert.equal(hasConnectFourReservedAccount("account-host"),true);
+ assert.equal(hasConnectFourReservedAccount("account-guest"),true);
+ assert.equal(bindConnectFourCouchRoom("host",pair,names,1,"AAAAABBBBC"),null);
+ await rm(temp,{recursive:true});
+ const retried=call("host","reconnect",{code:interruptedCode,reconnectToken:interrupted.reconnectToken});
+ assert.equal(retried.ok,true);
+ assert.equal(retried.state.winnerPlayerId,interrupted.state.players[0].id);
+ await flushFinalSessionWrites();
+ assert.equal(hasConnectFourReservedAccount("account-guest"),false);
+ const results=(await readdir(folder)).filter(name=>name.startsWith("connect-four-"+interruptedCode+"-"));
+ assert.equal(results.length,1);
+ const result=JSON.parse(await readFile(join(folder,results[0]),"utf8"));
+ assert.equal(result.status,"completed");
+ assert.equal(result.state.winnerPlayerId,interrupted.state.players[0].id);
+ closeAllConnectFourRooms();
+ await loadConnectFourCouchRooms();
+ assert.equal(call("host","reconnect",{code:interruptedCode,reconnectToken:interrupted.reconnectToken}).state.winnerPlayerId,result.state.winnerPlayerId);
+ assert.deepEqual((await readdir(folder)).filter(name=>name.startsWith("connect-four-"+interruptedCode+"-")),results);
  // Existing online room behavior is unchanged.
  assert.equal(call("host","create",{code:"ONL123",playerName:"Online host",matchMode:"ranked"}).ok,true);
  assert.equal(call("guest","join",{code:"ONL123",playerName:"Online guest"}).ok,true);

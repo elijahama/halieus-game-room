@@ -1,3 +1,4 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management.js";
 import { publicProgressionState } from "../../../platform/progression.js";
 import { pushGlobalNotice, recordActivity } from "../utils/activity.js";
 import { recordCashFlow } from "../utils/stats.js";
@@ -42,7 +43,13 @@ interface DepotPayload {
 function validateCurrentPlayer(
   gameState: GameState,
   socketId: string,
+  allowPurchaseLiquidation = false,
 ): string | null {
+  if (gameState.turnPhase === "purchase") {
+    return allowPurchaseLiquidation && canRaisePurchaseFunds(gameState, socketId)
+      ? null
+      : "Only the active buyer can raise funds for a pending purchase.";
+  }
   if (gameState.phase !== "playing") {
     return "Train Depots are only available during gameplay.";
   }
@@ -304,6 +311,7 @@ export function registerDepotHandlers(
             "optional-actions",
             "jail-decision",
             "debt",
+            "purchase",
           ],
         );
 
@@ -319,6 +327,7 @@ export function registerDepotHandlers(
         validateCurrentPlayer(
           gameState,
           socket.id,
+          true,
         );
 
       if (turnError) {

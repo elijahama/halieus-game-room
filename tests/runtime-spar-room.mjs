@@ -1,3 +1,4 @@
+import "./fixtures/temporary-game-store.mjs";
 import assert from "node:assert/strict";
 import { registerSparHandlers, getSparRoomCount, getSparLiveRoomSummaries, getSparChatIdentity, closeAllSparRooms, closeSparRoom, expireAbandonedSparRooms, SPAR_ABANDONMENT_GRACE_MS } from "../server/src/games/spar/handlers.ts";
 import { legalSparCards, sparSuit } from "../shared/games/spar/rules.ts";

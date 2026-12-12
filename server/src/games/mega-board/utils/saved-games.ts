@@ -2,8 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { GameRoom } from "../types/game.js";
+import { restoreEarlierFrames, roomWithReplay, type SavedRoom } from "./replay-prefix.js";
 import { getSavePath } from "./persistence.js";
 import { replacePlayerId } from "./reconnection.js";
+import { getGuildFixtureBoundRoom } from "../../../platform/guildFixtures.js";
+import { getSoloTournamentBoundRoom } from "../../../platform/soloTournamentRegistration.js";
 
 export type SaveSlot = "slot-1" | "slot-2" | "slot-3";
 export interface SaveSummary {
@@ -18,7 +21,7 @@ interface SaveDocument {
   at: number;
   code: string;
   gameStartedAt: number;
-  room: GameRoom;
+  room: SavedRoom;
 }
 const SLOTS: SaveSlot[] = ["slot-1", "slot-2", "slot-3"];
 const locks = new Set<string>();
@@ -31,9 +34,19 @@ function slotPath(code: string, slot: SaveSlot): string {
 export function isSaveSlot(value: unknown): value is SaveSlot {
   return SLOTS.includes(value as SaveSlot);
 }
+// Official boards are economically casual, so the Ranked flag alone cannot
+// determine whether a private save slot is legal. This includes Guild deciders.
+function slotRestriction(room: GameRoom): string | null {
+  if (room.ranked || room.gameState?.ranked) return "Ranked games cannot be rolled back.";
+  if (getSoloTournamentBoundRoom(room.code) || getGuildFixtureBoundRoom(room.code)) {
+    return "Save slots are unavailable in tournament and Guild fixture rooms.";
+  }
+  return null;
+}
 export function canSaveRoom(room: GameRoom): string | null {
   const state = room.gameState;
-  if (room.ranked || state?.ranked) return "Ranked games cannot be rolled back.";
+  const restriction = slotRestriction(room);
+  if (restriction) return restriction;
   if (state?.pauseState) return "Resume the suspended match before changing save slots.";
   if (!room.started || !state || state.phase !== "playing") return "Only an ongoing match can be saved.";
   if (state.turnPhase !== "roll" && state.turnPhase !== "optional-actions") {
@@ -54,7 +67,8 @@ function validateSave(document: SaveDocument, room: GameRoom): boolean {
   // The same public room code can be reused for a later match. Earlier
   // private checkpoints belong to their original seats and must not show in
   // the new host's slot list or be restored into a different match.
-  return document.gameStartedAt === room.gameState?.gameStartedAt &&
+  return document.gameStartedAt === document.room.gameState.gameStartedAt &&
+    document.gameStartedAt === room.gameState?.gameStartedAt &&
     document.room.players.length === room.players.length &&
     document.room.players.every(savedPlayer =>
       room.players.some(current =>
@@ -74,6 +88,8 @@ async function readSlot(room: GameRoom, slot: SaveSlot): Promise<SaveDocument | 
   }
 }
 export async function listSaveSlots(room: GameRoom): Promise<SaveSummary[]> {
+  const restriction = slotRestriction(room);
+  if (restriction) throw new Error(restriction);
   const result: SaveSummary[] = [];
   for (const slot of SLOTS) {
     const doc = await readSlot(room, slot);
@@ -93,7 +109,7 @@ export async function createSaveSlot(room: GameRoom, slot: SaveSlot): Promise<Sa
   const document: SaveDocument = {
     version: 1, at: Date.now(), code: room.code,
     gameStartedAt: room.gameState!.gameStartedAt,
-    room: JSON.parse(JSON.stringify(room)) as GameRoom,
+    room: JSON.parse(JSON.stringify(roomWithReplay(room))) as SavedRoom,
   };
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = fullPath + "." + randomUUID() + ".tmp";
@@ -105,7 +121,7 @@ export async function createSaveSlot(room: GameRoom, slot: SaveSlot): Promise<Sa
   };
 }
 
-export async function restoreSaveSlot(room: GameRoom, slot: SaveSlot): Promise<void> {
+export async function restoreSaveSlot(room: GameRoom, slot: SaveSlot, stillCurrent: () => boolean = () => true): Promise<void> {
   if (locks.has(room.code)) throw new Error("A restore is already running.");
   const reason = canSaveRoom(room);
   if (reason) throw new Error(reason);
@@ -116,14 +132,19 @@ export async function restoreSaveSlot(room: GameRoom, slot: SaveSlot): Promise<v
     throw new Error("Other players are still online. Restore is blocked until their seats disconnect.");
   }
   const hostAtRequest = room.hostId;
-  const startedAtRequest = room.gameState!.gameStartedAt;
+  const requestedState = room.gameState!;
+  const startedAtRequest = requestedState.gameStartedAt;
+  const updatedAtRequest = room.updatedAt;
+  const turnAtRequest = requestedState.turnNumber;
   locks.add(room.code);
   try {
     const document = await readSlot(room, slot);
     if (!document) throw new Error("No saved game exists in this slot.");
     // Filesystem I/O yields. Recheck ownership, phase and presence to prevent
     // an opponent joining or a turn ending while an old restore is pending.
-    if (room.hostId !== hostAtRequest ||
+    if (!stillCurrent() || room.hostId !== hostAtRequest ||
+        room.gameState !== requestedState || room.updatedAt !== updatedAtRequest ||
+        room.gameState.turnNumber !== turnAtRequest ||
         room.gameState?.gameStartedAt !== startedAtRequest ||
         canSaveRoom(room) ||
         room.players.some(p => p.isAi) ||
@@ -162,6 +183,7 @@ export async function restoreSaveSlot(room: GameRoom, slot: SaveSlot): Promise<v
       player.isConnected = Boolean(current?.isConnected);
       player.autopilotEnabled = false;
     }
+    restoreEarlierFrames(next, stored);
     room.gameState = next;
     room.updatedAt = Date.now();
   } finally {

@@ -506,3 +506,87 @@
 @media (max-width:375px) and (orientation:portrait) {
   .spar-match .spar-actions-workspace .spar-hand-cards.is-seven .spar-playing-card { max-width:44px; }
 }
+
+
+/* Recommended cards are highlighted; off-suit cards are not disabled while
+ * the player is allowed to act. The server adjudicates any revoke. */
+.spar-match .spar-playing-card.is-hand.is-legal:not(:disabled) {
+  box-shadow: 0 0 0 2px #e6ba60, 0 3px 8px #0004;
+  border-color: #b78c39;
+}
+.spar-match .spar-playing-card.is-hand:not(.is-legal):not(:disabled) {
+  opacity: 1; cursor: pointer;
+}
+.spar-match .spar-playing-card.is-hand:focus-visible {
+  outline: 2px solid #e6ba60; outline-offset: 2px;
+}
+.spar-suit-warning {display:block;font-size:.68rem;line-height:1.3;opacity:.85;margin-top:6px;overflow-wrap:anywhere}
+.spar-held-stones {display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap;min-width:0}
+.spar-held-stones i {display:block;width:8px;height:6px;border-radius:50%;background:#e6ba60;box-shadow:inset 0 -1px 0 #9f7028}
+.spar-held-stones small {font-size:.6rem;line-height:1}
+.spar-match .spar-seat-ring .spar-held-stones i {width:5px;height:4px}
+.spar-match .spar-seat-score small {white-space:normal;text-align:center}
+
+
+/* The shared pool is part of the felt, not the room header. Reserve a
+ * dedicated compact row; the trick workspace remains independently sized. */
+.spar-match .spar-seat-ring .spar-table-centre {
+  display:grid;
+  grid-template-rows:minmax(0,1fr);
+  grid-template-columns:minmax(0,1fr);
+  place-items:stretch;
+  gap:0;
+}
+.spar-match .spar-seat-ring .spar-table-centre.has-stone-pool {
+  grid-template-rows:auto minmax(0,1fr);
+  gap:2px;
+}
+.spar-match .spar-table-centre > .spar-pool {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:2px 5px;
+  width:fit-content;
+  max-width:100%;
+  justify-self:center;
+  padding:2px 5px;
+  border:1px solid #e6ba6040;
+  border-radius:8px;
+  background:#11382d;
+  color:#f8e3ae;
+}
+.spar-match .spar-table-centre > .spar-pool > span,
+.spar-match .spar-table-centre > .spar-pool > strong {
+  font-size:clamp(.5rem,1.05vw,.7rem);
+  line-height:1.1;
+  letter-spacing:0;
+  white-space:nowrap;
+}
+.spar-match .spar-table-centre .spar-pool-stones {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:2px;
+  max-width:100%;
+}
+.spar-match .spar-table-centre .spar-pool-stones i {
+  width:clamp(5px,1vw,11px);
+  height:clamp(5px,1vw,11px);
+  flex:0 0 auto;
+}
+.spar-match .spar-trick-workspace {
+  container-type:size;
+  display:grid;
+  place-items:center;
+  min-width:0;
+  min-height:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+}
+@container (max-height: 115px) {
+  .spar-match .spar-table-centre > .spar-pool > span {display:none}
+  .spar-match .spar-table-centre > .spar-pool {padding:1px 3px;gap:1px 3px}
+  .spar-match .spar-table-centre .spar-pool-stones i {width:6px;height:6px}
+}

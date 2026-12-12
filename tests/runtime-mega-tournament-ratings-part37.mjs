@@ -66,7 +66,12 @@ try {
   assert.equal(archive.tournament.tournamentId, "tournament-1");
   const downloaded = serializeHgrReplay(archive);
   assert.deepEqual(JSON.parse(downloaded).tournament.boardMatchId, firstRecord.boardMatchId);
-  assert.match(replayAsPlainText(archive), /Alice rolls/);
+  const text = replayAsPlainText(archive);
+  assert.match(text, /Alice rolls/);
+  assert.match(text, /Results: Alice — winner/);
+  assert.match(text, /Tournament: tournament-1\nFixture: fixture-1\nBoard: board-1/);
+  assert.match(text, /Last checkpoint: #2/);
+  assert.doesNotMatch(text, /TOP-SECRET|must-not-leak|never export/);
   assert.deepEqual(REPLAY_GAME_IDS, ["mega-board", "poker", "blackjack", "whot", "ludo", "hidden-dictator", "connect-four", "word-game", "password", "anagrams-race", "cheat", "dominoes", "ayo", "word-board", "tic-tac-toe"]);
   assert(!downloaded.includes("TOP-SECRET") && !downloaded.includes("never export") &&
     !downloaded.includes("must-not-leak"));
@@ -98,6 +103,24 @@ try {
   await assert.rejects(ledger.recordCompletedBoard(first, {
     ...firstAssignment, boardMatchId: "duplicate-board-id",
   }), /already been recorded/);
+  assert.deepEqual(ledger.getLeaderboard(), allFirst);
+
+  // Same verified board after socket replacement: recover original receipt,
+  // without awarding again or letting a conflicting result rewrite history.
+  const reconnected = createBoard("TOURN1", ["new1","new2","new3","new4"]);
+  reconnected.gameStartedAt = first.gameStartedAt;
+  const rebound = assignment(reconnected, "board-1");
+  assert.deepEqual(await ledger.recordCompletedBoard(reconnected, rebound), firstRecord);
+  reconnected.winnerId = "new2";
+  reconnected.playerStats.new1.finishPosition = 2;
+  reconnected.playerStats.new2.finishPosition = 1;
+  await assert.rejects(ledger.recordCompletedBoard(reconnected, rebound), /immutable/);
+  reconnected.winnerId = "new1";
+  reconnected.playerStats.new1.finishPosition = 1;
+  reconnected.playerStats.new2.finishPosition = 3;
+  await assert.rejects(ledger.recordCompletedBoard(reconnected, rebound), /immutable/);
+  reconnected.playerStats.new2.finishPosition = 1;
+  await assert.rejects(ledger.recordCompletedBoard(reconnected, rebound), /Invalid tournament finish position/);
   assert.deepEqual(ledger.getLeaderboard(), allFirst);
 
   // Account ID, not name, carries ratings across tournament games and renames.

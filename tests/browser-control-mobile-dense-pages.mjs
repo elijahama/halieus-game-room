@@ -7,11 +7,11 @@ import { chromium } from "playwright";
 const root=resolve(import.meta.dirname,"..");
 const pub=resolve(root,"client/public");
 const baseHtml=await readFile(resolve(pub,"control/index.html"),"utf8");
-assert.match(baseHtml,/mobile-layout\.css\?v=lp-layout-mobile-2/,"Updated PWA mobile CSS URL must invalidate an older browser style cache.");
+assert.match(baseHtml,/mobile-layout\.css\?v=lp-layout-mobile-2-ops1/,"Updated PWA mobile CSS URL must invalidate an older browser style cache.");
 const html=baseHtml.replace(/<script\b[^>]*src=[^>]*><\/script>/gi,"");
 const mainScript=await readFile(resolve(pub,"control/control.js"),"utf8");
 const script=mainScript.replace("  void initialise();",
-  "  globalThis.__denseControlTest={bindUi,setSection};");
+  "  globalThis.__denseControlTest={bindUi,setSection,state};");
 assert.notEqual(script,mainScript);
 const server=createServer(async(req,res)=>{
   const p=new URL(req.url,"http://127.0.0.1").pathname;
@@ -87,6 +87,33 @@ try{
         name+": bottom nav restored after field loses focus");
       await page.setViewportSize({width,height});
     }
+    // Exercise real tab handlers; never trigger a maintenance or laptop action.
+    if(width<=700){
+      await page.locator("#operationTabLaptop").click();
+      await noOverflow(page,name+" compact laptop actions");
+      const actions=await page.locator(".operation-grid--laptop button[data-operation]").evaluateAll(es=>es.map(e=>{
+        const box=e.getBoundingClientRect(),icon=e.firstElementChild.getBoundingClientRect(),label=e.querySelector("strong").getBoundingClientRect();
+        return {height:box.height,left:box.left,right:box.right,display:getComputedStyle(e).display,iconRight:icon.right,labelLeft:label.left,disabled:e.disabled};
+      }));
+      assert.equal(actions.length,3);
+      for(const a of actions){
+        assert.equal(a.display,"grid",name+": compact operation layout");
+        assert.ok(a.height>=44&&a.left>=0&&a.right<=width+1&&a.iconRight<=a.labelLeft,name+": touch-safe icon/text columns");
+        assert.equal(a.disabled,true,name+": layout never enables unapproved action");
+      }
+      await page.locator("#operationTabUpdate").click();
+      await noOverflow(page,name+" compact update");
+      const update=page.locator('.operation-grid--software button[data-operation="update"]');
+      assert.equal(await update.evaluate(e=>getComputedStyle(e).display),"grid");
+      assert.equal(await update.isDisabled(),true);
+      if(width===390){
+        await page.setViewportSize({width:844,height:390});
+        await noOverflow(page,"short landscape");
+        const dock=await page.locator(".control-mobile-nav").evaluate(e=>({height:e.getBoundingClientRect().height,bottom:e.getBoundingClientRect().bottom,targets:[...e.querySelectorAll("button")].map(b=>b.getBoundingClientRect().height)}));
+        assert.ok(dock.height<=65&&dock.bottom<=391&&dock.targets.every(h=>h>=44),"landscape dock compact and touch safe");
+        await page.setViewportSize({width,height});
+      }
+    }
     // Test long evidence and audit receipts using synthetic read-only content, never write user data.
     await page.evaluate(({longTitle,longToken})=>{
       window.__denseControlTest.setSection("audit");
@@ -100,6 +127,71 @@ try{
         content.append(title,description);row.append(time,content);host.append(row);
       }
     },{longTitle,longToken});
+    // Exercise the real download handler with an isolated read-only response.
+    // The runtime fixture covers server-side role checks and field redaction.
+    const report={schemaVersion:1,exportedAt:123,count:1,pendingCount:1,
+      entries:[{id:"fixture",details:"Synthetic report",status:"open",ownerReply:null}]};
+    let reads=0;
+    await page.route(origin+"/admin/feedback/export",route=>{
+      assert.equal(route.request().method(),"GET");
+      reads++;
+      return route.fulfill({json:report,headers:{"Cache-Control":"no-store"}});
+    });
+    const button=page.locator("#exportFeedback");
+    await page.evaluate(()=>{window.__denseControlTest.state.account={role:"player"};});
+    await button.click();
+    assert.equal(reads,0,"Player cannot request an export through Control");
+    await page.evaluate(role=>{window.__denseControlTest.state.account={role};},width===390?"admin":"owner");
+    const [download]=await Promise.all([page.waitForEvent("download",{timeout:7000}),button.click()]);
+    assert.equal(reads,1);
+    assert.match(download.suggestedFilename(),/^hgr-feedback-\d{4}-\d{2}-\d{2}\.json$/);
+    assert.deepEqual(JSON.parse(await readFile(await download.path(),"utf8")),report);
+    assert.equal(await button.isEnabled(),true);
+    assert.match(await page.locator("#feedbackExportStatus").innerText(),/1 report.*1 pending/);
+    assert.ok((await button.boundingBox()).height>=44,"Export must be touch accessible");
+    // The shared snapshot grants only the ability to request an owner review.
+    // Counts are fetched explicitly, never when switching tabs or polling.
+    const counts = Object.fromEntries(["unknown","invalid","suspended","limited","ownerViews","deniedViews"]
+      .map((key,i)=>[key,{count:i===0?1234567:i,lastMinute:Date.UTC(2026,11,11,23,22)}]));
+    const summary={ok:true,signInAudit:{asOf:Date.UTC(2026,11,11,23,23),counts}};
+    let summaryReads=0;
+    const summaryURL=origin+"/admin/snapshot?view=sign-in-audit";
+    await page.route(summaryURL,route=>{
+      assert.equal(route.request().method(),"GET");
+      summaryReads++;
+      return summaryReads===2 ? route.fulfill({status:403,json:{ok:false}}) : route.fulfill({json:summary});
+    });
+    const review=page.locator("#signInReview");
+    const reviewButton=page.locator("#viewSignIns");
+    const setAuditRole=async(role,allowed)=>page.evaluate(({role,allowed})=>{
+      const ctx=window.__denseControlTest;
+      ctx.state.account={role};
+      ctx.state.canReviewSignIns=allowed;
+      ctx.setSection("audit");
+    },{role,allowed});
+    for(const [role,allowed] of [["admin",true],["player",true],["owner",false]]){
+      await setAuditRole(role,allowed);
+      assert.equal(await review.isVisible(),false);
+      await reviewButton.evaluate(button=>button.click());
+    }
+    await setAuditRole("owner",true);
+    assert.equal(summaryReads,0);
+    assert.ok((await reviewButton.boundingBox()).height>=44);
+    await reviewButton.click();
+    await page.locator("#signInCounts li").last().waitFor({state:"visible",timeout:3000});
+    assert.equal(summaryReads,1);
+    assert.equal(await page.locator("#signInCounts li").count(),6);
+    assert.match(await review.innerText(),/Unknown account · 1234567/);
+    assert.match(await review.innerText(),/Owner views · 4/);
+    assert.equal(await reviewButton.getAttribute("aria-expanded"),"true");
+    await noOverflow(page,name+" owner sign-in summary");
+    await page.evaluate(()=>window.__denseControlTest.setSection("overview"));
+    assert.equal(await page.locator("#signInCounts li").count(),0,"Leaving Audit clears counts");
+    await setAuditRole("owner",true);
+    await reviewButton.click();
+    await review.waitFor({state:"hidden",timeout:3000});
+    assert.equal(summaryReads,2);
+    assert.equal(await page.locator("#signInCounts li").count(),0,"Lost permission clears prior results");
     await noOverflow(page,name+" audit long");
     const audit=await page.locator(".audit-entry").last().evaluate(e=>{
       const time=e.querySelector("time");
@@ -144,7 +236,7 @@ try{
   assert.equal(manifest.scope,"/control/");
   assert.match(layoutCss,/@media\(display-mode:standalone\) and \(max-width:960px\)/);
   assert.match(layoutCss,/env\(safe-area-inset-bottom\)/);
-  console.log("PASS HGR mobile Control dense page and keyboard-size simulation: 320/360/390/820 maintenance form labels/steps and safe focus, reduced viewport, long audit/development entries, PWA manifest and standalone CSS contract; physical phone acceptance remains open");
+  console.log("PASS HGR mobile Control dense page and keyboard-size simulation: 320/360/390/820 maintenance form labels/steps and safe focus, reduced viewport, long audit/development entries, role-gated JSON download, on-demand owner sign-in review, PWA manifest and standalone CSS contract; physical phone acceptance remains open");
 }finally{
   await browser.close();
   await new Promise(done=>server.close(done));

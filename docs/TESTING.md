@@ -1,5 +1,21 @@
 # Testing Guide
 
+## Recovery validation
+
+Start with a clean disposable source checkout and isolated test accounts. The [pull request workflow](../.github/workflows/pull-request-validation.yml) is the release matrix. Keep a separate log for each source revision. Run the following additional checks after installing dependencies.
+
+| Command | Evidence |
+| --- | --- |
+| `node --import tsx tests/stress-ayo-relays.mjs` | 10,000 seeded games exercise legal relay lengths and seed conservation. |
+| `npm run test:tournaments:e2e` | Authenticated Solo and Guild single and double elimination, real forfeits, deciding third games, participant exports and restart. Also included in the regression chain. |
+| `npm run test:tournaments:regular` | Optional unseeded single-elimination knockouts through bankruptcy with actual socket rolls, then standard Autopilot. A split triggers eligible nominations. A new process reopens the stores and verifies outcomes. |
+| `npm run test:browser:mobile-integration` | Rendered gameplay and setup fixtures, including purchases, Poker, Ayo, WHOT, Blackjack and waiting rooms. |
+| `npm run test:browser:account-workspace` | Per-game review evidence, keyboard access and owner, admin and player visibility. |
+
+The regular-play test uses unseeded draws and a 2,500-tick guard for each board group. Keep it opt-in. Preserve the phase and turn on a timeout and investigate before repeating. Never inject a result to make a bracket advance. A connection failure may receive one automatic repeat through the validation runner. An audit, assertion or compiler error requires a correction first.
+
+For screenshots, run the relevant browser script with a separate temporary directory in `HGR_SHOTS` (Mega Board), `HGR_SCREENSHOTS` (Ayo), `HGR_POKER_SCREENSHOTS`, `HGR_COUCH_SCREENSHOTS` or `HGR_REPLAY_SCREENSHOT_DIR`. Use only fictional seats and inspect images before publishing. The [recovery register](HGR_RECOVERY_REGISTER.md) links examples and states the viewport and scope.
+
 ## Automated release validation
 
 Run from the project root:

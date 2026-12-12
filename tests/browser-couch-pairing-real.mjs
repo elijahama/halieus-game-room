@@ -10,7 +10,7 @@ import { chromium } from "playwright";
 const root=resolve(import.meta.dirname,".."),data=await mkdtemp(join(tmpdir(),"hgr-couch-browser-"));
 const port=await new Promise((ok,fail)=>{const s=createServer();s.once("error",fail);s.listen(0,"127.0.0.1",()=>{const n=s.address().port;s.close(()=>ok(n));});});
 const base="http://127.0.0.1:"+port;
-const child=spawn(process.execPath,["--import","tsx",resolve(root,"server/src/index.ts")],{cwd:resolve(root,"server"),env:{...process.env,PORT:String(port),HALIEUS_DATA_DIR:data,HALIEUS_OWNER_BOOTSTRAP_FILE:join(data,"bootstrap.txt"),HGR_COUCH_COOP_PILOT:"1"},stdio:"pipe"});
+const child=spawn(process.execPath,["--import","tsx",resolve(root,"server/src/index.ts")],{cwd:resolve(root,"server"),env:{...process.env,PORT:String(port),HALIEUS_DATA_DIR:data,HALIEUS_ACCOUNT_DATA_DIR:resolve(data,"accounts"),MEGA_MONOPOLY_DATA_DIR:resolve(data,"mega-board"),ROOM_SAVE_PATH:resolve(data,"rooms.json"),HALIEUS_OWNER_BOOTSTRAP_FILE:join(data,"bootstrap.txt"),HGR_COUCH_COOP_PILOT:"1",HGR_TIC_TAC_TOE_COUCH_DEV:"1"},windowsHide:true,stdio:"pipe"});
 let output="",browser;child.stdout.on("data",d=>output+=d);child.stderr.on("data",d=>output+=d);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function post(path,body,cookie){
@@ -41,6 +41,63 @@ try{
   return {context,page,url:base+"/__couch_fixture?account="+encodeURIComponent(account.result.account.id)};
  }
  const primary=await pageFor(host,{width:1440,height:900}),mobile=await pageFor(guest,{width:390,height:844});
+ const preview=primary.page,phone=mobile.page;
+ await preview.setViewportSize({width:320,height:568});
+ await preview.goto(primary.url+"&game=tic-tac-toe");
+ const sizeButton=n=>preview.getByRole("button",{name:n+"×"+n});
+ await sizeButton(5).click();
+ await preview.getByRole("button",{name:"Generate pairing code"}).click();
+ const pairingLabel=preview.locator("strong").filter({hasText:/^[A-F0-9]{5}-[A-F0-9]{5}$/});
+ const invitation=(await pairingLabel.innerText()).trim();
+ await preview.getByRole("img",{name:/Scan to open/}).waitFor();
+ assert.ok(await sizeButton(3).isDisabled(),"Cannot change the board after generating an invitation");
+ await preview.reload();
+ await pairingLabel.waitFor();
+ assert.equal(await sizeButton(5).getAttribute("aria-pressed"),"true","Saved invitation keeps the actual board size");
+ await phone.goto(mobile.url+"&game=tic-tac-toe#couch-ttt="+invitation.replace("-",""));
+ assert.equal(await phone.getByLabel("Pairing code").inputValue(),invitation);
+ await phone.getByRole("button",{name:"Request account link"}).click();
+ await phone.getByText("Awaiting host approval",{exact:true}).waitFor();
+ await preview.getByRole("button",{name:"Check for player"}).click();
+ await preview.getByText("Browser Guest",{exact:true}).waitFor({timeout:15000});
+ await preview.getByRole("button",{name:"Approve and enter lobby"}).click();
+ await preview.getByRole("button",{name:"Start match"}).click();
+ const tttBoard=preview.getByRole("grid",{name:"Tic-Tac-Toe board"});
+ await tttBoard.waitFor();
+ assert.equal(await tttBoard.getByRole("button").count(),25);
+ const square=(row,col,mark="empty")=>tttBoard.getByRole("button",{name:"Row "+row+", column "+col+", "+mark,exact:true});
+ await square(1,1).click();await square(1,1,"X").waitFor();
+ await preview.reload();
+ await square(1,1,"X").waitFor();
+ assert.ok(await square(1,1,"X").isDisabled());
+ for(const [width,height] of [[320,568],[844,390],[820,1180]]){
+  await preview.setViewportSize({width,height});
+  if(width===820)await preview.evaluate(()=>{
+   document.documentElement.dataset.theme="dark";
+   document.documentElement.style.fontSize="125%";
+  });
+  const geometry=await tttBoard.evaluate(grid=>{
+    const buttons=[...grid.querySelectorAll("button")].map(b=>b.getBoundingClientRect());
+    const dialog=grid.closest('[role="dialog"]');
+    const surface=getComputedStyle(dialog).backgroundColor,rect=grid.getBoundingClientRect();
+    return {surface,fullyVisible:rect.top>=0&&rect.bottom<=innerHeight+1,min:Math.min(...buttons.map(b=>Math.min(b.width,b.height))),overflow:dialog.scrollWidth-dialog.clientWidth,
+      outside:buttons.some(b=>b.left<0||b.right>innerWidth+1),scrollable:dialog.scrollHeight<=dialog.clientHeight+1||getComputedStyle(dialog).overflowY==="auto"};
+  });
+  assert.notEqual(geometry.surface,"rgba(0, 0, 0, 0)","Board must have its own readable surface");
+  assert.ok(geometry.fullyVisible,width+"px board cropped");
+  assert.ok(geometry.min>=44&&geometry.overflow<=1&&!geometry.outside&&geometry.scrollable,width+" "+JSON.stringify(geometry));
+  if(process.env.HGR_COUCH_SCREENSHOTS)await preview.screenshot({path:join(process.env.HGR_COUCH_SCREENSHOTS,"ttt-"+width+"x"+height+".png")});
+ }
+ for(let i=1;i<=4;i++){await square(2,i).click();await square(1,i+1).click();}
+ await preview.getByText("Browser Host wins",{exact:true}).waitFor();
+ await preview.getByRole("button",{name:"Play again"}).click();
+ await preview.getByText("Browser Guest's turn · O",{exact:true}).waitFor();
+ await phone.getByRole("button",{name:"Withdraw account consent"}).click();
+ await preview.getByText("Pairing ended",{exact:true}).waitFor();
+ assert.equal(await tttBoard.getByRole("button",{disabled:false}).count(),0);
+ assert.equal(await preview.getByRole("button",{name:"Play again"}).count(),0);
+ console.log("PASS authenticated Tic-Tac-Toe 5×5 invitation, host reload, screen fit, win, alternating rematch and withdrawal");
+ await preview.setViewportSize({width:1440,height:900});
  await primary.page.goto(primary.url);
  await primary.page.getByRole("button",{name:"Generate pairing code"}).click({timeout:15000});
  const codeLabel=primary.page.locator("strong").filter({hasText:/^[A-F0-9]{5}-[A-F0-9]{5}$/});

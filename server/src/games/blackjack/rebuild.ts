@@ -79,6 +79,17 @@ const DEFAULT_RULES: BlackjackRules = {
   dealerPeeksForBlackjack: true,
 };
 
+function tableRules(input: Partial<BlackjackRules> = {}): BlackjackRules {
+  const { deckCount, blackjackPayout, doubleAnyTwo, dealerHitsSoft17, dealerPeeksForBlackjack } = input;
+  return {
+    deckCount: deckCount && [1, 2, 4, 6, 8].includes(deckCount) ? deckCount : DEFAULT_RULES.deckCount,
+    blackjackPayout: blackjackPayout === 1.2 || blackjackPayout === 1.5 ? blackjackPayout : DEFAULT_RULES.blackjackPayout,
+    doubleAnyTwo: typeof doubleAnyTwo === "boolean" ? doubleAnyTwo : DEFAULT_RULES.doubleAnyTwo,
+    dealerHitsSoft17: typeof dealerHitsSoft17 === "boolean" ? dealerHitsSoft17 : DEFAULT_RULES.dealerHitsSoft17,
+    dealerPeeksForBlackjack: typeof dealerPeeksForBlackjack === "boolean" ? dealerPeeksForBlackjack : DEFAULT_RULES.dealerPeeksForBlackjack,
+  };
+}
+
 function token(): string { return randomBytes(8).toString("base64url").slice(0, 10).toUpperCase(); }
 function normaliseCode(value: unknown): string { return typeof value === "string" ? value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) : ""; }
 function normaliseName(value: unknown): string { return typeof value === "string" ? value.trim().slice(0, 24) : ""; }
@@ -201,7 +212,8 @@ function settleRound(room: BlackjackRoom): void {
   }
   room.phase = "round-over";
   room.status = dealerBust ? `Dealer busts with ${dealer.total}.` : `Dealer stands on ${dealer.total}.`;
-  const solvent = room.players.filter((player) => player.chips >= room.minimumBet || player.bet > 0);
+  // Current bets have already been settled and cannot fund another hand.
+  const solvent = room.players.filter((player) => player.chips >= room.minimumBet);
   if (solvent.length <= 1 && room.players.length > 1) {
     room.phase = "finished";
     const winner = room.players.slice().sort((a,b) => b.chips-a.chips)[0];
@@ -251,7 +263,7 @@ function applyAction(room: BlackjackRoom, player: BlackjackPlayer, action: Black
     const total = handValue(player.hand).total;
     if (total > 21) { player.busted = true; room.status = `${player.name} busts with ${total}.`; advanceTurn(room, player.id); }
     else if (total === 21) { player.stood = true; room.status = `${player.name} makes 21.`; advanceTurn(room, player.id); }
-    else room.status = `${player.name} hits to ${total}.`;
+    else room.status = `${player.name} hits.`;
   } else if (action === "stand") {
     player.stood = true; room.status = `${player.name} stands on ${handValue(player.hand).total}.`; advanceTurn(room, player.id);
   } else if (action === "double") {
@@ -293,7 +305,7 @@ function scheduleAi(io: Server, room: BlackjackRoom): void {
 }
 
 function addAi(room: BlackjackRoom, level: BlackjackAiDifficulty): string | null {
-  if (room.started && room.phase === "playing") return "Wait until the round ends to change seats.";
+  if (room.phase !== "lobby" && room.phase !== "round-over") return "AI can only join before a hand.";
   if (room.players.length >= MAX_PLAYERS) return "This Blackjack table is full.";
   const used = new Set(room.players.map((p) => p.name)); const name = AI_NAMES.find((candidate) => !used.has(candidate)) ?? `AI ${room.players.length + 1}`;
   room.players.push({ id: `bj-ai-${token()}`, reconnectToken: "", name, isHost: false, isAi: true, aiDifficulty: level, isConnected: true, seat: room.players.length, chips: room.startingChips, bet: 0, hand: [], stood: false, busted: false, blackjack: false, doubled: false, result: null });
@@ -308,7 +320,7 @@ export function registerBlackjackHandlers(io: Server, socket: Socket): void {
     if (!code || !name) return ack({ ok: false, reason: "Name and room code are required." });
     if (rooms.has(code)) return ack({ ok: false, reason: "That Blackjack room already exists." });
     const createdAt = Date.now(); const startingChips = Math.max(500, Math.min(10000, Math.floor(Number(payload?.startingChips) || 1000))); const minimumBet = Math.max(10, Math.min(500, Math.floor(Number(payload?.minimumBet) || 25)));
-    const rules: BlackjackRules = { ...DEFAULT_RULES, ...(payload?.rules ?? {}) };
+    const rules = tableRules(payload?.rules ?? {});
     const player: BlackjackPlayer = { id: socket.id, reconnectToken: token(), name, isHost: true, isAi: false, aiDifficulty: null, isConnected: true, seat: 0, chips: startingChips, bet: 0, hand: [], stood: false, busted: false, blackjack: false, doubled: false, result: null };
     const room: BlackjackRoom = { code, createdAt, startedAt: null, updatedAt: createdAt, started: false, phase: "lobby", matchMode: matchMode(payload?.matchMode), players: [player], spectators: new Map(), rules, startingChips, minimumBet, roundNumber: 0, deck: createDeck(rules.deckCount), dealerHand: [], currentTurnPlayerId: null, status: "Waiting for players." };
     const aiCount = Math.max(0, Math.min(MAX_PLAYERS - 1, Math.floor(Number(payload?.aiCount) || 0)));
@@ -320,50 +332,57 @@ export function registerBlackjackHandlers(io: Server, socket: Socket): void {
   socket.on("blackjack:join", (payload: any, ack: (response: any) => void) => {
     const room = rooms.get(normaliseCode(payload?.code)); const name = normaliseName(payload?.playerName);
     if (!room) return ack({ ok: false, reason: "Blackjack room not found." });
+    if (room.players.some(p => p.id === socket.id)) return ack({ ok: false, reason: "You already have a seat at this table." });
+    if (room.phase === "finished") return ack({ ok: false, reason: "This table has ended." });
     if (room.phase === "playing" || room.phase === "dealer") return ack({ ok: false, reason: "Wait for the current round or use recovery/spectate." });
     if (!name) return ack({ ok: false, reason: "A valid name is required." });
     if (room.players.some((p) => !p.isAi && p.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, reason: "That name is already seated. Use its recovery key to rejoin." });
     if (room.players.length >= MAX_PLAYERS) { const aiIndex = room.players.map((p,i)=>({p,i})).reverse().find(({p})=>p.isAi)?.i ?? -1; if (aiIndex < 0) return ack({ ok:false, reason:"That Blackjack table is full." }); room.players.splice(aiIndex,1); room.players.forEach((p,i)=>{p.seat=i;}); }
     const player: BlackjackPlayer = { id: socket.id, reconnectToken: token(), name, isHost: false, isAi: false, aiDifficulty: null, isConnected: true, seat: room.players.length, chips: room.startingChips, bet: 0, hand: [], stood: false, busted: false, blackjack: false, doubled: false, result: null };
+    room.spectators.delete(socket.id);
     room.players.push(player); socket.join(socket.id); emitRoom(io, room); ack({ ok: true, code: room.code, playerId: player.id, reconnectToken: player.reconnectToken, state: publicState(room, player.id, false) });
   });
 
   socket.on("blackjack:reconnect", (payload: any, ack: (response: any) => void) => {
     const room = rooms.get(normaliseCode(payload?.code)); const key = typeof payload?.reconnectToken === "string" ? payload.reconnectToken.trim().toUpperCase() : ""; const player = room?.players.find((p) => p.reconnectToken === key && !p.isAi);
     if (!room || !player) return ack({ ok: false, reason: "Blackjack recovery key not found." });
+    if (room.players.some(p => p !== player && p.id === socket.id)) return ack({ ok: false, reason: "You already have another Blackjack seat." });
+    room.spectators.delete(socket.id);
     const previousId = player.id; player.id = socket.id; player.isConnected = true; if (normaliseName(payload?.playerName)) player.name = normaliseName(payload.playerName);
     if (room.currentTurnPlayerId === previousId) room.currentTurnPlayerId = player.id;
     socket.join(socket.id); emitRoom(io, room); ack({ ok: true, code: room.code, playerId: player.id, reconnectToken: player.reconnectToken, state: publicState(room, player.id, false) });
   });
 
   socket.on("blackjack:spectate", (payload: any, ack: (response: any) => void) => {
-    const room = rooms.get(normaliseCode(payload?.code)); if (!room) return ack({ ok: false, reason: "Blackjack room not found." }); room.spectators.set(socket.id, normaliseName(payload?.playerName) || "Spectator"); socket.join(socket.id); emitRoom(io, room); ack({ ok: true, code: room.code, state: publicState(room, null, true) });
+    const room = rooms.get(normaliseCode(payload?.code)); if (!room) return ack({ ok: false, reason: "Blackjack room not found." });
+    if (room.players.some(p => p.id === socket.id)) return ack({ ok: false, reason: "A seated player cannot also spectate." });
+    room.spectators.set(socket.id, normaliseName(payload?.playerName) || "Spectator"); socket.join(socket.id); emitRoom(io, room); ack({ ok: true, code: room.code, state: publicState(room, null, true) });
   });
 
   socket.on("blackjack:add-ai", (payload: any, ack: (response: any) => void) => {
-    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost); if (!room || !host) return ack({ ok: false, reason: "Only the host can add AI." }); const reason = addAi(room, difficulty(payload?.difficulty)); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
+    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost && p.isConnected); if (!room || !host) return ack({ ok: false, reason: "Only the host can add AI." }); const reason = addAi(room, difficulty(payload?.difficulty)); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
   });
 
   socket.on("blackjack:remove-ai", (payload: any, ack: (response: any) => void) => {
-    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost); if (!room || !host || room.phase === "playing") return ack({ ok: false, reason: "Only the host can remove AI between rounds." }); room.players = room.players.filter((p) => !(p.isAi && p.id === payload?.playerId)); room.players.forEach((p,i) => { p.seat = i; }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
+    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost && p.isConnected); if (!room || !host || !["lobby", "round-over"].includes(room.phase)) return ack({ ok: false, reason: "Only the host can remove AI between rounds." }); room.players = room.players.filter((p) => !(p.isAi && p.id === payload?.playerId)); room.players.forEach((p,i) => { p.seat = i; }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
   });
 
   socket.on("blackjack:start", (payload: any, ack: (response: any) => void) => {
-    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost); if (!room || !host) return ack({ ok: false, reason: "Only the host can deal." }); const reason = startRound(room); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
+    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost && p.isConnected); if (!room || !host || room.phase !== "lobby") return ack({ ok: false, reason: "Only the host may deal the first hand in the lobby." }); const reason = startRound(room); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
   });
 
   socket.on("blackjack:action", (payload: any, ack: (response: any) => void) => {
-    const room = rooms.get(normaliseCode(payload?.code)); const player = room?.players.find((p) => p.id === socket.id); const action = payload?.action as BlackjackAction; if (!room || !player) return ack({ ok: false, reason: "Blackjack seat not found." }); const reason = applyAction(room, player, action); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, player.id, false) });
+    const room = rooms.get(normaliseCode(payload?.code)); const player = room?.players.find((p) => p.id === socket.id); const action = payload?.action as BlackjackAction; if (!room || !player?.isConnected) return ack({ ok: false, reason: "Blackjack seat not found." }); const reason = applyAction(room, player, action); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, player.id, false) });
   });
 
   socket.on("blackjack:next-round", (payload: any, ack: (response: any) => void) => {
-    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost); if (!room || !host || !["round-over","lobby"].includes(room.phase)) return ack({ ok: false, reason: "Only the host can deal the next round." }); const reason = startRound(room); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
+    const room = rooms.get(normaliseCode(payload?.code)); const host = room?.players.find((p) => p.id === socket.id && p.isHost && p.isConnected); if (!room || !host || !["round-over","lobby"].includes(room.phase)) return ack({ ok: false, reason: "Only the host can deal the next round." }); const reason = startRound(room); if (reason) return ack({ ok: false, reason }); emitRoom(io, room); ack({ ok: true, state: publicState(room, host.id, false) });
   });
 
   socket.on("blackjack:end-table", (payload: any, ack: (response: any) => void) => {
     const room = rooms.get(normaliseCode(payload?.code));
-    const host = room?.players.find((p) => p.id === socket.id && p.isHost);
-    if (!room || !host) return ack({ ok: false, reason: "Only the host can end the Blackjack table." });
+    const host = room?.players.find((p) => p.id === socket.id && p.isHost && p.isConnected);
+    if (!room || !host || room.phase === "finished") return ack({ ok: false, reason: "Only the host can end an open Blackjack table." });
     room.phase = "finished";
     room.currentTurnPlayerId = null;
     room.status = `${host.name} ended the Blackjack table.`;

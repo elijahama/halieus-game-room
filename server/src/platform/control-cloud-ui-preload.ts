@@ -8,12 +8,15 @@ import type { Request as ExpressRequest } from "express";
 import { getAuthenticatedAccount } from "./accounts.js";
 import { getHalieusDataRoot } from "./dataPaths.js";
 import { loadLocalDevelopmentTimeline } from "./control-development-timeline.js";
+import { validateIsolatedTaskTelemetry } from "../../../shared/platform/control-task-telemetry.js";
 import { currentReleaseAvailability } from "./control-release-availability.js";
 import { readOwnerRelay } from "./control-development-relay.js";
 
 interface StoredRequest {
   requestId: string;
-  action: "update";
+  action: "update" | "start" | "restart" | "close";
+  taskTelemetry?: unknown;
+  taskTiming?: {basis: string; remainingMs: number | null};
   state: "queued" | "running" | "succeeded" | "failed" | "rejected";
   requestedAt: string;
   updatedAt: string;
@@ -55,10 +58,20 @@ function hasAdmin(request: IncomingMessage): boolean {
 
 function publicOperation(entry: StoredRequest | null) {
   if (!entry) return null;
+  const action = ["update", "start", "restart", "close"].includes(entry.action) ? entry.action : "unknown";
+  const taskTelemetry = action === "update"
+    ? validateIsolatedTaskTelemetry(entry.taskTelemetry, entry.localOperationId || null) ?? undefined
+    : undefined;
+  const timing = entry.taskTiming;
   return {
     id: entry.requestId,
-    action: "update",
-    title: "Updating HGR",
+    action,
+    title: action === "update" ? "Updating HGR" : action === "unknown" ? "Control action"
+      : `${action[0].toUpperCase() + action.slice(1)} HGR`,
+    taskTelemetry,
+    taskTiming: taskTelemetry && timing?.basis === "historical"
+      ? { basis: "historical", remainingMs: Number.isFinite(timing.remainingMs) ? timing.remainingMs : null }
+      : undefined,
     phase: entry.phase,
     progress: entry.progress,
     state: entry.state === "queued" ? "running" : entry.state,

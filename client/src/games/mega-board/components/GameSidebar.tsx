@@ -1,8 +1,10 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management";
 import { useEffect, useRef, useState } from "react";
 import type { GameState } from "../../../../../shared/games/mega-board/game-state";
 import type { LobbyState } from "../types/lobby";
 import type { TradeDraft } from "../types/trade";
 import { PropertyManagementPanel } from "./PropertyManagementPanel";
+import { ModalPortal } from "../../../platform/components/ModalPortal";
 import { TradePanel } from "./TradePanel";
 import { DebtPanel } from "./DebtPanel";
 
@@ -146,6 +148,9 @@ export function GameSidebar({
     gameState.turnPhase === "jail-decision"
   );
 
+  const purchaseFundsAvailable = !isSpectator && canRaisePurchaseFunds(gameState, lobby.playerId);
+  const fundingPurchase = purchaseFundsAvailable && activePanel === "properties" ? gameState.pendingPurchase : null;
+  const shortfall = fundingPurchase && currentGamePlayer ? Math.max(0, fundingPurchase.price - currentGamePlayer.cash) : 0;
   const hasBlockingDecision = Boolean(
     gameState.pendingPurchase ||
     gameState.pendingCard ||
@@ -291,10 +296,10 @@ export function GameSidebar({
 
   useEffect(() => {
     const boardDecisionOwnsFocus = Boolean(
-      gameState.pendingPurchase ||
+      (gameState.pendingPurchase && !(activePanel === "properties" && purchaseFundsAvailable)) ||
       gameState.pendingCard ||
       gameState.pendingAuction ||
-      gameState.pendingSpeedDieAction ||
+      (gameState.pendingSpeedDieAction && !purchaseFundsAvailable) ||
       gameState.pendingMegaAction
     );
 
@@ -309,6 +314,7 @@ export function GameSidebar({
     gameState.pendingMegaAction,
     gameState.pendingPurchase,
     gameState.pendingSpeedDieAction,
+    purchaseFundsAvailable,
     popupOpen,
   ]);
 
@@ -316,15 +322,12 @@ export function GameSidebar({
   const hasLiveDebt = Boolean(gameState.pendingDebt);
   const isDebtDebtor = gameState.pendingDebt?.debtorId === lobby.playerId;
 
-  return (
-    <>
-
-
-      {popupOpen && (
-        <div className={`turn-actions-popup-layer ${activePanel ? `is-${activePanel}` : "is-decision"} ${hasLiveDebt ? "has-live-debt" : ""} ${isDebtDebtor && !activePanel ? "is-liquidation" : ""}`}>
+  const popup = popupOpen && (
+        <div className={`turn-actions-popup-layer ${fundingPurchase ? "is-funding" : ""} ${activePanel ? `is-${activePanel}` : "is-decision"} ${hasLiveDebt ? "has-live-debt" : ""} ${isDebtDebtor && !activePanel ? "is-liquidation" : ""}`}>
           <section
             className="turn-actions-popup"
             role="dialog"
+            aria-modal={fundingPurchase ? true : undefined}
             aria-label={activePanel === "properties" ? "Properties" : activePanel === "trade" ? "Trade" : activePanel === "history" ? "Match history" : "Match decision"}
             style={{ background: theme.cardBackground, borderColor: theme.border, color: theme.text }}
           >
@@ -369,18 +372,20 @@ export function GameSidebar({
               )}
               <button
                 type="button"
-                className="turn-actions-popup-close"
-                aria-label="Close panel"
+                className={fundingPurchase ? "purchase-return" : "turn-actions-popup-close"}
+                aria-label={fundingPurchase ? "Return to purchase" : "Close panel"}
                 onClick={() => setPopupOpen(false)}
               >
-                ×
+                {fundingPurchase ? "Return to purchase" : "×"}
               </button>
             </header>
 
             {hasBlockingDecision && isMyTurn && (
               <div className="turn-actions-blocking-notice" role="status">
                 <strong>⏳ {blockingLabel(gameState)}</strong>
-                <span>{jailDecisionForMe
+                <span>{fundingPurchase
+                  ? shortfall ? `Raise £${shortfall.toLocaleString()} more to buy this space.` : "You can now afford this space."
+                  : jailDecisionForMe
                   ? "Choose your Jail outcome on the board when ready. You can still manage assets and trade first."
                   : "Complete the required decision on the board to continue."}</span>
               </div>
@@ -389,7 +394,7 @@ export function GameSidebar({
 
 
 
-            {activePanel && (
+            {activePanel && !fundingPurchase && (
               <div className="turn-actions-detail-header">
                 <strong>
                   {activePanel === "properties"
@@ -496,7 +501,8 @@ export function GameSidebar({
             </div>
           </section>
         </div>
-      )}
-    </>
   );
+  return fundingPurchase && popup
+    ? <ModalPortal onClose={() => setPopupOpen(false)}>{popup}</ModalPortal>
+    : popup;
 }

@@ -562,7 +562,7 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
               {adminTab === "overview" && <section className="account-admin-content-card hgr-game-development" aria-label="Game development status">
                 <header className="account-content-heading">
                   <div><p className="modal-eyebrow">Release readiness</p><h4>Game development status</h4>
-                    <small>Internal QA assessment, not Ranked results. Available does not mean fully developed.</small></div>
+                    <small>Test coverage and owner acceptance are tracked separately.</small></div>
                 </header>
                 <div className="hgr-game-dev-counts">
                   <span><strong>{GAME_CATALOG.length}</strong> Games tracked</span>
@@ -576,13 +576,20 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
                     const record = GAME_DEVELOPMENT[game.id];
                     return <article className="hgr-game-dev-entry" key={game.id}>
                       <img src={game.icon} alt="" />
-                      <div><strong>{game.name}</strong><small>{record.notes}</small></div>
+                      <div><strong>{game.name}</strong><small>{record.notes}</small>
+                        {record.review && <details>
+                          <summary>QA evidence</summary>
+                          <small>{record.review.checked}</small>
+                          <small><time dateTime={record.review.date}>{record.review.date}</time> · <code>{record.review.revision.slice(0, 8)}</code></small>
+                          {record.review.issueIds.length > 0 && <small>Tracked at review · {record.review.issueIds.map(id => "#" + id).join(", ")}</small>}
+                        </details>}
+                      </div>
                       <div className="hgr-game-dev-version"><span>{record.version ? `v${record.version}` : "Not versioned"}</span>
                         <b data-maturity={record.maturity}>{GAME_MATURITY_LABEL[record.maturity]}</b></div>
                     </article>;
                   })}
                 </div>
-                <small>Version numbers are assigned after a game-specific audited baseline. A zero stable count means no completion has been verified, not that every game is unfinished.</small>
+                <small>Assign a game version after its baseline review. Verified stable requires owner acceptance. Issue numbers reflect the review date.</small>
               </section>}
 
               {adminTab === "rooms" && <section className="account-admin-content-card account-rooms-panel"><header className="account-content-heading"><div><p className="modal-eyebrow">Live operations</p><h4>Rooms</h4><small>Room lifecycle stays server-owned. Use individual game rooms for normal controls, or close every live room here when recovery is required.</small></div></header><div className="account-room-summary-card"><span className={`account-room-live-dot ${activeRoomCount ? "is-live" : ""}`} /><div><strong>{activeRoomCount ? `${activeRoomCount} room${activeRoomCount === 1 ? "" : "s"} currently live` : "No rooms are live"}</strong><small>Refresh to re-check the server before using the emergency close action.</small></div></div></section>}

@@ -220,6 +220,7 @@ export function emitGameState(
   }
 
   const room = rooms.get(code);
+  let settlement: Promise<unknown> | undefined;
   if (room) {
     room.updatedAt = Date.now();
     if (!room.betaTournamentTest) recordWorkingSession("mega-board", room.code, room.createdAt, {
@@ -229,13 +230,10 @@ export function emitGameState(
     if (gameState.phase === "finished") {
       // Only server-owned, verified real Mega Board results can settle Guild
       // fixture boards; never accept a client-posted winner or a Beta room.
-      if (!room.betaTournamentTest && getGuildFixtureBoundRoom(code)) {
-        void recordFinishedGuildFixtureBoard(room, gameState).catch((error) =>
-          console.error("[HGR] Guild fixture board result could not be persisted; retry on next verified finish emission:", error));
-      }
-      if (!room.betaTournamentTest && getSoloTournamentBoundRoom(code)) {
-        void recordFinishedSoloTournamentBoard(room, gameState).catch((error) =>
-          console.error("[HGR] Solo tournament board result could not be persisted; retry on next verified finish emission:", error));
+      if (room.gameState === gameState && gameState.winnerId && !room.betaTournamentTest && getGuildFixtureBoundRoom(code)) {
+        settlement = recordFinishedGuildFixtureBoard(room, gameState);
+      } else if (room.gameState === gameState && gameState.winnerId && !room.betaTournamentTest && getSoloTournamentBoundRoom(code)) {
+        settlement = recordFinishedSoloTournamentBoard(room, gameState);
       }
       const surviving = gameState.players.filter((player) => !player.isBankrupt);
       const winner = surviving.length === 1 ? surviving[0]?.name ?? null : null;
@@ -301,8 +299,11 @@ export function emitGameState(
   syncTurnRollDeadline(gameState);
   syncOptionalActionTimer(io, code, gameState);
   captureMegaReplayFrame(gameState);
-  if (room && !room.betaTournamentTest && gameState.phase === "finished" && gameState.winnerId) {
-    void archiveCompletedMegaGame(room).catch(() => console.error("Mega Board replay archive could not be persisted; retry on next finished-state emission."));
+  if (room && room.gameState === gameState && !room.betaTournamentTest && gameState.phase === "finished" && gameState.winnerId) {
+    // Freeze the archive now, then attach the verified board identity after
+    // settlement. Never let a slower receipt race an unlinked history write.
+    void archiveCompletedMegaGame(room, undefined, settlement).catch(() =>
+      console.error("Mega Board replay or tournament receipt could not be persisted. Retry on the next verified finish."));
   }
   queueRoomSave();
 

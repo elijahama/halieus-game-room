@@ -11,6 +11,7 @@
   const POLL_MS = 5 * 60_000;
   let authorised = false;
   let inflight = false;
+  let releaseHint = false;
   let lastChecked = 0;
   let available = null;
   // Acknowledgement is local to this page session, not global release state.
@@ -33,10 +34,11 @@
   async function checkRelease() {
     if (!authorised || inflight) return;
     inflight = true;
+    releaseHint = false;
     lastChecked = Date.now();
     try {
       const response = await fetch("/control/release-availability", {
-        credentials: "include", cache: "no-store",
+        credentials: "include", cache: "no-store", signal: AbortSignal.timeout(40_000),
         headers: { Accept: "application/json" },
       });
       if (!response.ok) throw new Error("Release check unavailable");
@@ -48,13 +50,18 @@
           !/^\d+\.\d+\.\d+[a-z]?$/.test(release.installedVersion) ||
           typeof release.candidateFingerprint !== "string" ||
           !release.candidateFingerprint.startsWith("hgr-" + release.candidateVersion + "-") ||
-          !/[a-f0-9]{16}$/.test(release.candidateFingerprint)) {
+          !/^[a-f0-9]{16}$/.test(release.candidateFingerprint.slice(("hgr-" + release.candidateVersion + "-").length))) {
         available = null;
       } else {
         available = release;
       }
     } catch { available = null; }
-    finally { inflight = false; render(); }
+    finally {
+      inflight = false;
+      render();
+      // Coalesce push hints that arrived while reading an earlier response.
+      if (releaseHint && document.visibilityState === "visible") void checkRelease();
+    }
   }
   review.addEventListener("click", () => {
     acknowledge();
@@ -72,8 +79,16 @@
     authorised = true;
     void checkRelease();
   });
+  navigator.serviceWorker?.addEventListener("message", event => {
+    if (!authorised || event.data?.type !== "hgr-control-release-check" || !event.source?.scriptURL) return;
+    const source = new URL(event.source.scriptURL);
+    if (source.origin !== location.origin || source.pathname !== "/control/sw.js") return;
+    // Re-read from the role-gated server, never trust a push as a greenlight.
+    releaseHint = true;
+    if (document.visibilityState === "visible") void checkRelease();
+  });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && Date.now() - lastChecked > 60_000)
+    if (document.visibilityState === "visible" && (releaseHint || Date.now() - lastChecked > 60_000))
       void checkRelease();
   });
   window.setInterval(() => {
