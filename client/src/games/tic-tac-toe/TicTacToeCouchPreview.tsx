@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import type { BoardSize } from "../../../../shared/games/tic-tac-toe/rules";
 import type { TicTacToeCouchResponse, TicTacToeCouchSnapshot } from "../../../../shared/games/tic-tac-toe/couchTypes";
 import { CouchPairingPanel } from "../../platform/components/CouchPairingPanel";
 import { socket } from "../../platform/network/sockets";
@@ -15,7 +14,6 @@ export function TicTacToeCouchPreview({accountId,initialGuestCode="",onClose}:{a
  const key="hgr-ttt-couch-recovery:"+accountId;
  const [recovery,setRecovery]=useState<Recovery|null>(()=>readRecovery(key));
  const [state,setState]=useState<TicTacToeCouchSnapshot|null>(null);
- const [size,setSize]=useState<BoardSize>(3);
  const [busy,setBusy]=useState(false);
  const [connected,setConnected]=useState(socket.connected);
  const [message,setMessage]=useState("");
@@ -54,17 +52,16 @@ export function TicTacToeCouchPreview({accountId,initialGuestCode="",onClose}:{a
  const winner=state?.state?.winner;
  const turn=state?.state?.next;
  const canMove=connected&&!busy&&state?.phase==="playing"&&state.hostConnected&&!state.consentWithdrawn;
- return <section role="dialog" aria-modal="true" aria-label="Tic-Tac-Toe developer preview" className="pre-game-shell" style={{width:"min(560px,calc(100% - 24px))",maxHeight:"calc(100dvh - 24px)",overflowY:"auto",boxSizing:"border-box"}}>
+ return <section role="dialog" aria-modal="true" aria-label="Tic-Tac-Toe developer preview" className="pre-game-shell hgr-ttt-preview">
   <header><p className="modal-eyebrow">DEVELOPMENT PREVIEW · COUCH CO-OP</p><h2>Tic-Tac-Toe</h2><button type="button" className="button-muted" onClick={onClose}>Back to games</button></header>
   {!state&&!recovery&&<>
-   {!initialGuestCode&&<div className="match-tabs" role="group" aria-label="Board size">{([3,4,5] as BoardSize[]).map(n=><button type="button" key={n} aria-pressed={size===n} className={size===n?"active":""} onClick={()=>setSize(n)}>{n}×{n}</button>)}</div>}
-   <CouchPairingPanel accountId={accountId} game="tic-tac-toe" boardSize={size} bestOf={1} initialGuestCode={initialGuestCode} onPaired={()=>{}} onTicTacToePaired={paired}/>
+   <CouchPairingPanel accountId={accountId} game="tic-tac-toe" bestOf={1} initialGuestCode={initialGuestCode} onPaired={()=>{}} onTicTacToePaired={paired}/>
   </>}
   {!state&&recovery&&<div className="modern-form"><p>Recover your existing shared-screen room.</p><button type="button" className="button-primary" disabled={!connected||busy} onClick={()=>send("recover",recovery,{token:recovery.token})}>Recover room</button><button type="button" className="button-muted" disabled={busy} onClick={()=>{if(window.confirm("Forget the local recovery key? This does not close a live room.")){try{sessionStorage.removeItem(key);}catch{}setRecovery(null);}}}>Forget local key</button></div>}
-  {state&&<div className="modern-form">
+  {state&&<div className="modern-form hgr-ttt-game">
    <div className="halieus-rule-note"><strong>{state.size}×{state.size} · Casual</strong><small>{state.seats.map(p=>p.mark+" · "+p.name).join(" | ")}</small></div>
    <p role="status">{state.consentWithdrawn?"Pairing ended":state.phase==="lobby"?"Ready to start":state.phase==="closed"?"Session closed":state.phase==="finished"?(winner?state.seats.find(p=>p.mark===winner)?.name+" wins":"Draw"):(state.seats.find(p=>p.mark===turn)?.name+"'s turn · "+turn)}</p>
-   {state.state&&<div role="grid" aria-label="Tic-Tac-Toe board" style={{display:"grid",gridTemplateColumns:"repeat("+state.size+",minmax(0,1fr))",gap:6,width:"min(100%,420px)",margin:"0 auto"}}>{state.state.board.map((cell,i)=><button type="button" key={i} aria-label={"Row "+(Math.floor(i/state.size)+1)+", column "+(i%state.size+1)+(cell?", "+cell:", empty")} disabled={!canMove||cell!==null} className="button-outline" onClick={()=>action("move",{index:i})} style={{aspectRatio:"1",minWidth:0,padding:0,fontSize:"clamp(18px,6vw,38px)",fontWeight:700,opacity:cell?1:undefined,outline:state.state?.winningLine.includes(i)?"2px solid currentColor":undefined}}>{cell??""}</button>)}</div>}
+   {state.state&&<div role="grid" aria-label="Tic-Tac-Toe board" className="hgr-ttt-board" style={{gridTemplateColumns:"repeat("+state.size+",minmax(0,1fr))"}}>{state.state.board.map((cell,i)=><button type="button" key={i} aria-label={"Row "+(Math.floor(i/state.size)+1)+", column "+(i%state.size+1)+(cell?", "+cell:", empty")} disabled={!canMove||cell!==null} className="button-outline" onClick={()=>action("move",{index:i})} style={{aspectRatio:"1",minWidth:0,padding:0,fontSize:"clamp(18px,6vw,38px)",fontWeight:700,opacity:cell?1:undefined,outline:state.state?.winningLine.includes(i)?"2px solid currentColor":undefined}}>{cell??""}</button>)}</div>}
    {(state.phase==="lobby"||state.phase==="finished")&&!state.consentWithdrawn&&<button type="button" className="button-primary" disabled={!connected||busy} onClick={()=>action("start")}>{state.phase==="lobby"?"Start match":"Play again"}</button>}
    {!state.consentWithdrawn&&<button type="button" className="button-muted" disabled={!connected||busy} onClick={()=>{if(window.confirm("End the pairing for both accounts?"))action("withdraw");}}>End pairing</button>}
    {state.consentWithdrawn&&<button type="button" className="button-primary" onClick={()=>{setRecovery(null);setState(null);}}>New pairing</button>}

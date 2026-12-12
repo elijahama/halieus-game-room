@@ -47,3 +47,45 @@
 @media (prefers-reduced-motion: reduce) {
   .game-menu-top-layer > .game-menu-modal { animation: none !important; }
 }
+
+/* The capability-gated Couch preview sits directly on the dimmed backdrop.
+ * Give the dialog its own theme surface and keep all scrolling inside it. */
+.halieus-viewport-overlay > .hgr-ttt-preview {
+  box-sizing: border-box; min-width: 0; min-height: 0;
+  width: min(560px, calc(100vw - 32px)) !important;
+  max-width: 100%; padding: 12px;
+  border: 1px solid var(--hgr-border); border-radius: var(--hgr-radius-md);
+  background: var(--hgr-surface); color: var(--hgr-text);
+  box-shadow: var(--hgr-shadow-panel);
+  overflow-wrap: anywhere; scroll-padding-block: 12px;
+}
+.hgr-ttt-preview > header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px; align-items: center;
+}
+.hgr-ttt-preview > header .modal-eyebrow {
+  grid-column: 1 / -1; margin: 0; color: var(--hgr-text-soft) !important;
+}
+.hgr-ttt-preview > header h2 { margin: 0; font-size: 1.1rem; }
+.hgr-ttt-preview > header button { padding: 6px 8px; }
+.hgr-ttt-preview .modern-form { gap: 10px; margin-top: 10px; min-width: 0; }
+.hgr-ttt-preview .halieus-rule-note { display: grid; gap: 4px; min-width: 0; }
+.hgr-ttt-preview .halieus-rule-note small { color: var(--hgr-text-soft); }
+.hgr-ttt-preview .hgr-ttt-game > p { margin: 0; font-weight: 700; }
+.hgr-ttt-preview .hgr-ttt-board {
+  display: grid; gap: 6px; width: min(100%, 420px); margin: 0 auto;
+}
+.hgr-ttt-preview .hgr-ttt-board button { touch-action: manipulation; }
+.hgr-ttt-preview button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.hgr-ttt-preview .match-tabs button.active:disabled {
+  border: 2px solid var(--hgr-brand) !important; opacity: 1;
+}
+@media (min-width: 620px) and (max-height: 560px) {
+  .halieus-viewport-overlay > .hgr-ttt-preview:has(.hgr-ttt-board) {
+    display: grid; width: min(760px, calc(100vw - 32px)) !important;
+    grid-template-columns: minmax(0, 1fr) clamp(244px, calc(100dvh - 68px), 420px);
+    align-items: center; align-content: safe center; gap: 8px 14px;
+  }
+  .hgr-ttt-preview:has(.hgr-ttt-board) .hgr-ttt-game { display: contents; }
+  .hgr-ttt-preview .hgr-ttt-board { grid-column: 2; grid-row: 1 / span 6; }
+}
