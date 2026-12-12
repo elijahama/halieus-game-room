@@ -32,22 +32,24 @@ function reviewed(checked: string, notes: string, issueIds: readonly number[] = 
   maturity: GameMaturity = "unassessed"): GameDevelopmentRecord {
   return {
     ...UNASSESSED, maturity, notes,
-    review: {date: "2026-12-12", revision: "e66807fd528bec16cfc208269b1c2eabb1555b0a", checked, issueIds},
+    review: {date: "2026-12-12", revision: "c2324f83cdf1aa4d20ed660fbe566e77ab7f5a4e", checked, issueIds},
   };
 }
 
 /** Every supported game has one explicit, independently reviewable entry. */
 export const GAME_DEVELOPMENT: Record<GameId, GameDevelopmentRecord> = {
-  "mega-board": reviewed("Tile labels, purchases, token groups and tournament downloads.",
-    "Check tiny targets, all palettes and complete tournament finals.", [218, 281, 199, 153]),
+  "mega-board": reviewed("Tile labels, purchases, token groups and tournament replays.",
+    "Check tiny targets, all palettes and human tournament finals.", [218, 281, 199, 153]),
   poker: reviewed("Eight seats, side pots, private hands and raise limits.",
     "Check touch and keyboard play across a full table."),
-  blackjack: reviewed("Gallery and shared controls.", "Check dealer cards and the full round on a phone."),
-  whot: reviewed("Gallery and shared controls.", "Review hand privacy, turn order and the end screen."),
+  blackjack: reviewed("Seat access, hidden cards, actions and settled stakes.",
+    "Check scrolling and live dealing on a phone."),
+  whot: reviewed("Private hands, draw and play, results and host rematch.",
+    "Check a last-card win with a full table."),
   ludo: reviewed("Isolated two to four seat Couch engine and separate histories.",
     "Connect pairing and verify recovery before enabling Couch play."),
-  "hidden-dictator": reviewed("Gallery and shared controls.",
-    "Verify private roles, voting and end results with a full group.", [], "beta"),
+  "hidden-dictator": reviewed("Hidden roles, votes, policy choices and recovery.",
+    "Check voting and results with a full group on phones.", [], "beta"),
   "connect-four": reviewed("Couch pairing, rematches and history recovery.",
     "Confirm consent and reconnection across physical devices.", [191]),
   "word-game": reviewed("Waiting room with enlarged text.", "Check keyboard reach and guess feedback."),
