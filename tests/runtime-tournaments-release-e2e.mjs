@@ -71,6 +71,13 @@ async function room(home,away){
 }
 async function finish(board,homeWins){
  await ack(board.a,"game:start",{code:board.code});
+ // Tournament seats use normal Mega Board economics. Their private practice
+ // save slots must never be available to rewind an official board.
+ for(const event of ["game:saves-list","game:save-slot","game:restore-slot"]){
+  const reply=await board.a.timeout(5000).emitWithAck(event,{code:board.code,slot:"slot-1"});
+  assert.equal(reply.ok,false,event+" must be unavailable on a bound board");
+  assert.match(reply.reason,/tournament|fixture/i);
+ }
  await ack(homeWins?board.b:board.a,"game:forfeit",{code:board.code});
  board.winner=homeWins?board.a:board.b;
 }

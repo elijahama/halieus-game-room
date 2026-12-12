@@ -65,6 +65,19 @@ try {
   assert.equal(result.ok,true,result.reason);
   assert.equal(room.gameState.players[0].cash,777);
   assert.equal(room.gameState.turnRollDeadlinePlayerId,host.id);
+  // A slot read yields. Replacing the live room under the same public code
+  // during that read must invalidate the pending host request.
+  const handlers = new Map();
+  registerMegaSavedGameHandlers(io, {id: host.id, connected:true, use(){}, on:(name,fn)=>handlers.set(name,fn)});
+  const pending = new Promise(done => handlers.get("game:restore-slot")({code:room.code,slot:"slot-1"}, done));
+  const replacement={...room,gameState:structuredClone(room.gameState)};
+  replacement.gameState.players[0].cash=222;
+  rooms.set(room.code,replacement);
+  const stale=await pending;
+  assert.equal(stale.ok,false);
+  assert.match(stale.reason,/room changed/i);
+  assert.equal(rooms.get(room.code).gameState.players[0].cash,222);
+  rooms.set(room.code,room);
   room.ranked=true;
   result=await request(host,"game:save-slot",{code:"SOCK34",slot:"slot-2"});
   assert.equal(result.ok,false,"Ranked save and rollback blocked");

@@ -81,7 +81,10 @@ export function registerMegaSavedGameHandlers(io: Server, socket: Socket): void 
     try {
       const room = ownedRoom(socket, payload);
       if (!isSaveSlot(payload.slot)) throw new Error("Choose a valid save slot.");
-      await restoreSaveSlot(room, payload.slot);
+      await restoreSaveSlot(room, payload.slot, () =>
+        socket.connected && rooms.get(room.code) === room &&
+        room.players.some(player => player.id === socket.id && player.isHost && !player.hasLeft && player.isConnected)
+      );
       emitGameState(io, room.code, room.gameState!);
       await flushRoomSave();
       acknowledge({ ok: true });
