@@ -14,7 +14,7 @@ onCreateRoom={()=>{window.createdRoom=true;}} onOpenRoom={(room,intent)=>{window
 onOpenGuilds={()=>{window.openedGuilds=true;}}/>);window.showSolo(4);`;
 const built=await build({stdin:{contents:source,loader:"tsx",resolveDir:root},bundle:true,write:false,format:"iife",jsx:"automatic",
   loader:{".css":"empty"},define:{"import.meta.env.VITE_SERVER_URL":'""'},logLevel:"silent"});
-const css=(await Promise.all(["index.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css","platform/components/SoloTournamentPanel.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
+const css=(await Promise.all(["index.css","platform/components/TournamentStandings.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css","platform/components/SoloTournamentPanel.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
 const browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
 try {
   for(const width of [390,820,1440]) {
@@ -88,6 +88,20 @@ try {
     await page.getByRole("button",{name:"Join tournament",exact:true}).click();
     await page.getByRole("alert").filter({hasText:"This Solo bracket is full."}).waitFor();
     assert.equal(await page.locator(".hgr-solo-match").count(),7,"failed invitation preserves current bracket");
+    const matchList=rows[0].matches;
+    for(let i=0;i<6;i++){
+      const plan=soloMatchPlan(rows[0].format,rows[0].entrantAccountIds,matchList);
+      const next=plan.find(m=>m.homeAccountId && !matchList.some(old=>old.id===m.id && old.status==="completed"));
+      Object.assign(matchList.find(row=>row.id===next.id),next,{status:"completed",winnerAccountId:next.homeAccountId});
+    }
+    Object.assign(matchList.at(-1),{status:"not-required"});
+    Object.assign(rows[0],{status:"completed",championAccountId:"A"});
+    await page.getByRole("button",{name:"Refresh tournaments"}).click();
+    await page.getByText("Standings · 6 results").press("Enter");
+    const table=page.getByRole("list",{name:"Solo standings"});
+    await table.getByText("Champion",{exact:true}).waitFor();
+    assert.equal(await table.getByText("Eliminated",{exact:true}).count(),3);
+    await table.getByText("3 wins · 0 losses",{exact:true}).waitFor();
     for(const scale of [1,2]) {
       await page.addStyleTag({content:`html{font-size:${scale*100}%}`});
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);

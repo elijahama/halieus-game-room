@@ -419,7 +419,7 @@ export function registerGuildRoutes(app: Express, resolveAccount: GuildAuthResol
   const competitionGuildLookup = (guildId: string) => {
     const guild = store.guilds.find((item) => item.id === guildId);
     return guild ? {
-      id: guild.id,
+      id: guild.id, name: guild.name,
       memberIds: guild.members.map((member) => member.accountId),
       managerIds: guild.members.filter((member) => member.role === "owner" || member.role === "admin").map((member) => member.accountId),
     } : null;

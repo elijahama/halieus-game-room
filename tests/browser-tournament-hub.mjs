@@ -22,7 +22,7 @@ const source = `
 const built = await build({stdin:{contents:source, loader:"tsx", resolveDir:root}, bundle:true,
   write:false, format:"iife", jsx:"automatic", loader:{".css":"empty"},
   define:{"import.meta.env.VITE_SERVER_URL":'""'}, logLevel:"silent"});
-const css = (await Promise.all(["index.css","styles/hgr-design-v1.css","styles/hgr-part17.css",
+const css = (await Promise.all(["index.css","platform/components/TournamentStandings.css","styles/hgr-design-v1.css","styles/hgr-part17.css",
   "styles/hgr-4.5.1.css","platform/components/SoloTournamentPanel.css","platform/components/TournamentHub.css"]
   .map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
 const guild = {id:"A",name:"LongGuildName".repeat(5),canManage:true,

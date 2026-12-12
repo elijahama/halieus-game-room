@@ -45,3 +45,21 @@ export const ELIMINATION_MATCH_LABELS: Record<EliminationMatchId, string> = {
   "winners-final": "Winners final", "losers-1": "Losers round 1",
   "losers-final": "Losers final", "grand-final": "Grand Final", "reset-final": "Grand Final reset",
 };
+
+// A Guild fixture counts once, including when its two boards required a decider.
+// Keep seed order. No rating formula or tie-breaking rule belongs in this view.
+export function bracketRecords(entrants: string[], matches: EliminationMatch[]) {
+  const records = new Map(entrants.map(id => [id, { id, wins: 0, losses: 0 }]));
+  const counted = new Set<EliminationMatchId>();
+  for (const { id, status, homeId, awayId, winnerId } of matches) {
+    if (status !== "completed" || counted.has(id) || !homeId || !awayId || homeId === awayId ||
+        (winnerId !== homeId && winnerId !== awayId)) continue;
+    const winner = records.get(winnerId);
+    const loser = records.get(winnerId === homeId ? awayId : homeId);
+    if (!winner || !loser) continue;
+    counted.add(id);
+    winner.wins++;
+    loser.losses++;
+  }
+  return Array.from(records.values());
+}

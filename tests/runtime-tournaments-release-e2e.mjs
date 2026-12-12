@@ -249,6 +249,9 @@ try{
   const host=guilds[0];let t=(await post("/guild-tournaments",host.lead,{guildId:host.id,name:"Release "+format,format})).tournament;
   for(const g of guilds.slice(1))await post("/guild-tournaments/"+t.id+"/register",g.lead,{guildId:g.id});
   t=(await post("/guild-tournaments/"+t.id+"/start",host.lead)).tournament;
+  const visible=(await api("/guild-tournaments",host.lead)).json;
+  assert.deepEqual(new Set(Object.values(visible.names)),new Set(guilds.map((_,i)=>"Release Guild "+i)));
+  assert.deepEqual((await api("/guild-tournaments",owner)).json.names,{},"Unrelated accounts receive no Guild names");
   const get=async()=>(await api("/guild-tournaments",host.lead)).json.tournaments.find(x=>x.id===t.id);
   let matches=0,deciders=0;
   while(t.status!=="completed"){

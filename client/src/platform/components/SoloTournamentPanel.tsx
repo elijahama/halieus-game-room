@@ -3,6 +3,7 @@ import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-ga
 import type { HalieusAccountSummary } from "../../../../shared/platform/accounts";
 import { SOLO_MATCH_LABELS, type SoloTournament, type SoloTournamentFormat } from "../../../../shared/platform/soloTournaments";
 import { accountApi } from "../accounts/api";
+import { TournamentStandings } from "./TournamentStandings";
 import "./SoloTournamentPanel.css";
 
 interface Props {
@@ -147,6 +148,7 @@ export function SoloTournamentPanel({ account, liveRooms, onCreateRoom, onOpenRo
             onClick={()=>{if(window.confirm("Cancel this unplayed tournament?"))void submit(base+"/cancel",{},"Tournament cancelled.");}}>Cancel tournament</button>}
         </div>
         {t.championAccountId && <p className="hgr-solo-champion" role="status">Champion: {label(t,t.championAccountId)}</p>}
+        <TournamentStandings tournament={t} label={id=>label(t,id)} />
         <div className="hgr-solo-bracket">{t.matches.map(m=>{
           const mine=[m.homeAccountId,m.awayAccountId].includes(account.id);
           const key=t.id+":"+m.id;

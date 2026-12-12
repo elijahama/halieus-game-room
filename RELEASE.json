@@ -1,10 +1,10 @@
 {
   "product": "Halieus Game Room",
   "version": "4.9.2",
-  "fingerprint": "hgr-4.9.2-18f74cee6abbe82b",
+  "fingerprint": "hgr-4.9.2-fede5fe4002dbf25",
   "algorithm": "sha256",
-  "sourceHash": "18f74cee6abbe82b685e8d2907dfd1931cf1e7b5e712099ae30bfd7294625461",
-  "integrityFileCount": 684,
+  "sourceHash": "fede5fe4002dbf250865328283bcbdfdadf5343fe3e2934a2070f096dbfb47d7",
+  "integrityFileCount": 686,
   "integrityFiles": [
     ".github/workflows/pull-request-validation.yml",
     ".github/workflows/release-identity.yml",
@@ -280,6 +280,8 @@
     "client/src/platform/components/ThemeButton.tsx",
     "client/src/platform/components/TournamentHub.css",
     "client/src/platform/components/TournamentHub.tsx",
+    "client/src/platform/components/TournamentStandings.css",
+    "client/src/platform/components/TournamentStandings.tsx",
     "client/src/platform/components/admin-feedback-notice.css",
     "client/src/platform/components/card-room-layout.css",
     "client/src/platform/components/gameInviteNotifications.ts",

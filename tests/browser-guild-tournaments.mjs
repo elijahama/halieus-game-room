@@ -15,7 +15,7 @@ return <><GuildTournamentBracketPanel account={account} guild={guild}/>{f&&<Guil
 createRoot(document.getElementById("root")).render(<App/>);`;
 const built=await build({stdin:{contents:source,loader:"tsx",resolveDir:root},bundle:true,write:false,format:"iife",jsx:"automatic",
   loader:{".css":"empty"},define:{"import.meta.env.VITE_SERVER_URL":'""'},logLevel:"silent"});
-const css=(await Promise.all(["index.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
+const css=(await Promise.all(["index.css","platform/components/TournamentStandings.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
 const browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
 try{
   for(const width of [390,820,1440])for(const theme of ["light","dark"]){
@@ -24,7 +24,7 @@ try{
     let rows=[],fixture={id:"fixture-one",homeGuildId:"A",awayGuildId:"D",homeLineups:[["A1"],["A2"]],awayLineups:[["D1"],["D2"]],status:"completed",homeBoardWins:1,awayBoardWins:1,tiebreaker:{homeAccountId:null,awayAccountId:"D2",board:null,result:null}};
     await page.route("http://hgr.test/**",r=>r.fulfill({contentType:"text/html",body:'<html><body style="margin:0;background:#101827;color:#eef4ff;font-family:Arial"><div id="root" style="padding:16px;box-sizing:border-box;min-width:0"></div></body></html>'}));
     await page.route("**/guild-tournaments**",async route=>{
-      const req=route.request();if(req.method()==="GET")return route.fulfill({json:{ok:true,tournaments:rows}});
+      const req=route.request();if(req.method()==="GET")return route.fulfill({json:{ok:true,tournaments:rows,names:{D:"LongGuildName".repeat(3)}}});
       const url=new URL(req.url()).pathname,body=JSON.parse(req.postData()||"{}");posts.push({url,body});
       if(url==="/guild-tournaments")rows=[{id:"guild-cup",name:body.name,format:body.format,hostGuildId:"A",entrants:["A","B","C","D"],status:"registration",matches:[]}];
       else if(url.endsWith("/start")){rows[0].status="active";rows[0].startedAt=2;rows[0].matches=eliminationMatchPlan(true,rows[0].entrants,[]).map(m=>({id:m.id,round:m.round,homeGuildId:m.homeId,awayGuildId:m.awayId,status:m.homeId?"ready":"awaiting-teams",fixtureId:null,winnerGuildId:null}));}
@@ -70,6 +70,18 @@ try{
     assert.deepEqual(await page.evaluate(()=>window.openedRoom),{code:"DECIDE1",intent:"join"});
     await decide.getByRole("button",{name:"Watch deciding game"}).click();
     assert.deepEqual(await page.evaluate(()=>window.openedRoom),{code:"DECIDE1",intent:"watch"});
+    const match=rows[0].matches[0];
+    Object.assign(match,{status:"tied",fixtureId:fixture.id});
+    const refresh=async()=>{await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith("/guild-tournaments")),
+      page.getByRole("button",{name:"Refresh brackets"}).click()
+    ]);};
+    await refresh();
+    await page.getByText("1–1 split: deciding third game required",{exact:true}).waitFor();
+    await page.getByText("Standings · 0 results").press("Enter");
+    const table=page.getByRole("list",{name:"Guild standings"});
+    await table.getByText("LongGuildName".repeat(3),{exact:true}).waitFor();
+    assert.equal(await table.getByText("0 wins · 0 losses").count(),4,"Unresolved decider never advances the record");
     for(const scale of [1,2]){
       await page.addStyleTag({content:"html{font-size:"+(scale*100)+"%}"});
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
@@ -79,6 +91,12 @@ try{
     if(width===390 && theme==="light"){await mkdir(resolve(root,"../review-screenshots"),{recursive:true});await page.addStyleTag({content:"html{font-size:100%}"});await page.screenshot({path:resolve(root,"../review-screenshots/guild-390.png"),fullPage:true});}
     fixture.tiebreaker.result={winnerGuildId:"A"};await page.evaluate(()=>window.reloadFixture());
     await decide.getByText("Your Guild won the decider.",{exact:true}).waitFor();
+    Object.assign(match,{status:"completed",winnerGuildId:"A"});
+    await refresh();
+    await table.getByText("1 win · 0 losses",{exact:true}).waitFor();
+    await table.getByText("0 wins · 1 loss",{exact:true}).waitFor();
+    await page.getByText("Standings · 1 result",{exact:true}).waitFor();
+    assert.equal(await table.getByText("In contention").count(),4);
     assert.deepEqual(errors,[]);console.log("PASS Guild UI "+width+"px "+theme+": double bracket, original nominees, retry feedback, locked room, return/watch, decider result and 100–200% text");await page.close();
   }
 }finally{await browser.close();}

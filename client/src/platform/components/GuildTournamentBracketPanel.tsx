@@ -4,17 +4,14 @@ import type { HalieusAccountSummary } from "../../../../shared/platform/accounts
 import type { HalieusGuildDetail } from "../../../../shared/platform/guilds";
 import type { HgrGuildFixture } from "../../../../shared/platform/guildFixtures";
 import type { HgrGuildTournament, HgrGuildTournamentMatch } from "../../../../shared/platform/guildTournaments";
+import { TournamentStandings } from "./TournamentStandings";
 import { accountApi } from "../accounts/api";
 
-type TournamentList = { ok: true; tournaments: HgrGuildTournament[] };
+type TournamentList = { ok: true; tournaments: HgrGuildTournament[]; names?: Record<string,string> };
 type FixtureList = { ok: true; fixtures: HgrGuildFixture[] };
 type TournamentResponse = { ok: true; tournament: HgrGuildTournament };
 interface Props { account: HalieusAccountSummary; guild: HalieusGuildDetail }
 
-function guildLabel(id: string | null, mine: string) {
-  if (!id) return "Awaiting earlier result";
-  return id === mine ? "Your Guild" : "Guild " + id.slice(0, 8);
-}
 function matchStatus(row: HgrGuildTournamentMatch) {
   switch (row.status) {
     case "awaiting-teams": return "Awaiting earlier results";
@@ -30,6 +27,9 @@ function matchStatus(row: HgrGuildTournamentMatch) {
  * These buttons never submit a winner, rating, points or simulated game result. */
 export function GuildTournamentBracketPanel({ account, guild }: Props) {
   const [tournaments, setTournaments] = useState<HgrGuildTournament[]>([]);
+  const [names, setNames] = useState<Record<string,string>>({});
+  const guildLabel = (id: string | null) => !id ? "Awaiting earlier result" :
+    id === guild.id ? "Your Guild" : names[id] ?? "Guild " + id.slice(0, 8);
   const [fixtures, setFixtures] = useState<HgrGuildFixture[]>([]);
   const [title, setTitle] = useState("");
   const [format,setFormat]=useState<HgrGuildTournament["format"]>("four-guild-knockout");
@@ -46,6 +46,7 @@ export function GuildTournamentBracketPanel({ account, guild }: Props) {
         accountApi<FixtureList>("/guild-fixtures"),
       ]);
       setTournaments(a.tournaments);
+      setNames(a.names ?? {});
       setFixtures(b.fixtures);
       setError("");
     } catch (caught) {
@@ -72,7 +73,7 @@ export function GuildTournamentBracketPanel({ account, guild }: Props) {
   const myTournaments = tournaments.filter(row => row.entrants.includes(guild.id));
   return <section className="halieus-guild-fixture-list" aria-label="Mega Board Guild tournaments">
     <header className="halieus-guild-fixture-heading">
-      <div><small>TOURNAMENT MODE · 4.8 PREVIEW</small><h3>Guild tournaments</h3>
+      <div><small>TOURNAMENT MODE · GUILDS</small><h3>Guild tournaments</h3>
         <p>Four Guilds compete through real Mega Board fixtures. A 1–1 split goes to a deciding third game.</p>
       </div>
       <button type="button" className="button-outline" onClick={() => void refresh()} disabled={busy}>Refresh brackets</button>
@@ -128,6 +129,7 @@ export function GuildTournamentBracketPanel({ account, guild }: Props) {
             onClick={() => void submit("/guild-tournaments/" + tournament.id + "/cancel", {},
               "Unstarted tournament cancelled.")}>Cancel registration</button>
         </>}
+        <TournamentStandings tournament={tournament} label={guildLabel} />
         {tournament.matches.map(match => {
           const matchKey = tournament.id + ":" + match.id;
           const eligible = guild.canManage && tournament.status === "active" &&
@@ -139,13 +141,13 @@ export function GuildTournamentBracketPanel({ account, guild }: Props) {
             ((fixture.homeGuildId === match.homeGuildId && fixture.awayGuildId === match.awayGuildId) ||
              (fixture.homeGuildId === match.awayGuildId && fixture.awayGuildId === match.homeGuildId)));
           return <section key={match.id} aria-label={MATCH_LABELS[match.id]} className="halieus-guild-fixture-board">
-            <strong>{MATCH_LABELS[match.id]}: {guildLabel(match.homeGuildId, guild.id)} vs {guildLabel(match.awayGuildId, guild.id)}</strong>
-            <span>{matchStatus(match)}{match.winnerGuildId ? " · " + guildLabel(match.winnerGuildId, guild.id) + " advances" : ""}</span>
+            <strong>{MATCH_LABELS[match.id]}: {guildLabel(match.homeGuildId)} vs {guildLabel(match.awayGuildId)}</strong>
+            <span>{matchStatus(match)}{match.winnerGuildId ? " · " + guildLabel(match.winnerGuildId) + " won" : ""}</span>
             {match.fixtureId && <small>Verified fixture ID: <code>{match.fixtureId.slice(0, 12)}</code></small>}
             {eligible && <form className="halieus-guild-fixture-form" onSubmit={event => {
               event.preventDefault();
               const chosen = selectedFixtures[matchKey];
-              if (chosen) void submit("/guild-tournaments/" + tournament.id + "/matches/" + match.id + "/link",
+              if (candidates.some(f => f.id === chosen)) void submit("/guild-tournaments/" + tournament.id + "/matches/" + match.id + "/link",
                 { fixtureId: chosen }, "Two-board fixture linked. The bracket will advance only from its verified final result.");
             }}>
               <label>Connect an existing approved two-board Guild fixture
@@ -155,16 +157,16 @@ export function GuildTournamentBracketPanel({ account, guild }: Props) {
                   {candidates.map(f => <option key={f.id} value={f.id}>{f.id.slice(0, 8)} · {f.status}</option>)}
                 </select>
               </label>
-              <button type="submit" className="button-outline" disabled={busy || !selectedFixtures[matchKey]}>Attach real fixture</button>
+              <button type="submit" className="button-outline" disabled={busy || !candidates.some(f => f.id === selectedFixtures[matchKey])}>Attach real fixture</button>
               {candidates.length === 0 && <small>Create and approve a normal two-board Guild fixture below first. Both games must be played normally.</small>}
             </form>}
           </section>;
         })}
         {tournament.championGuildId && <p role="status" className="halieus-guild-fixture-score">
-          Champion: <strong>{guildLabel(tournament.championGuildId, guild.id)}</strong> · Verified from real game receipts
+          Champion: <strong>{guildLabel(tournament.championGuildId)}</strong> · Verified from real game receipts
         </p>}
       </article>;
     })}
-    <p className="halieus-guild-fixture-disclaimer">Double elimination includes a losers bracket. If its winner wins the Grand Final, both finalists play a fresh reset fixture. A 1–1 fixture requires the nominated third game. Tournament and Ranked scores remain separate; tournament ratings come later.</p>
+    <p className="halieus-guild-fixture-disclaimer">Double elimination includes a losers bracket. If its winner wins the Grand Final, both finalists play a fresh reset fixture. A 1–1 fixture requires the nominated third game. These standings count verified fixtures separately from Ranked play.</p>
   </section>;
 }
