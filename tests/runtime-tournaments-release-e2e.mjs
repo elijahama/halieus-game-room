@@ -18,6 +18,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let server, log="", roomSequence=0;
 async function start(flag){
  const env={...process.env,PORT:String(port),SERVE_CLIENT:"false",HALIEUS_DATA_DIR:data,
+  HALIEUS_ACCOUNT_DATA_DIR:join(data,"accounts"),MEGA_MONOPOLY_DATA_DIR:join(data,"mega-board"),
   ROOM_SAVE_PATH:join(data,"rooms.json"),HALIEUS_OWNER_BOOTSTRAP_FILE:codeFile};
  delete env.HGR_SOLO_TOURNAMENT_ALPHA;
  if(flag!==undefined)env.HGR_SOLO_TOURNAMENT_ALPHA=flag;

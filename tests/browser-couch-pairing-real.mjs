@@ -10,7 +10,7 @@ import { chromium } from "playwright";
 const root=resolve(import.meta.dirname,".."),data=await mkdtemp(join(tmpdir(),"hgr-couch-browser-"));
 const port=await new Promise((ok,fail)=>{const s=createServer();s.once("error",fail);s.listen(0,"127.0.0.1",()=>{const n=s.address().port;s.close(()=>ok(n));});});
 const base="http://127.0.0.1:"+port;
-const child=spawn(process.execPath,["--import","tsx",resolve(root,"server/src/index.ts")],{cwd:resolve(root,"server"),env:{...process.env,PORT:String(port),HALIEUS_DATA_DIR:data,HALIEUS_OWNER_BOOTSTRAP_FILE:join(data,"bootstrap.txt"),HGR_COUCH_COOP_PILOT:"1",HGR_TIC_TAC_TOE_COUCH_DEV:"1"},stdio:"pipe"});
+const child=spawn(process.execPath,["--import","tsx",resolve(root,"server/src/index.ts")],{cwd:resolve(root,"server"),env:{...process.env,PORT:String(port),HALIEUS_DATA_DIR:data,HALIEUS_ACCOUNT_DATA_DIR:resolve(data,"accounts"),MEGA_MONOPOLY_DATA_DIR:resolve(data,"mega-board"),ROOM_SAVE_PATH:resolve(data,"rooms.json"),HALIEUS_OWNER_BOOTSTRAP_FILE:join(data,"bootstrap.txt"),HGR_COUCH_COOP_PILOT:"1",HGR_TIC_TAC_TOE_COUCH_DEV:"1"},windowsHide:true,stdio:"pipe"});
 let output="",browser;child.stdout.on("data",d=>output+=d);child.stderr.on("data",d=>output+=d);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function post(path,body,cookie){
