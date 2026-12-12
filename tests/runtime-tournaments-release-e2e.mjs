@@ -69,7 +69,7 @@ async function room(home,away){
  const joined=await ack(b,"game:join",{code,playerName:away.name});
  return {code,a,b,home,away,awayToken:joined.reconnectToken};
 }
-async function finish(board,homeWins){
+async function startOfficialBoard(board){
  await ack(board.a,"game:start",{code:board.code});
  // Tournament seats use normal Mega Board economics. Their private practice
  // save slots must never be available to rewind an official board.
@@ -78,11 +78,14 @@ async function finish(board,homeWins){
   assert.equal(reply.ok,false,event+" must be unavailable on a bound board");
   assert.match(reply.reason,/tournament|fixture/i);
  }
+}
+async function finish(board,homeWins){
+ await startOfficialBoard(board);
  await ack(homeWins?board.b:board.a,"game:forfeit",{code:board.code});
  board.winner=homeWins?board.a:board.b;
 }
 async function finishWithDisconnectedWinner(board){
- await ack(board.a,"game:start",{code:board.code});
+ await startOfficialBoard(board);
  const oldId=board.b.id;
  const offline=new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>{board.a.off("lobby:updated",observe);reject(Error("Disconnected seat not reported"));},5000);
@@ -105,6 +108,40 @@ async function recoverFinishedWinner(board){
  assert.equal(recovered.state.winnerId,board.b.id,"Winner identity remaps without changing outcome");
  assert.equal(recovered.room.players.filter(p=>p.isHost).length,1,"Exactly one host after recovery");
  board.winner=board.b;
+}
+// Only use the participant API, never read or modify private ownership files.
+const archived = new Map();
+async function verifyReplay(board, link, outsider) {
+ assert.ok(link.boardMatchId && !archived.has(link.boardMatchId), "Every official board has a distinct identity");
+ const match = await until(async () => {
+  const listing=await api("/game-history?offset=0",board.home);
+  assert.equal(listing.status,200);
+  return listing.json.matches.find(row=>row.tournament?.boardMatchId===link.boardMatchId);
+ },Boolean,"Missing participant replay for "+link.fixtureId);
+ assert.deepEqual(match.tournament,link);
+ const path="/game-history/"+match.id;
+ const [file,report,denied]=await Promise.all([
+  fetch(base+path+"?format=json",{headers:{Cookie:board.away.cookie}}),
+  fetch(base+path+"?format=text",{headers:{Cookie:board.home.cookie}}),
+  api(path+"?format=json",outsider)
+ ]);
+ assert.equal(denied.status,404,"Non-playing administrators have no special replay access");
+ for(const response of [file,report]){
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.match(response.headers.get("content-disposition"),/^attachment;/);
+ }
+ const replay=await file.json(),text=await report.text();
+ assert.deepEqual(replay.tournament,link);
+ assert.equal(replay.track.kind,"mega-board-checkpoints");
+ assert.equal(replay.track.frames.at(-1).phase,"finished");
+ assert.equal(replay.players.filter(p=>p.result==="winner").length,1);
+ assert.ok(text.includes(link.tournamentId) && text.includes(link.fixtureId));
+ const exported=JSON.stringify(replay)+text;
+ for(const secret of [board.home.id,board.away.id,board.awayToken,board.a.id,board.b.id]){
+  if(secret)assert.ok(!exported.includes(secret),"Private player identity leaked in a report");
+ }
+ archived.set(link.boardMatchId,{path,home:board.home,link});
 }
 async function close(board){
  await ack(board.winner,"game:end-room",{code:board.code});
@@ -154,6 +191,8 @@ try{
    t=await until(get,x=>x.matches.find(y=>y.id===m.id).status==="completed","Solo receipt");
    assert.equal(t.matches.find(x=>x.id===m.id).winnerAccountId,homeWins?m.homeAccountId:m.awayAccountId);
    await recoverFinishedWinner(board);
+   const receipt=t.matches.find(x=>x.id===m.id);
+   await verifyReplay(board,{tournamentId:t.id,fixtureId:m.id,boardMatchId:receipt.boardMatchId},owner);
    await close(board);matches++;
   }
   assert.equal(matches,format.includes("double")?7:3);
@@ -198,6 +237,11 @@ try{
    if(tie) await finishWithDisconnectedWinner(boards[1]);
    else await finish(boards[1],homeWins);
    t=await until(get,x=>["completed","tied"].includes(x.matches.find(y=>y.id===m.id).status),"Guild fixture receipt");
+   const stored=(await api("/guild-fixtures",home.lead)).json.fixtures.find(f=>f.id===fixture.id);
+   for(const board of boards){
+    const result=stored.boardResults.find(r=>r.roomCode===board.code);
+    await verifyReplay(board,{tournamentId:t.id,fixtureId:fixture.id,boardMatchId:result.boardMatchId},owner);
+   }
    if(tie){
     await recoverFinishedWinner(boards[1]);
     assert.equal(t.matches.find(x=>x.id===m.id).status,"tied");
@@ -209,7 +253,9 @@ try{
     t=await until(get,x=>x.matches.find(y=>y.id===m.id).status==="completed","Guild third-game receipt");
     const saved=(await api("/guild-fixtures",home.lead)).json.fixtures.find(f=>f.id===fixture.id);
     assert.equal(saved.homeBoardWins,1);assert.equal(saved.awayBoardWins,1);
-    assert.ok(saved.tiebreaker.result);await close(third);deciders++;
+    assert.ok(saved.tiebreaker.result);
+    await verifyReplay(third,{tournamentId:t.id,fixtureId:fixture.id,boardMatchId:saved.tiebreaker.result.boardMatchId},owner);
+    await close(third);deciders++;
    }
    assert.equal(t.matches.find(x=>x.id===m.id).winnerGuildId,homeWins?home.id:away.id);
    for(const board of boards)await close(board);matches++;
@@ -219,6 +265,13 @@ try{
   console.log("PASS full server Guild "+format+": real membership, "+matches+" fixtures, original-player third game and durable champion");
  }
  await stop();await start();
+ assert.equal(archived.size,32);
+ for(const {path,home,link} of archived.values()){
+  const response=await api(path,home);
+  assert.equal(response.status,200);
+  assert.deepEqual(response.json.archive.tournament,link);
+ }
+ console.log("PASS all 32 linked replays, participant JSON and text exports, privacy, restore restrictions and restart");
  const soloReload=(await api("/tournaments/solo",people[0])).json.tournament;
  const guildReload=(await api("/guild-tournaments",people[0])).json.tournaments;
  for(const t of savedSolo){const reloaded=soloReload.find(x=>x.id===t.id);assert.equal(reloaded.championAccountId,t.championAccountId);assert.deepEqual(reloaded.matches,t.matches);}
