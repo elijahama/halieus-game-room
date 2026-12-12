@@ -37,7 +37,13 @@ function persistCouch(room:Room){
     const data={version:1,room:{...rest,players:room.players.map(p=>({...p,reconnectToken:"",isConnected:false})),couch:{hostAccountId:binding.hostAccountId,guestAccountId:binding.guestAccountId,withdrawn:binding.withdrawn,pairingCode:binding.pairingCode,recoveryDigest:binding.recoveryDigest,terminalStatus:binding.terminalStatus??null}}};
     const path=resolve(root,room.code+".json"),temp=path+".tmp",fd=openSync(temp,"w",0o600);
     try{writeFileSync(fd,JSON.stringify(data),"utf8");fsyncSync(fd);}finally{closeSync(fd);}
-    renameSync(temp,path);binding.blocked=false;
+    renameSync(temp,path);
+    // A terminal checkpoint can fail before the first archive attempt. Any
+    // successful retry (including disconnect or recovery) must reconcile it
+    // before a rematch can replace that result.
+    const reconcile = binding.blocked && binding.terminalStatus;
+    binding.blocked=false;
+    if(reconcile)void archiveCouchTerminal(room).catch(error=>console.error("Connect Four recovery archive failed",error));
   }catch(error){binding.blocked=true;console.error("Connect Four Couch checkpoint failed",error);throw new CouchCheckpointError("Room storage unavailable. Reconnect or retry.");}
 }
 function validateCheckpoint(value:unknown):Room{
@@ -110,6 +116,7 @@ export function bindConnectFourCouchRoom(hostSocketId:string, pair:{hostAccountI
   const identity=getProgressionSocketIdentity(hostSocketId);
   if(pair.game!=="connect-four"||!identity||identity.beta||identity.accountId!==pair.hostAccountId||!pair.guestAccountId||pair.hostAccountId===pair.guestAccountId)return null;
   const accountIds=new Set([pair.hostAccountId,pair.guestAccountId]);
+  if([...accountIds].some(id=>getConnectFourCouchReservation(id)))return null;
   if([...rooms.values()].some(room=>room.phase!=="finished"&&(room.players.some(p=>p.id===hostSocketId||accountIds.has(p.progressionIdentity?.accountId??getProgressionSocketIdentity(p.id)?.accountId??""))|| (room.couch&&[room.couch.hostAccountId,room.couch.guestAccountId].some(id=>accountIds.has(id))))))return null;
   const hostName=name(names.host), guestName=name(names.guest);
   if(!hostName||!guestName)return null;
@@ -209,8 +216,10 @@ export function hasConnectFourRecoverySeat(code: string, token: string): boolean
 }
 /** Internal only: unfinished room reservations include disconnected seats. */
 export function hasConnectFourReservedAccount(accountId: string, exceptCode?: string): boolean {
-  const open = [...rooms.values()].filter(room => room.phase !== "finished");
-  return open.some(room => room.code !== exceptCode && roomHasReservedAccount(room.players, accountId));
+  return [...rooms.values()].some(room =>
+    room.code !== exceptCode && (room.phase !== "finished" || room.couch?.blocked) &&
+    roomHasReservedAccount(room.players, accountId)
+  );
 }
 /** Active shared-screen reservations survive transport disconnects. */
 export function getConnectFourCouchReservation(accountId: string): {code:string;hostAccountId:string}|null {
