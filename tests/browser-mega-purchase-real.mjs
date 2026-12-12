@@ -125,6 +125,98 @@ try {
     assert.equal(await page.locator(".purchase-reveal-panel button").count(), 0, mode);
     await page.close();
   }
+  const ownableNames = BOARD_SPACES.filter(isOwnableBoardSpace).map(space => space.name);
+  for (const [width, height] of [[320,568], [390,844], [820,1180], [1440,900]]) {
+    const state = match();
+    Object.assign(state, { pendingPurchase: null, turnPhase: "roll", pendingJailMove: { playerId: "p3", diceTotal: 3 } });
+    state.players.forEach((player, index) => Object.assign(player, {
+      position: index === 0 ? 0 : index <= 3 ? 13 : 6, inJail: index === 1, jailTurns: index === 1 ? 2 : 0,
+      isConnected: index !== 4, isAi: index === 5, autopilotEnabled: index === 6, isBankrupt: index === 7,
+    }));
+    Object.assign(state.propertyDevelopments, { 1:4, 15:4, 27:4, 40:4, 48:5, 49:6 });
+    const page = await mount({width,height}, state);
+    try {
+      if (width === 1440) await page.addStyleTag({content:".board-grid { zoom:1.25 }"});
+      const jail = page.locator('.board-occupancy-counter[data-zone="jail"]');
+      const station = page.locator('.board-occupancy-counter[data-zone="space"]');
+      await jail.waitFor();
+      // Measure after the board layout and the initial token positioning transition.
+      await page.evaluate(() => Promise.all(document.querySelector(".animated-token-layer")
+        .getAnimations({subtree:true}).filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {}))));
+      const measurements = await page.evaluate(() => {
+        const failures = [], names = [], compact = [];
+        const intersects = (a,b) => Math.min(a.right,b.right) > Math.max(a.left,b.left) + 1 &&
+          Math.min(a.bottom,b.bottom) > Math.max(a.top,b.top) + 1;
+        const outside = (a,b) => a.left < b.left - 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1 || a.right > b.right + 1;
+        for (const tile of document.querySelectorAll(".board-space:has(> .asset-class-strip)")) {
+          const name = tile.querySelector(".board-space-name"), price = tile.querySelector(".board-space-price");
+          const strip = tile.querySelector(".asset-class-strip").getBoundingClientRect();
+          names.push(name.textContent);
+          compact.push(name.dataset.compactName);
+          if (name.textContent !== tile.dataset.spaceName || !tile.getAttribute("aria-label").includes(name.textContent)) failures.push("Name " + name.textContent);
+          for (const item of [name,price]) {
+            const rect = item.getBoundingClientRect();
+            if (rect.height <= 0 || rect.width <= 0 || outside(rect,tile.getBoundingClientRect()) || intersects(rect,strip) ||
+              item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1) failures.push("Fit " + name.textContent);
+          }
+          if (intersects(name.getBoundingClientRect(), price.getBoundingClientRect())) failures.push("Price " + name.textContent);
+          for (const piece of tile.querySelectorAll(".development-piece,.depot-marker")) {
+            if (outside(piece.getBoundingClientRect(), strip)) failures.push("Development " + name.textContent);
+          }
+        }
+        const tokens = [...document.querySelectorAll(".animated-board-token,.board-occupancy-counter")].map(token => token.getBoundingClientRect());
+        for (let i = 0; i < tokens.length; i++) {
+          if (outside(tokens[i],document.querySelector(".board-grid").getBoundingClientRect())) failures.push("Token outside board " + i);
+          if (tokens.slice(i+1).some(rect => intersects(rect,tokens[i]))) failures.push("Occupancy collision " + i);
+        }
+        return { failures, names, compact, count: tokens.length };
+      });
+      assert.deepEqual(measurements.names, ownableNames);
+      assert.equal(new Set(measurements.compact).size, ownableNames.length, "Every compact name identifies one asset");
+      assert.deepEqual(measurements.failures, [], "Board geometry " + width);
+      assert.equal(measurements.count, 5, "Current player, three Jail zones and one station counter");
+      assert.equal(await station.getAttribute("data-count"), "3", "AI, disconnected and autopilot, excluding bankruptcy");
+      if (process.env.HGR_SHOTS) await page.screenshot({path:join(process.env.HGR_SHOTS,"occupancy-"+width+".png")});
+      await jail.tap();
+      assert.match(await page.getByRole("dialog",{name:"Jail",exact:true}).innerText(), /1 attempt left/);
+      await button(page, "Close occupants").tap();
+      await station.tap();
+      assert.equal(await page.locator(".board-occupancy-list li").count(), 3);
+      await button(page, "View title deed").tap();
+      assert.equal(await page.locator(".property-deed-title-strip h2").innerText(), "King's Cross Station");
+      await button(page, "Close property card").tap();
+      await page.locator('[data-space-name="Knightsbridge"]').tap();
+      assert.equal(await page.locator(".property-deed-title-strip h2").innerText(), "Knightsbridge");
+      await button(page, "Close property card").tap();
+      await page.locator(".is-jail-corner").focus();
+      await page.keyboard.press("Enter");
+      await button(page, "Jail release pending (1)").tap();
+      assert.match(await page.locator(".board-occupancy-inspector").innerText(), /Movement pending/);
+      await button(page, "Close occupants").tap();
+      // Tickets still require selecting an allowed destination and confirming.
+      state.pendingJailMove = null;
+      state.pendingMegaAction = { type:"bus-ticket", playerId:"p0", allowedPositions:[1,3,6] };
+      state.turnPhase = "mega-choice";
+      await page.evaluate(value => window.nextState(value), state);
+      const destinations = page.getByRole("combobox", {name:"Destination"});
+      await destinations.waitFor();
+      assert.ok(await station.isDisabled());
+      await destinations.selectOption("6");
+      await button(page, "Use Ticket").tap();
+      assert.equal(await page.evaluate(() => window.busMove), 6);
+      if (width === 390) {
+        state.pendingMegaAction = null;
+        state.turnPhase = "roll";
+        state.players[0].position = 6;
+        await page.evaluate(value => window.nextState(value), state);
+        await page.waitForFunction(() => document.querySelector(".is-travelling-token") &&
+          document.querySelector('.board-occupancy-counter[data-zone="space"]')?.dataset.count === "3");
+        await page.waitForFunction(() => !document.querySelector(".is-travelling-token") &&
+          document.querySelector('.board-occupancy-counter[data-zone="space"]')?.dataset.count === "4");
+      }
+      console.log("PASS", width, height, "37 labels and prices, strips, development, Jail, station, deeds and ticket");
+    } finally { await page.close(); }
+  }
   assert.deepEqual(errors, []);
 } finally {
   syncOptionalActionTimer(io, code, { turnPhase: "finished" });

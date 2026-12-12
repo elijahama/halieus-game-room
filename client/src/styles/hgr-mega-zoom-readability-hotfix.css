@@ -406,3 +406,51 @@
   clip-path:inset(50%);
   pointer-events:none;
 }
+
+/* Keep pieces on their measured track, including all three Jail zones.
+   The visible token retains its original shape, colour and travel animation. */
+.mega-live-page .board-grid .animated-board-token {
+  width:var(--occupancy-size) !important;
+  height:var(--occupancy-size) !important;
+}
+.mega-live-page .board-grid .animated-board-token .board-token-glyph {
+  font-size:calc(var(--occupancy-size) * .72);
+}
+.mega-live-page .board-grid .board-occupancy-counter {
+  font-size:min(12px,calc(var(--occupancy-size) * .65));
+}
+/* Development markers are bound to the actual strip length. */
+.mega-live-page .board-grid .asset-class-strip .development-piece {
+  box-sizing:border-box;
+  max-width:100%;
+  max-height:100%;
+}
+.mega-live-page .board-grid :is([data-side="top"],[data-side="bottom"]) .development-piece.is-house {
+  max-width:calc((100% - 3px) / 4);
+}
+.mega-live-page .board-grid :is([data-side="left"],[data-side="right"]) .development-piece.is-house {
+  max-height:calc(100% / 4);
+}
+/* Tiny tracks use distinct initials with the complete name on the deed,
+   pointer title and accessible button. Keep the price on a separate line. */
+@container (max-width: 30px) or (max-height: 30px) {
+  .mega-live-page .board-grid .board-space[data-space-name] .board-asset-copy > .board-space-icon,
+  .mega-live-page .board-grid .board-space:has(.board-asset-copy) > .board-space-number,
+  .mega-live-page .board-grid .board-asset-copy > .board-space-name > span {display:none !important}
+  .mega-live-page .board-grid .board-asset-copy > .board-space-name::after {content:attr(data-compact-name)}
+  .mega-live-page .board-grid .board-space[data-space-name] .board-asset-copy > .board-space-name {
+    font-size:clamp(3px,min(28cqw,29cqh),8px) !important;
+    line-height:1.12 !important;
+    white-space:nowrap;
+  }
+  .mega-live-page .board-grid .board-space[data-space-name] .board-asset-copy > .board-space-price {
+    font-size:clamp(3px,min(26cqw,24cqh),7px) !important;
+    line-height:1.1 !important;
+  }
+}
+.board-space-info-card:has(> .button-outline) {
+  max-height:calc(100dvh - 40px);
+  overflow-y:auto;
+  box-sizing:border-box;
+}
+.board-space-info-card > .button-outline {min-height:44px}

@@ -224,6 +224,20 @@ function getBoardSide(
   return "right";
 }
 
+// At phone scale a full station name can need five lines of 3px type.
+// Distinguish repeated initials, keeping every full name on the tile and deed.
+const compactTileNames: Record<string, string> = {
+  "Euston Road": "EuR", "Edgware Road": "EdR",
+  "Bow Street": "Bow", "Bond Street": "BnS",
+  "Marlborough Street": "MrS", "Elephant & Castle": "E&C",
+};
+function compactTileName(name: string): string {
+  const words = name.split(" ");
+  return compactTileNames[name] ?? (words.length === 1
+    ? name.slice(0, 3)
+    : words.map(word => word[0]).join(""));
+}
+
 function getSpaceIcon(
   space: BoardSpace,
 ): string | null {
@@ -1016,8 +1030,9 @@ export function GameBoard({
     const node = boardGridRef.current;
     if (!node) return;
     const measure = () => {
-      const rect = node.getBoundingClientRect();
-      setOccupancyBoardSize(Math.floor(Math.min(rect.width, rect.height)));
+      // Offsets are applied inside the grid. Measure in its own CSS pixels
+      // so page zoom never scales corner offsets twice.
+      setOccupancyBoardSize(Math.min(node.clientWidth, node.clientHeight));
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(node);
@@ -1033,16 +1048,21 @@ export function GameBoard({
     if (selectedOccupancyKey && !selectedOccupancy) setSelectedOccupancyKey(null);
   }, [selectedOccupancyKey, selectedOccupancy]);
 
+  // Match the weighted grid tracks. A Jail quadrant must leave room for
+  // both neighbouring zones, even when two individual pieces share it.
+  const track = Math.max(12, occupancyBoardSize / 15.1);
+  const cornerQuarter = track * 1.55 / 4;
   const occupancyAnchor = (position: number, zone: OccupancyZone, index = 0, count = 1) => {
     const grid = getBoardGridPosition(position);
-    const scale = Math.max(.4, Math.min(1, occupancyBoardSize / 750));
-    const bias = zone === "jail" ? {x:18,y:-18} : zone === "visiting" ? {x:-18,y:18}
-      : zone === "release-pending" ? {x:18,y:18} : {x:0,y:0};
+    const dx = zone === "space" ? 0 : zone === "visiting" ? -cornerQuarter : cornerQuarter;
+    const dy = zone === "space" ? 0 : zone === "jail" ? -cornerQuarter : cornerQuarter;
     const side = getBoardSide(position);
-    const pair = count === 2 ? (index === 0 ? -10 : 10) : 0;
-    return { left: getWeightedGridCentre(grid.column), top: getWeightedGridCentre(grid.row),
-      offset: { x: (bias.x + (side === "left" || side === "right" ? pair : 0))*scale,
-        y: (bias.y + (side === "left" || side === "right" ? 0 : pair))*scale } };
+    const vertical = side === "left" || side === "right";
+    const available = zone === "space" ? track * 1.55 : cornerQuarter * 2;
+    const diameter = Math.floor(Math.min(24, track - 1, available / count - 1));
+    const pair = count === 2 ? (index === 0 ? -1 : 1) * (diameter + 1) / 2 : 0;
+    return { left: getWeightedGridCentre(grid.column), top: getWeightedGridCentre(grid.row), diameter,
+      offset: { x: dx + (vertical ? pair : 0), y: dy + (vertical ? 0 : pair) } };
   };
   const tokenLayout = [
     ...occupancy.groups.flatMap(group => group.collapsed ? [] : group.players.map((player,index) => ({
@@ -1253,6 +1273,7 @@ export function GameBoard({
 
                   <strong
                     className="board-space-name"
+                    data-compact-name={canInspectDeed ? compactTileName(space.name) : undefined}
                     style={{
                       ...styles.spaceName,
                       fontSize: corner
@@ -1269,7 +1290,7 @@ export function GameBoard({
                       lineHeight: space.name.length >= 14 ? 1 : space.name.length >= 11 ? 1.04 : 1.12,
                     }}
                   >
-                    {space.name}
+                    {canInspectDeed ? <span>{space.name}</span> : space.name}
                   </strong>
                 </>
               )}
@@ -1317,6 +1338,7 @@ export function GameBoard({
                 space.position,
               )}
               data-space-name={space.name}
+              title={canInspectDeed ? space.name : undefined}
               data-mortgaged={gameState.mortgagedProperties[space.id] ? "true" : undefined}
               role={isInteractiveSpace ? "button" : undefined}
               tabIndex={isInteractiveSpace ? 0 : undefined}
@@ -1412,17 +1434,21 @@ export function GameBoard({
           aria-label="Player positions"
         >
           {occupancy.groups.filter(group => group.collapsed).map(group => {
-            const {left,top,offset} = occupancyAnchor(group.position,group.zone);
+            const {left,top,offset,diameter} = occupancyAnchor(group.position,group.zone);
             const label = occupancyLabel(group.position,group.zone);
+            const countLabel = `${label}: ${group.players.length} ${group.players.length === 1 ? "player" : "players"}`;
+            const ticket = gameState.pendingMegaAction;
+            const ticketDestination = ticket?.type === "bus-ticket" && ticket.playerId === playerId &&
+              ticket.allowedPositions.includes(group.position);
             return <button key={group.key} type="button" className="board-occupancy-counter"
               data-zone={group.zone} data-count={group.players.length}
-              aria-label={`${label}: ${group.players.length} players. Inspect occupants`}
-              title={`${label}: ${group.players.length} players`}
-              disabled={busChoicePreview.has(group.position)}
+              aria-label={`${countLabel}. Inspect occupants`}
+              title={countLabel}
+              disabled={busChoicePreview.has(group.position) || ticketDestination}
               onClick={() => setSelectedOccupancyKey(group.key)}
               style={{left:`${left}%`,top:`${top}%`,
                 transform:`translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
-                "--occupancy-size": occupancyBoardSize <= 640 ? "18px" : "24px"} as CSSProperties}>
+                "--occupancy-size": `${diameter}px`} as CSSProperties}>
               {group.players.length}
             </button>;
           })}
@@ -1432,6 +1458,7 @@ export function GameBoard({
               left,
               top,
               offset,
+              diameter,
               jailZone,
             }) => (
               <span
@@ -1449,6 +1476,7 @@ export function GameBoard({
                 style={{
                   left: `${left}%`,
                   top: `${top}%`,
+                  ["--occupancy-size" as string]: `${diameter}px`,
                   color:
                     player.colour,
                   transform:
@@ -1876,10 +1904,16 @@ export function GameBoard({
                 {selectedOccupancy.players.map(player => <li key={player.id}>
                   <span style={{color:player.colour}}><MegaTokenGlyph tokenId={player.tokenId} fallback={player.name.charAt(0).toUpperCase()} /></span>
                   <strong>{player.name}</strong>
-                  {selectedOccupancy.zone === "jail" && <small>{remainingJailAttempts(player)} attempts left</small>}
+                  {selectedOccupancy.zone === "jail" && <small>{remainingJailAttempts(player)} {remainingJailAttempts(player) === 1 ? "attempt" : "attempts"} left</small>}
                   {selectedOccupancy.zone === "release-pending" && <small>Movement pending</small>}
                 </li>)}
               </ul>
+              {isOwnableBoardSpace(getBoardSpace(selectedOccupancy.position)) && (
+                <button type="button" className="button-outline" onClick={() => {
+                  setSelectedDeedSpaceId(selectedOccupancy.position);
+                  setSelectedOccupancyKey(null);
+                }}>View title deed</button>
+              )}
             </section>
           </div>
         </ModalPortal>
@@ -1901,6 +1935,14 @@ export function GameBoard({
             <h2>{selectedInfo.title}</h2>
             <p>{selectedInfo.description}</p>
             {selectedInfo.detail && <small>{selectedInfo.detail}</small>}
+            {selectedInfoSpace.position === JAIL_POSITION && occupancy.groups
+              .filter(group => group.position === JAIL_POSITION)
+              .map(group => <button type="button" key={group.key} className="button-outline" onClick={() => {
+                setSelectedInfoSpaceId(null);
+                setSelectedOccupancyKey(group.key);
+              }}>
+                {occupancyLabel(group.position, group.zone)} ({group.players.length})
+              </button>)}
           </section>
         </div>
       )}

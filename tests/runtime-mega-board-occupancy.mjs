@@ -37,6 +37,8 @@ assert.equal(arriving.moving[0].position,3);
 const single=buildBoardOccupancy([seat("only",JAIL_POSITION,{inJail:true,jailTurns:1})],{},null,null,350);
 assert.equal(group(single,"jail",JAIL_POSITION).collapsed,true,"Compact jail counter exposes inspection even for one prisoner");
 assert.equal(remainingJailAttempts(group(single,"jail",JAIL_POSITION).players[0]),2);
+const singleWide=buildBoardOccupancy([seat("only",JAIL_POSITION,{inJail:true,jailTurns:2})],{},null,null,850);
+assert.equal(group(singleWide,"jail",JAIL_POSITION).collapsed,true,"A lone prisoner remains inspectable on larger screens");
 const released=buildBoardOccupancy([seat("released",JAIL_POSITION)],{},null,null,350);
 assert.equal(group(released,"jail",JAIL_POSITION),undefined);
 assert.equal(group(released,"visiting",JAIL_POSITION).players.length,1);

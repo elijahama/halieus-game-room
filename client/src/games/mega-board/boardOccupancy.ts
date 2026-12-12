@@ -39,7 +39,7 @@ export function buildBoardOccupancy<T extends OccupancyPlayer>(
     groups: [...groups.values()].map(group => ({
       ...group,
       collapsed: group.players.length > capacity ||
-        (group.zone === "jail" && boardSize > 0 && boardSize <= 640),
+        (group.zone === "jail" && group.players.length === 1),
     })),
   };
 }
