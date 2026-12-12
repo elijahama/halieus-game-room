@@ -761,9 +761,15 @@ html,body,.control-rail,.control-main,.control-mobile-nav,.operation-toast,
 .operation-task-row[data-task-state="running"] b { color:#8da8ff; }
 .operation-task-row[data-task-state="failed"] b { color:#ff9d9d; }
 
-/* The feedback button sits outside the standard audit heading. */
-#exportFeedback,.operation-help summary{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-#exportFeedback:focus-visible,.operation-help summary:focus-visible{outline:2px solid #a6c9ff;outline-offset:3px}
-#feedbackExportStatus,.operation-help{font-size:13px;line-height:1.5;color:#c0d1ea;overflow-wrap:anywhere}
+/* Read-only actions on the Audit page. */
+#exportFeedback,#viewSignIns,.operation-help summary{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#exportFeedback:focus-visible,#viewSignIns:focus-visible,.operation-help summary:focus-visible{outline:2px solid #a6c9ff;outline-offset:3px}
+#feedbackExportStatus,#signInStatus,.operation-help{font-size:13px;line-height:1.5;color:#c0d1ea;overflow-wrap:anywhere}
 .operation-help summary{cursor:pointer;padding:12px 0}
 .operation-help p{margin:0 0 12px}
+
+#signInReview[hidden],#signInCounts[hidden]{display:none!important}
+#signInCounts{list-style:none;padding:0;display:grid;gap:6px;font-size:13px;line-height:1.5}
+#signInCounts li{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+#signInCounts span{color:#c0d1ea}
+#signInCounts li:nth-child(5){border-top:1px solid #34405a;padding-top:8px}

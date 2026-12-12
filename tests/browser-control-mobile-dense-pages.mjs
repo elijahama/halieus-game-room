@@ -149,6 +149,49 @@ try{
     assert.equal(await button.isEnabled(),true);
     assert.match(await page.locator("#feedbackExportStatus").innerText(),/1 report.*1 pending/);
     assert.ok((await button.boundingBox()).height>=44,"Export must be touch accessible");
+    // The shared snapshot grants only the ability to request an owner review.
+    // Counts are fetched explicitly, never when switching tabs or polling.
+    const counts = Object.fromEntries(["unknown","invalid","suspended","limited","ownerViews","deniedViews"]
+      .map((key,i)=>[key,{count:i===0?1234567:i,lastMinute:Date.UTC(2026,11,11,23,22)}]));
+    const summary={ok:true,signInAudit:{asOf:Date.UTC(2026,11,11,23,23),counts}};
+    let summaryReads=0;
+    const summaryURL=origin+"/admin/snapshot?view=sign-in-audit";
+    await page.route(summaryURL,route=>{
+      assert.equal(route.request().method(),"GET");
+      summaryReads++;
+      return summaryReads===2 ? route.fulfill({status:403,json:{ok:false}}) : route.fulfill({json:summary});
+    });
+    const review=page.locator("#signInReview");
+    const reviewButton=page.locator("#viewSignIns");
+    const setAuditRole=async(role,allowed)=>page.evaluate(({role,allowed})=>{
+      const ctx=window.__denseControlTest;
+      ctx.state.account={role};
+      ctx.state.canReviewSignIns=allowed;
+      ctx.setSection("audit");
+    },{role,allowed});
+    for(const [role,allowed] of [["admin",true],["player",true],["owner",false]]){
+      await setAuditRole(role,allowed);
+      assert.equal(await review.isVisible(),false);
+      await reviewButton.evaluate(button=>button.click());
+    }
+    await setAuditRole("owner",true);
+    assert.equal(summaryReads,0);
+    assert.ok((await reviewButton.boundingBox()).height>=44);
+    await reviewButton.click();
+    await page.locator("#signInCounts li").last().waitFor({state:"visible",timeout:3000});
+    assert.equal(summaryReads,1);
+    assert.equal(await page.locator("#signInCounts li").count(),6);
+    assert.match(await review.innerText(),/Unknown account · 1234567/);
+    assert.match(await review.innerText(),/Owner views · 4/);
+    assert.equal(await reviewButton.getAttribute("aria-expanded"),"true");
+    await noOverflow(page,name+" owner sign-in summary");
+    await page.evaluate(()=>window.__denseControlTest.setSection("overview"));
+    assert.equal(await page.locator("#signInCounts li").count(),0,"Leaving Audit clears counts");
+    await setAuditRole("owner",true);
+    await reviewButton.click();
+    await review.waitFor({state:"hidden",timeout:3000});
+    assert.equal(summaryReads,2);
+    assert.equal(await page.locator("#signInCounts li").count(),0,"Lost permission clears prior results");
     await noOverflow(page,name+" audit long");
     const audit=await page.locator(".audit-entry").last().evaluate(e=>{
       const time=e.querySelector("time");
@@ -193,7 +236,7 @@ try{
   assert.equal(manifest.scope,"/control/");
   assert.match(layoutCss,/@media\(display-mode:standalone\) and \(max-width:960px\)/);
   assert.match(layoutCss,/env\(safe-area-inset-bottom\)/);
-  console.log("PASS HGR mobile Control dense page and keyboard-size simulation: 320/360/390/820 maintenance form labels/steps and safe focus, reduced viewport, long audit/development entries, role-gated JSON download, PWA manifest and standalone CSS contract; physical phone acceptance remains open");
+  console.log("PASS HGR mobile Control dense page and keyboard-size simulation: 320/360/390/820 maintenance form labels/steps and safe focus, reduced viewport, long audit/development entries, role-gated JSON download, on-demand owner sign-in review, PWA manifest and standalone CSS contract; physical phone acceptance remains open");
 }finally{
   await browser.close();
   await new Promise(done=>server.close(done));

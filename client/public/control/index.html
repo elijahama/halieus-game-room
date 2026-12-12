@@ -9,10 +9,10 @@
   <title>HGR Control</title>
   <link rel="icon" href="/control/control-icon.png?v=4.5.4.4-control-favicon1" />
   <link rel="apple-touch-icon" href="/control/control-icon.png?v=part26-control-approved2" />
-  <link rel="stylesheet" href="/control/control.css?v=4.9.1-room-close-8-feedback2" />
+  <link rel="stylesheet" href="/control/control.css?v=4.9.1-room-close-8-feedback2-audit1" />
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/control/release-notice.js?v=control-release-notice-3" defer></script>
-  <script src="/control/control.js?v=4.9.1-room-close-8-feedback2" defer></script>
+  <script src="/control/control.js?v=4.9.1-room-close-8-feedback2-audit1" defer></script>
   <script src="/control/development.js?v=development-roadmap-v1" defer></script>
   <link rel="stylesheet" href="/control-navigation.css?v=4.8.0-fonts-fullscreen-1" />
   <link rel="stylesheet" href="/control/mobile-layout.css?v=lp-layout-mobile-2-ops1" />
@@ -361,6 +361,14 @@
         <div class="section-heading-large"><div><p class="eyebrow">FEEDBACK</p><h2 id="feedbackExportHeading">Development reports</h2><p>Exporting leaves reports and read status unchanged. The file omits account identifiers and room codes. Review free text for personal information before sharing.</p></div></div>
         <button class="secondary-action" id="exportFeedback" type="button">Export feedback (JSON)</button>
         <p id="feedbackExportStatus" role="status" aria-live="polite"></p>
+      </section>
+      <section id="signInReview" aria-labelledby="signInReviewHeading" hidden>
+        <div class="section-heading-large"><div><p class="eyebrow">OWNER ONLY</p><h2 id="signInReviewHeading">Rejected sign-ins</h2>
+          <p>Counts reset at midnight UTC and on server restart. This view records no names, credentials or addresses.</p>
+        </div></div>
+        <button class="secondary-action" id="viewSignIns" type="button" aria-expanded="false" aria-controls="signInCounts">View counts</button>
+        <p id="signInStatus" role="status"></p>
+        <ul id="signInCounts" hidden></ul>
       </section>
       <div id="auditList" class="audit-list"><div class="empty-state">Loading audit history…</div></div>
     </section>

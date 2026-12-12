@@ -4,6 +4,7 @@
   const state = {
     account: null,
     snapshot: null,
+    canReviewSignIns: false,
     rooms: [],
     ticTacToeRooms: [],
     stats: null,
@@ -147,6 +148,7 @@
       setOperationToastMinimized(true, false);
     }
     state.currentSection = section;
+    syncSignInReview();
     queryAll(".control-section").forEach((panel) => panel.classList.toggle("is-active", panel.dataset.panel === section));
     queryAll("[data-section]").forEach((button) => {
       const active = button.dataset.section === section;
@@ -464,6 +466,74 @@
     }
   }
 
+  // Never retain owner counts in the dashboard snapshot, storage or a
+  // background tab. Ignore late responses after navigation or session loss.
+  let signInRequest = 0;
+  function clearSignInReview() {
+    signInRequest++;
+    const button = $("viewSignIns");
+    if (!button) return;
+    clear($("signInCounts"));
+    $("signInCounts").hidden = true;
+    $("signInStatus").textContent = "";
+    button.setAttribute("aria-expanded", "false");
+    button.textContent = "View counts";
+    button.disabled = false;
+  }
+
+  function syncSignInReview() {
+    const panel = $("signInReview");
+    if (!panel) return;
+    panel.hidden = state.currentSection !== "audit" || state.account?.role !== "owner"
+      || state.canReviewSignIns !== true || document.hidden;
+    if (panel.hidden) clearSignInReview();
+  }
+
+  async function toggleSignInReview() {
+    syncSignInReview();
+    const button = $("viewSignIns");
+    const list = $("signInCounts");
+    const status = $("signInStatus");
+    if ($("signInReview").hidden || button.disabled) return;
+    if (!list.hidden) return clearSignInReview();
+    const request = ++signInRequest;
+    button.disabled = true;
+    status.textContent = "Checking sign-ins…";
+    try {
+      const { signInAudit } = await api("/admin/snapshot?view=sign-in-audit");
+      if (request !== signInRequest) return;
+      const rows = [
+        ["unknown", "Unknown account"], ["invalid", "Invalid details"],
+        ["suspended", "Suspended account"], ["limited", "Rate limited"],
+        ["ownerViews", "Owner views"], ["deniedViews", "Denied views"],
+      ].map(([key, label]) => {
+        const { count, lastMinute } = signInAudit.counts[key];
+        if (!Number.isSafeInteger(count) || count < 0 ||
+          (count && !Number.isSafeInteger(lastMinute))) throw new Error();
+        const row = element("li");
+        row.append(element("strong", "", label + " · " + count));
+        if (count) row.append(element("span", "", "Latest " + formatWhen(lastMinute)));
+        return row;
+      });
+      if (!Number.isSafeInteger(signInAudit.asOf)) throw new Error();
+      list.replaceChildren(...rows);
+      list.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      button.textContent = "Hide counts";
+      status.textContent = "As of " + formatWhen(signInAudit.asOf) + " in your local time. Views include this check.";
+    } catch (error) {
+      if (request !== signInRequest) return;
+      if (error?.status === 401 || error?.status === 403) {
+        state.canReviewSignIns = false;
+        syncSignInReview();
+      } else {
+        status.textContent = "Sign-in counts are unavailable. Try again.";
+      }
+    } finally {
+      if (request === signInRequest) button.disabled = false;
+    }
+  }
+
   function renderAudit() {
     const list = $("auditList");
     clear(list);
@@ -583,6 +653,8 @@
       api("/health"),
     ]);
     if (snapshotResult.status === "fulfilled") state.snapshot = snapshotResult.value;
+    state.canReviewSignIns = snapshotResult.status === "fulfilled" && snapshotResult.value?.canReviewSignIns === true;
+    syncSignInReview();
     roomListFresh = roomsResult.status === "fulfilled";
     if (roomListFresh) state.rooms = roomsResult.value.rooms || [];
     if (statsResult.status === "fulfilled") state.stats = statsResult.value.stats || null;
@@ -1187,6 +1259,9 @@
     $("closeAllGameRooms")?.addEventListener("click", () => void closeAllGameRooms());
     $("refreshAudit")?.addEventListener("click", () => void refreshCore());
     $("exportFeedback")?.addEventListener("click", () => void exportFeedback());
+    $("viewSignIns")?.addEventListener("click", () => void toggleSignInReview());
+    document.addEventListener("visibilitychange", syncSignInReview);
+    window.addEventListener("pagehide", clearSignInReview);
     restoreOperationToastLayout();
     bindOperationToastDrag();
     $("operationToastToggle")?.addEventListener("click", () => {
