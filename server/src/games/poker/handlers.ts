@@ -614,7 +614,7 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
   socket.on("poker:set-autopilot", (payload: any, acknowledge: (response: any) => void) => {
     const room = pokerRooms.get(normaliseCode(payload?.code));
     const player = room?.players.find((candidate) => candidate.id === socket.id && !candidate.isAi);
-    if (!room || !player) return acknowledge({ ok: false, reason: "Poker player seat not found." });
+    if (!room || !player?.isConnected) return acknowledge({ ok: false, reason: "Poker player seat not found." });
     if (player.eliminated) return acknowledge({ ok: false, reason: "An eliminated seat cannot use Autopilot." });
 
     const requestedMode: PokerAutopilotMode = payload?.mode === "full"

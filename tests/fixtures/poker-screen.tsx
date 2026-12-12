@@ -11,12 +11,12 @@ const theme = {
 };
 const w = window as typeof window & {
   pokerActions: [string, number | null][];
-  showTable: (state: PokerPublicState) => void;
+  showTable: (state: PokerPublicState, connection?: string) => void;
 };
 w.pokerActions = [];
-w.showTable = state => flushSync(() => root.render(
-  <PokerScreen state={state} connectionStatus="Connected" message="" darkMode={true}
-    theme={theme} soundEnabled={false} recoveryKey={null} isUpdatingAutopilot={false}
+w.showTable = (state, connection = "Connected") => flushSync(() => root.render(
+  <PokerScreen state={state} connectionStatus={connection} message="" darkMode={true}
+    theme={theme} soundEnabled={false} recoveryKey="FIXTURE-SEAT" isUpdatingAutopilot={false}
     onAction={(action, amount) => w.pokerActions.push([action, amount ?? null])}
     onStart={noop} onNextHand={noop} onAutopilotChange={noop} onAiDifficultyChange={noop}
     onToggleDarkMode={noop} onToggleSound={noop} onToggleFullscreen={noop}

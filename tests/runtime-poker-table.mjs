@@ -28,6 +28,7 @@ try {
   assert.equal(call("p0", "action", { action: "raise", amount: 5001 }).ok, false);
   assert.equal(view().hand.pot, 75);
   send("p0", "leave", { preserveSeat: true });
+  assert.equal(call("p0", "set-autopilot", { mode: "full" }).ok, false);
   assert.equal(call("p0", "action", { action: "call" }).ok, false);
   send("return", "reconnect", { reconnectToken: tokens.get("p0") });
   assert.equal(view().hand.currentTurnPlayerId, "return");

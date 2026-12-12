@@ -25,7 +25,12 @@ try {
   page.setDefaultTimeout(4000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.setContent('<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width, initial-scale=1"><body><div id="root"></div></body></html>');
+  // Give the real menu access to origin-scoped storage while keeping the test offline.
+  await page.route("**/*", route => route.request().url() === "http://hgr.test/" ? route.fulfill({
+    contentType: "text/html",
+    body: '<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width, initial-scale=1"><body><div id="root"></div></body></html>',
+  }) : route.abort());
+  await page.goto("http://hgr.test/");
   await page.addStyleTag({ path: join(temp, "poker.css") });
   await page.addScriptTag({ path: join(temp, "poker.js") });
   const show = async state => page.evaluate(state => window.showTable(state), state);
@@ -124,11 +129,26 @@ try {
   await button("Call 600").waitFor();
   assert.equal(await cap.inputValue(), "50", "A new bet must not change the elected auto-call maximum");
   assert.deepEqual(await page.evaluate(() => window.pokerActions), []);
+  await button("Menu").click();
+  await page.getByRole("dialog", { name: "Game menu" }).waitFor();
+  assert.equal(await page.getByText("FIXTURE-SEAT", { exact: true }).count(), 1);
+  await button("Close Poker menu").click();
   await show(views.spectator);
   await page.locator(".poker-side-players").waitFor();
   assert.ok(await button("Actions").isDisabled());
   assert.equal(await page.locator(".poker-actions, .poker-private-hand, .poker-seat .poker-card-face").count(), 0);
   assert.equal(await page.locator(".poker-side-players article").count(), 8);
+  await button("Menu").click();
+  await page.getByRole("dialog", { name: "Game menu" }).waitFor();
+  assert.equal(await page.getByText("FIXTURE-SEAT", { exact: true }).count(), 0, "A prior seat key must not appear in spectator menus");
+  await button("Close Poker menu").click();
+  await page.evaluate(state => window.showTable(state, "Disconnected"), views.turn);
+  await button("Actions").click();
+  assert.equal(await page.locator(".poker-actions, .poker-auto-panel, .poker-autopilot-compact").count(), 0);
+  await show(views.turn);
+  await button("Check").waitFor();
+  assert.ok(await button("Auto Call").evaluate(el => !el.classList.contains("active")));
+  assert.deepEqual(await page.evaluate(() => window.pokerActions), []);
   assert.deepEqual(errors, []);
   console.log("PASS Poker raise limits, shortcuts, manual actions, auto-call ceiling and spectator privacy");
 } finally {

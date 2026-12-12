@@ -167,6 +167,9 @@ export function PokerScreen({
   const isHost = Boolean(viewer?.isHost);
   const autopilotMode: PokerAutopilotMode = viewer && !viewer.isAi ? (viewer.autopilotMode ?? (viewer.autopilotEnabled ? "semi" : "off")) : "off";
   const autopilotActive = autopilotMode !== "off";
+  const seatRecoveryKey = viewer && !state.isSpectator ? recoveryKey : null;
+  const connectedSeat = Boolean(connectionStatus === "Connected" && !state.isSpectator && viewer?.isConnected && !viewer.isAi && !viewer.eliminated);
+  const manualSeat = connectedSeat && !autopilotActive;
   const currentTurn = state.players.find((player) => player.id === state.hand.currentTurnPlayerId);
   const activePlayers = state.players.filter((player) => !player.eliminated);
   const canDealNext = isHost && ["showdown", "finished"].includes(state.hand.phase);
@@ -251,8 +254,8 @@ export function PokerScreen({
   // dismissible without turning the whole control rail into a scrolling card.
   useEffect(() => {
     if (state.isSpectator && sideTab === "actions") setSideTab("players");
-    if (state.isSpectator || !viewer || viewer.isAi || viewer.eliminated) setAutopilotOpen(false);
-  }, [sideTab, state.isSpectator, viewer]);
+    if (!connectedSeat) setAutopilotOpen(false);
+  }, [connectedSeat, sideTab, state.isSpectator]);
 
   useEffect(() => {
     if (!autopilotOpen) return;
@@ -280,7 +283,11 @@ export function PokerScreen({
   // Auto actions execute once when the viewer's turn becomes actionable; they never bypass legal server validation.
   useEffect(() => {
     const legal = state.legalActions;
-    if (!legal || autoMode === "off" || state.isSpectator || !viewer || state.hand.currentTurnPlayerId !== viewer.id) return;
+    if (!manualSeat) {
+      setAutoMode("off");
+      return;
+    }
+    if (!legal || autoMode === "off" || !viewer || state.hand.currentTurnPlayerId !== viewer.id) return;
 
     const signature = `${state.hand.handNumber}:${state.hand.phase}:${state.hand.currentBet}:${viewer.currentBet}:${legal.callAmount}:${autoMode}`;
     if (autoActionSignatureRef.current === signature) return;
@@ -297,7 +304,7 @@ export function PokerScreen({
     autoActionSignatureRef.current = signature;
     setAutoMode("off");
     onAction(action);
-  }, [autoCallMax, autoMode, onAction, state.hand.currentBet, state.hand.currentTurnPlayerId, state.hand.handNumber, state.hand.phase, state.isSpectator, state.legalActions, viewer]);
+  }, [autoCallMax, autoMode, manualSeat, onAction, state.hand.currentBet, state.hand.currentTurnPlayerId, state.hand.handNumber, state.hand.phase, state.legalActions, viewer]);
 
   // Keep the local player's seat visually anchored at the near-centre rail.
   // Physical server seat numbers remain authoritative; only presentation is rotated.
@@ -369,7 +376,7 @@ export function PokerScreen({
                 <button type="button" className="menu-action menu-action-feedback poker-menu-feedback" onClick={() => setMenuView("feedback")}>
                   <span>💬</span><span><strong>Send feedback</strong><small>Report a Poker bug, layout issue or suggestion</small></span>
                 </button>
-                <RecoveryKeyPanel recoveryKey={recoveryKey} />
+                <RecoveryKeyPanel recoveryKey={seatRecoveryKey} />
                 <button type="button" className="menu-action poker-menu-back" onClick={() => { setMenuOpen(false); setMenuView("menu"); onLeave(); }}>
                   <span>←</span><span><strong>Back to Game Room</strong><small>Keep this seat recoverable</small></span>
                 </button>
@@ -471,7 +478,7 @@ export function PokerScreen({
               title="Bring friends straight to this table"
               onOpen={() => setInviteOpen(true)}
             />
-            <RecoveryKeyPanel recoveryKey={recoveryKey} />
+            <RecoveryKeyPanel recoveryKey={seatRecoveryKey} />
 
             {state.matchMode === "ranked" && (
               <div className="poker-ranked-lobby-tools">
@@ -605,7 +612,7 @@ export function PokerScreen({
                 <button type="button" className={sideTab === "chat" ? "is-active" : ""} onClick={() => setSideTab("chat")}>Chat</button>
               </nav>
 
-              {!state.isSpectator && viewer && !viewer.isAi && !viewer.eliminated && (
+              {connectedSeat && (
                 <div className="poker-autopilot-compact">
                   <button
                     type="button"
@@ -652,7 +659,7 @@ export function PokerScreen({
                     <p className="poker-autopilot-status">{autopilotMode === "full" ? "Full Auto is playing this seat across hands." : "Semi Auto is playing this seat for the current hand."} Use Autopilot above to take control.</p>
                   )}
 
-                  {state.legalActions && (
+                  {manualSeat && state.legalActions && (
                     <div className="poker-actions">
                       <div className="poker-action-row">
                         <button type="button" className="poker-action danger" disabled={!state.legalActions.canFold} onClick={() => onAction("fold")}>Fold</button>
@@ -695,7 +702,7 @@ export function PokerScreen({
                     </div>
                   )}
 
-                  {!state.isSpectator && viewer && !autopilotActive && (
+                  {manualSeat && (
                     <section className="poker-auto-panel" aria-label="Poker auto actions">
                       <div className="poker-auto-heading">
                         <div><span>Auto</span><small>One-shot action when your turn arrives</small></div>
