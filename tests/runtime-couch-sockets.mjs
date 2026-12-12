@@ -15,7 +15,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const ack=(socket,event,...args)=>new Promise((ok,fail)=>socket.timeout(5000).emit(event,...args,(error,result)=>error?fail(error):ok(result)));
 const yes=result=>{assert.equal(result.ok,true,result.reason);return result};
 async function post(path,body,cookie){const response=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json",...(cookie?{cookie}:{})},body:JSON.stringify(body)});const result=await response.json();assert.ok(response.ok,JSON.stringify(result));return {result,cookie:response.headers.get("set-cookie")?.split(";")[0]};}
-async function connect(cookie,beta=false){const socket=io(base,{transports:["websocket"],reconnection:false,auth:{betaMode:beta},extraHeaders:cookie?{Cookie:cookie}:{}});sockets.push(socket);await new Promise((ok,fail)=>{socket.once("connect",ok);socket.once("connect_error",fail)});return socket;}
+async function connect(cookie,beta=false,transport="websocket"){
+ const socket=io(base,{transports:[transport],reconnection:false,auth:{betaMode:beta},extraHeaders:cookie?{Cookie:cookie}:{}});
+ sockets.push(socket);
+ await new Promise((ok,fail)=>{socket.once("connect",ok);socket.once("connect_error",fail)});
+ assert.equal(socket.io.engine.transport.name,transport);
+ return socket;
+}
 try{
  let ready=false;for(let i=0;i<150;i++){if(child.exitCode!==null)assert.fail(output);try{if((await fetch(base+"/health")).ok){ready=true;break;}}catch{}await wait(100);}
  assert.ok(ready,output);
@@ -23,7 +29,8 @@ try{
  const owner=await post("/auth/setup-owner",{bootstrapCode:bootstrap,username:"couchhost",displayName:"Couch Host",password:"isolated-couch-test-password"});
  const invite=await post("/admin/invites",{label:"Couch test"},owner.cookie);
  const guest=await post("/auth/redeem-invite",{inviteCode:invite.result.code,username:"couchguest",displayName:"Couch Guest",password:"isolated-couch-test-password"});
- let hostSocket=await connect(owner.cookie),guestSocket=await connect(guest.cookie);
+ // Pin one client to each transport. The guest subsequently recovers its online room over WebSocket.
+ let hostSocket=await connect(owner.cookie),guestSocket=await connect(guest.cookie,false,"polling");
  const anonymous=await connect(),beta=await connect(guest.cookie,true);
  const pair=(socket,action,payload)=>ack(socket,"couch:pair",action,payload);
  assert.equal((await ack(hostSocket,"couch:capability")).enabled,true);
@@ -102,7 +109,7 @@ try{
   pair(hostSocket,"approve",{code:second.code,bestOf:1})
  ]);
  assert.equal(Number(mega.ok)+Number(paired.ok),1,"exactly one conflicting room creation commits");
- console.log("Authenticated Couch Co-op two-socket flow, recovery, history, rematch conflict and simultaneous entry passed");
+ console.log("Authenticated Couch Co-op WebSocket and polling flow, recovery, history, rematch conflict and simultaneous entry passed");
 }finally{
  for(const socket of sockets)socket.disconnect();
  if(child.exitCode===null){child.kill();await Promise.race([new Promise(r=>child.once("exit",r)),wait(2000)]);}
