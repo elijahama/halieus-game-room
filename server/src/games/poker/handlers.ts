@@ -134,7 +134,9 @@ function scheduleRecoveryExpiry(room: PokerRoom): void {
 }
 
 function stateFor(room: PokerRoom, viewerPlayerId: string | null, isSpectator: boolean): PokerPublicState {
-  const revealAll = room.hand.phase === "showdown" || room.hand.phase === "finished";
+  // A fold win and a host-closed table both end a hand without a public showdown.
+  const showdown = (room.hand.phase === "showdown" || room.hand.phase === "finished")
+    && room.hand.board.length === 5 && room.hand.winners.some(winner => winner.handName !== "Uncontested");
   return {
     code: room.code,
     started: room.started,
@@ -165,7 +167,7 @@ function stateFor(room: PokerRoom, viewerPlayerId: string | null, isSpectator: b
         currentBet: player.currentBet,
         totalCommitted: player.totalCommitted,
         eliminated: player.eliminated,
-        holeCards: revealAll || (!isSpectator && viewerPlayerId === player.id) ? player.holeCards : null,
+        holeCards: (showdown && !player.folded) || (!isSpectator && viewerPlayerId === player.id) ? player.holeCards : null,
       })),
     spectatorCount: room.spectators.size,
     viewerPlayerId,
@@ -181,7 +183,7 @@ function stateFor(room: PokerRoom, viewerPlayerId: string | null, isSpectator: b
       currentBet: room.hand.currentBet,
       minimumRaise: room.hand.minimumRaise,
       pot: room.hand.pot,
-      winners: room.hand.winners,
+      winners: room.hand.winners.map(winner => showdown ? winner : { ...winner, cards: [] }),
       status: room.hand.status,
     },
     actionLog: (room.actionLog ?? []).slice(-320),
@@ -449,12 +451,14 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
     if (!room) return acknowledge({ ok: false, reason: "That poker room does not exist." });
     if (!name) return acknowledge({ ok: false, reason: "Player name is required." });
     if (room.started) return acknowledge({ ok: false, reason: "This table has already started. Use your saved poker recovery key to rejoin." });
+    if (room.players.some(player => player.id === socket.id)) return acknowledge({ ok: false, reason: "You already have a seat at this table." });
+    if (room.players.some((player) => !player.isAi && player.name.toLowerCase() === name.toLowerCase())) return acknowledge({ ok: false, reason: "That name is already in use at this table. Use the recovery key to reclaim that seat." });
     if (room.players.length >= MAX_PLAYERS) {
       const aiIndex = room.players.map((player,index)=>({player,index})).reverse().find(({player})=>player.isAi)?.index ?? -1;
       if (aiIndex < 0) return acknowledge({ ok: false, reason: "That poker table is full." });
       room.players.splice(aiIndex,1);
     }
-    if (room.players.some((player) => !player.isAi && player.name.toLowerCase() === name.toLowerCase())) return acknowledge({ ok: false, reason: "That name is already in use at this table. Use the recovery key to reclaim that seat." });
+    room.spectators.delete(socket.id);
     const token = recoveryToken();
     const player: PokerPlayer = {
       id: socket.id,
@@ -489,6 +493,8 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
     const room = pokerRooms.get(code);
     const player = room?.players.find((candidate) => candidate.reconnectToken === token && !candidate.isAi);
     if (!room || !player) return acknowledge({ ok: false, reason: "Poker recovery session not found." });
+    if (room.players.some(seat => seat !== player && seat.id === socket.id)) return acknowledge({ ok: false, reason: "You already have another seat at this table." });
+    room.spectators.delete(socket.id);
     const oldId = player.id;
     player.id = socket.id;
     player.isConnected = true;
@@ -508,6 +514,7 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
     const code = normaliseCode(payload?.code);
     const room = pokerRooms.get(code);
     if (!room) return acknowledge({ ok: false, reason: "That poker table does not exist." });
+    if (room.players.some(player => player.id === socket.id)) return acknowledge({ ok: false, reason: "A seated player cannot also spectate this table." });
     room.spectators.set(socket.id, normaliseName(payload?.playerName) || "Spectator");
     socket.join(`poker:${code}`);
     acknowledge({ ok: true, code, state: stateFor(room, null, true) });
@@ -576,6 +583,7 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
     const room = pokerRooms.get(normaliseCode(payload?.code));
     const host = room?.players.find((player) => player.id === socket.id && player.isHost);
     if (!room || !host) return acknowledge({ ok: false, reason: "Only the host can start the table." });
+    if (room.started) return acknowledge({ ok: false, reason: "The table has already started." });
     if (room.players.length < 2) return acknowledge({ ok: false, reason: "Add or invite at least one more player." });
     const error = startNextHand(room);
     if (error) return acknowledge({ ok: false, reason: error });
@@ -589,7 +597,8 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
     const room = pokerRooms.get(normaliseCode(payload?.code));
     if (!room) return acknowledge({ ok: false, reason: "Poker table not found." });
     const player = room.players.find((candidate) => candidate.id === socket.id && !candidate.isAi);
-    if (player?.autopilotEnabled) return acknowledge({ ok: false, reason: "Take control before making a manual Poker action." });
+    if (!player?.isConnected) return acknowledge({ ok: false, reason: "Reconnect to your Poker seat first." });
+    if (player.autopilotEnabled) return acknowledge({ ok: false, reason: "Take control before making a manual Poker action." });
     const action = payload?.action as PokerAction;
     if (!["fold", "check", "call", "raise", "all-in"].includes(action)) return acknowledge({ ok: false, reason: "Unknown poker action." });
     const chipsBefore = player?.chips ?? 0;
