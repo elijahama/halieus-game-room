@@ -1,7 +1,11 @@
-// Optional long-running integration proof. Two distinct authenticated accounts
+// Run separately with node --import tsx tests/runtime-tournament-regular-play.mjs
+// Real dice and unseeded draws make duration and decider coverage variable.
+// Two distinct authenticated accounts
 // opt into ordinary Autopilot on each board after real turn-order and dice rolls.
 // Only the coordinator's action delay is skipped. No dice, seat, cash,
 // ownership, winner, receipt or score is injected into the game.
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,9 +15,14 @@ import express from "express";
 import { Server } from "socket.io";
 import { io } from "socket.io-client";
 
-const data = await mkdtemp(join(tmpdir(), "hgr-tournament-play-"));
+const started = Date.now();
+const restored = process.send && process.argv.includes("--verify-restart")
+  ? (await once(process, "message"))[0] : null;
+const data = restored?.data ?? await mkdtemp(join(tmpdir(), "hgr-tournament-play-"));
 const codeFile = join(data, "owner-setup.txt");
 process.env.HALIEUS_DATA_DIR = data;
+process.env.HALIEUS_ACCOUNT_DATA_DIR = join(data, "accounts");
+process.env.MEGA_MONOPOLY_DATA_DIR = join(data, "mega-board");
 process.env.ROOM_SAVE_PATH = join(data, "rooms.json");
 process.env.HALIEUS_OWNER_BOOTSTRAP_FILE = codeFile;
 
@@ -22,6 +31,7 @@ const { registerGameHistoryRoutes } = await import("../server/src/platform/game-
 const { registerGuildRoutes, loadGuildStore } = await import("../server/src/platform/guilds.ts");
 const { registerSoloTournamentRegistrationRoutes, loadSoloTournamentRegistration } = await import("../server/src/platform/soloTournamentRegistration.ts");
 const { registerLobbyHandlers } = await import("../server/src/games/mega-board/handlers/lobbyHandlers.ts");
+const { registerSessionHandlers } = await import("../server/src/games/mega-board/handlers/sessionHandlers.ts");
 const { registerOrderHandlers } = await import("../server/src/games/mega-board/handlers/orderHandlers.ts");
 const { registerGameplayHandlers } = await import("../server/src/games/mega-board/handlers/gameplayHandlers.ts");
 const { registerAutopilotHandlers } = await import("../server/src/games/mega-board/handlers/autopilotHandlers.ts");
@@ -41,6 +51,7 @@ const http = createServer(app);
 const transport = new Server(http);
 transport.on("connection", socket => {
   registerLobbyHandlers(transport, socket);
+  registerSessionHandlers(transport, socket);
   registerOrderHandlers(transport, socket);
   registerGameplayHandlers(transport, socket);
   registerAutopilotHandlers(transport, socket);
@@ -51,6 +62,7 @@ await loadSoloTournamentRegistration();
 await new Promise(resolve => http.listen(0, "127.0.0.1", resolve));
 const base = "http://127.0.0.1:" + http.address().port;
 const sockets = new Set();
+const archived = new Map();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let roomSequence = 0;
 
@@ -113,8 +125,8 @@ async function begin(board) {
     ({ state } = await ack(seats.find(s => s.id === next), "game:order-roll", { code }));
   }
   const active = state.players[state.currentPlayerIndex].id;
-  const outsiderRoll = await seats.find(s => s.id !== active).timeout(5000).emitWithAck("game:roll", { code });
-  assert.equal(outsiderRoll.ok, false);
+  const outOfTurn = await seats.find(s => s.id !== active).timeout(5000).emitWithAck("game:roll", { code });
+  assert.equal(outOfTurn.ok, false);
   await ack(seats.find(s => s.id === active), "game:roll", { code });
   for (const seat of seats)
     await ack(seat, "game:set-autopilot", { code, enabled: true, difficulty: "hard" });
@@ -143,7 +155,7 @@ async function play(boards, tournamentId, fixtureId) {
     for (let attempt = 0; attempt < 100; attempt++) {
       const listing = await api("/game-history?offset=0", board.home);
       assert.equal(listing.status, 200);
-      const match = listing.json.matches.find(row => row.tournament?.tournamentId === tournamentId && row.tournament.fixtureId === fixtureId);
+      const match = listing.json.matches.find(row => !archived.has(row.id) && row.tournament?.tournamentId === tournamentId && row.tournament.fixtureId === fixtureId);
       if (match) {
         board.archiveId = match.id;
         break;
@@ -182,11 +194,18 @@ async function check(board, link, owner) {
   for (const privateValue of [board.a.id, board.b.id, board.awayToken, board.home.id, board.away.id]) {
     assert.ok(!contents.includes(privateValue), "Replay exposed a private identifier");
   }
+  archived.set(board.archiveId, { route, link, home: board.home, winner: board.winner.name });
+  const host = [board.a, board.b].find(s => s.id === rooms.get(board.code).hostId);
+  await ack(host, "game:end-room", { code: board.code });
+  for (const seat of [board.a, board.b]) {
+    seat.disconnect();
+    sockets.delete(seat);
+  }
   console.log("PASS", board.code, state.turnNumber, "turns", replay.events.length, "events",
     replay.track.frames.length, "retained checkpoints, ordinary bankruptcy and authorised replay");
 }
 
-try {
+async function exercise() {
   const code = (await readFile(codeFile, "utf8")).match(/OWNER-[A-Z0-9-]+/)?.[0];
   assert.ok(code);
   const ownerResult = await api("/auth/setup-owner", null, {
@@ -206,18 +225,25 @@ try {
   }
   const byId = new Map(people.map(p => [p.id, p]));
   const host = people[0];
-  let solo = (await post("/tournaments/solo", host, { name: "Regular Solo" })).tournament;
+  let solo = (await post("/tournaments/solo", host, { name: "Regular Solo", format: "four-player-single-elimination" })).tournament;
   for (const p of people.slice(1, 4))
     await post("/tournaments/solo/" + solo.id + "/join", p);
   solo = (await post("/tournaments/solo/" + solo.id + "/seed", host)).tournament;
-  const semi = solo.matches.find(m => m.status === "awaiting-room");
-  const one = await room(byId.get(semi.homeAccountId), byId.get(semi.awayAccountId));
-  await post("/tournaments/solo/" + solo.id + "/matches/" + semi.id + "/bind-room", host, { roomCode: one.code });
-  await play([one], solo.id, semi.id);
-  const recorded = (await api("/tournaments/solo", host)).json.tournament.find(t => t.id === solo.id).matches.find(m => m.id === semi.id);
-  assert.equal(recorded.winnerAccountId, one.winner.id);
-  await check(one, { tournamentId: solo.id, fixtureId: semi.id, boardMatchId: recorded.boardMatchId }, owner);
+  for (let round = 0; round < 3; round++) {
+    const match = solo.matches.find(m => m.status === "awaiting-room");
+    assert.ok(match, "An official Solo match must be ready");
+    const one = await room(byId.get(match.homeAccountId), byId.get(match.awayAccountId));
+    await post("/tournaments/solo/" + solo.id + "/matches/" + match.id + "/bind-room", host, { roomCode: one.code });
+    await play([one], solo.id, match.id);
+    solo = (await api("/tournaments/solo", host)).json.tournament.find(t => t.id === solo.id);
+    const recorded = solo.matches.find(m => m.id === match.id);
+    assert.equal(recorded.winnerAccountId, one.winner.id);
+    await check(one, { tournamentId: solo.id, fixtureId: match.id, boardMatchId: recorded.boardMatchId }, owner);
 
+    if (round === 2) assert.equal(solo.championAccountId, one.winner.id);
+  }
+  assert.equal(solo.status, "completed");
+  console.log("PASS Solo knockout, two semifinals and final");
   const guilds = [];
   for (let i = 0; i < 4; i++) {
     const members = people.slice(i * 2, i * 2 + 2), lead = members[0];
@@ -226,40 +252,106 @@ try {
     guilds.push({ id: guild.id, lead, members });
   }
   const lead = guilds[0].lead;
-  let t = (await post("/guild-tournaments", lead, { guildId: guilds[0].id, name: "Regular Guild" })).tournament;
+  let t = (await post("/guild-tournaments", lead, {
+    guildId: guilds[0].id, name: "Regular Guild", format: "four-guild-knockout"
+  })).tournament;
   for (const g of guilds.slice(1))
     await post("/guild-tournaments/" + t.id + "/register", g.lead, { guildId: g.id });
   t = (await post("/guild-tournaments/" + t.id + "/start", lead)).tournament;
-  const m = t.matches.find(x => x.status === "ready");
-  const home = guilds.find(g => g.id === m.homeGuildId), away = guilds.find(g => g.id === m.awayGuildId);
-  const fixture = (await post("/guild-fixtures", home.lead, { homeGuildId: home.id, awayGuildId: away.id, homeLineups: home.members.map(p => [p.id]) })).fixture;
-  await post("/guild-fixtures/" + fixture.id + "/accept", away.lead, { awayLineups: away.members.map(p => [p.id]) });
-  const boards = [await room(home.members[0], away.members[0]), await room(home.members[1], away.members[1])];
-  await post("/guild-fixtures/" + fixture.id + "/bind-rooms", home.lead, { roomCodes: boards.map(b => b.code) });
-  await post("/guild-tournaments/" + t.id + "/matches/" + m.id + "/link", home.lead, { fixtureId: fixture.id });
-  await play(boards, t.id, fixture.id);
-  const stored = (await api("/guild-fixtures", home.lead)).json.fixtures.find(f => f.id === fixture.id);
-  assert.equal(stored.boardResults.length, 2);
-  assert.equal(stored.homeBoardWins, boards.filter(board => board.winner === board.home).length);
-  assert.equal(stored.awayBoardWins, boards.filter(board => board.winner === board.away).length);
-  for (const board of boards) {
-    const result = stored.boardResults.find(r => r.roomCode === board.code);
-    assert.equal(result.winnerAccountId, board.winner.id);
-    await check(board, { tournamentId: t.id, fixtureId: fixture.id, boardMatchId: result.boardMatchId }, owner);
+  let deciders = 0;
+  const getBracket = async () => (await api("/guild-tournaments", lead)).json.tournaments.find(x => x.id === t.id);
+  for (let round = 0; round < 3; round++) {
+    const m = t.matches.find(x => x.status === "ready");
+    assert.ok(m, "An official Guild match must be ready");
+    const home = guilds.find(g => g.id === m.homeGuildId), away = guilds.find(g => g.id === m.awayGuildId);
+    const fixture = (await post("/guild-fixtures", home.lead, { homeGuildId: home.id, awayGuildId: away.id, homeLineups: home.members.map(p => [p.id]) })).fixture;
+    await post("/guild-fixtures/" + fixture.id + "/accept", away.lead, { awayLineups: away.members.map(p => [p.id]) });
+    const boards = [await room(home.members[0], away.members[0]), await room(home.members[1], away.members[1])];
+    await post("/guild-fixtures/" + fixture.id + "/bind-rooms", home.lead, { roomCodes: boards.map(b => b.code) });
+    await post("/guild-tournaments/" + t.id + "/matches/" + m.id + "/link", home.lead, { fixtureId: fixture.id });
+    await play(boards, t.id, fixture.id);
+    const stored = (await api("/guild-fixtures", home.lead)).json.fixtures.find(f => f.id === fixture.id);
+    assert.equal(stored.boardResults.length, 2);
+    assert.equal(stored.homeBoardWins, boards.filter(board => board.winner === board.home).length);
+    assert.equal(stored.awayBoardWins, boards.filter(board => board.winner === board.away).length);
+    for (const board of boards) {
+      const result = stored.boardResults.find(r => r.roomCode === board.code);
+      assert.equal(result.winnerAccountId, board.winner.id);
+      await check(board, { tournamentId: t.id, fixtureId: fixture.id, boardMatchId: result.boardMatchId }, owner);
+    }
+    const bracket = await getBracket();
+    const match = bracket.matches.find(x => x.id === m.id);
+    assert.equal(match.status, stored.homeBoardWins === 1 ? "tied" : "completed");
+    assert.equal(match.winnerGuildId, stored.homeBoardWins === 1 ? null : stored.homeBoardWins === 2 ? home.id : away.id);
+    console.log("PASS simultaneous Guild boards, verified score", stored.homeBoardWins, stored.awayBoardWins);
+    let winner = match.winnerGuildId;
+    if (match.status === "tied") {
+      for (const side of [home, away]) {
+        await post("/guild-fixtures/" + fixture.id + "/tiebreaker/nominate", side.lead, {
+          guildId: side.id, accountId: side.members[0].id
+        });
+      }
+      const third = await room(home.members[0], away.members[0]);
+      await post("/guild-fixtures/" + fixture.id + "/tiebreaker/bind-room", home.lead, { roomCode: third.code });
+      await play([third], t.id, fixture.id);
+      const saved = (await api("/guild-fixtures", home.lead)).json.fixtures.find(f => f.id === fixture.id);
+      assert.equal(saved.homeBoardWins, 1);
+      assert.equal(saved.awayBoardWins, 1);
+      const result = saved.tiebreaker.result;
+      assert.equal(result.winnerAccountId, third.winner.id);
+      await check(third, { tournamentId: t.id, fixtureId: fixture.id, boardMatchId: result.boardMatchId }, owner);
+      winner = third.winner === third.home ? home.id : away.id;
+      deciders++;
+    }
+    t = await getBracket();
+    assert.equal(t.matches.find(x => x.id === m.id).winnerGuildId, winner);
+    if (round === 2) assert.equal(t.championGuildId, winner);
   }
-  const bracket = (await api("/guild-tournaments", lead)).json.tournaments.find(x => x.id === t.id);
-  const match = bracket.matches.find(x => x.id === m.id);
-  assert.equal(match.status, stored.homeBoardWins === 1 ? "tied" : "completed");
-  assert.equal(match.winnerGuildId, stored.homeBoardWins === 1 ? null : stored.homeBoardWins === 2 ? home.id : away.id);
-  console.log("PASS simultaneous Guild boards, verified score", stored.homeBoardWins, stored.awayBoardWins);
+  assert.equal(t.status, "completed");
+  assert.equal(archived.size, 9 + deciders);
+  console.log("PASS Guild knockout, two semifinals and final. Eligible deciders", deciders);
+  return { data, solo, guild: t, host, archives: Array.from(archived.values()) };
+}
+
+async function verifyRestart({ solo, guild, host, archives }) {
+  const soloReload = (await api("/tournaments/solo", host)).json.tournament.find(t => t.id === solo.id);
+  const guildReload = (await api("/guild-tournaments", host)).json.tournaments.find(t => t.id === guild.id);
+  assert.equal(soloReload.championAccountId, solo.championAccountId);
+  assert.equal(guildReload.championGuildId, guild.championGuildId);
+  assert.deepEqual(soloReload.matches, solo.matches);
+  assert.deepEqual(guildReload.matches, guild.matches);
+  for (const { route, link, home, winner } of archives) {
+    const response = await api(route, home);
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json.archive.tournament, link);
+    assert.equal(response.json.archive.players.find(p => p.result === "winner").name, winner);
+  }
+  console.log("PASS fresh process reloaded both champions and", archives.length, "participant replays");
+}
+
+try {
+  let expected;
+  try {
+    if (restored) await verifyRestart(restored);
+    else expected = await exercise();
+  } finally {
+    for (const socket of sockets) socket.disconnect();
+    await new Promise(resolve => transport.close(resolve));
+    for (const code of rooms.keys()) cancelAuctionTimer(code);
+    if (!restored) {
+      await flushRoomSaveStrict();
+      await flushFinalSessionWrites();
+    }
+  }
+  if (expected) {
+    // Pass local session cookies only through private process IPC. The child
+    // loads the stores from disk after this listener has stopped.
+    const child = fork(new URL(import.meta.url), ["--verify-restart"], { windowsHide: true });
+    const done = once(child, "exit");
+    child.send(expected);
+    assert.equal((await done)[0], 0, "Fresh-process restart verification failed");
+    console.log("PASS regular knockout integration in", (Date.now() - started) / 1000, "seconds");
+  }
 } finally {
-  for (const socket of sockets)
-    socket.disconnect();
-  await new Promise(resolve => transport.close(resolve));
-  for (const code of rooms.keys())
-    cancelAuctionTimer(code);
-  await flushRoomSaveStrict();
-  await flushFinalSessionWrites();
-  rooms.clear();
-  await rm(data, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+  if (!restored) await rm(data, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
 }
