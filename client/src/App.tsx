@@ -883,16 +883,18 @@ export default function App() {
         setSelectedGame("mega-board");
         setRoomCode(megaSpectatorCode);
         setConnectionStatus("Joining spectator view...");
-        socket.emit("game:spectate", { code: megaSpectatorCode, playerName: playerName.trim() || "Spectator" }, (response: GameResponse) => {
+        const boundAt = new URLSearchParams(window.location.search).get("createdAt");
+        socket.emit("game:spectate", {
+          code: megaSpectatorCode, playerName: playerName.trim() || "Spectator",
+          expectedRoomCreatedAt: boundAt === null ? undefined : Number(boundAt),
+        }, (response: GameResponse) => {
           if (!response.ok || !response.code || !response.playerId || !response.room || !response.state) {
             setConnectionStatus("Connected");
-            setMessage(response.reason ?? "Unable to spectate this Mega Board game.");
-            updateBrowserPath("/");
+            resetToHome(response.reason ?? "Unable to spectate this Mega Board game.", false);
             return;
           }
-          clearSession();
-          setSavedSession(null);
-          setRecoveryCode("");
+          // Spectator navigation never replaces a saved player seat.
+          updateBrowserPath(`/spectate/mega/${response.code}?createdAt=${response.room.createdAt}`);
           setLobby({
             code: response.code,
             playerId: response.playerId,
@@ -1190,13 +1192,14 @@ export default function App() {
       statusMessage: string,
       forgetSession: boolean,
     ) {
-      if (forgetSession) {
+      if (forgetSession && !readMegaSpectatorCodeFromPath()) {
         clearSession();
         setSavedSession(null);
         setRecoveryCode("");
       }
 
       setLobby(null);
+      setIsSpectator(false);
       setMegaBoardParked(false);
       setInviteCode(null);
       setInvitePreview(null);
@@ -1609,7 +1612,7 @@ export default function App() {
   }
 
 
-function handleSpectateGame() {
+function handleSpectateGame(expectedRoomCreatedAt?: number) {
   const code = roomCode.trim().toUpperCase();
 
   if (!code) {
@@ -1627,7 +1630,7 @@ function handleSpectateGame() {
 
   socket.emit(
     "game:spectate",
-    { code, playerName: playerName.trim() || "Spectator" },
+    { code, expectedRoomCreatedAt, playerName: playerName.trim() || "Spectator" },
     (response: GameResponse) => {
       setIsJoining(false);
 
@@ -1642,9 +1645,6 @@ function handleSpectateGame() {
         return;
       }
 
-      clearSession();
-      setSavedSession(null);
-      setRecoveryCode("");
       setIsSpectator(true);
       setMegaBoardParked(false);
       setLobby({
@@ -1664,7 +1664,7 @@ function handleSpectateGame() {
       setBlitz(response.room.blitz);
       setGameState(response.state);
       setGameStarted(true);
-      updateBrowserPath(`/game/${response.code}`);
+      updateBrowserPath(`/spectate/mega/${response.code}?createdAt=${response.room.createdAt}`);
       setMessage("Spectator mode. Player cash is visible; controls are read-only.");
     },
   );

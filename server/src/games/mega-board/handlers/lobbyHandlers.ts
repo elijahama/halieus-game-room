@@ -55,6 +55,7 @@ function emitLobby(
 
 interface SpectatePayload extends RoomCodePayload {
   playerName?: string;
+  expectedRoomCreatedAt?: number;
 }
 
 export function registerLobbyHandlers(
@@ -535,6 +536,12 @@ socket.on(
         ok: false,
         reason: "Only active games can be spectated.",
       });
+      return;
+    }
+
+    // A directory entry can go stale while the viewer confirms the room.
+    if (payload.expectedRoomCreatedAt !== undefined && payload.expectedRoomCreatedAt !== room.createdAt) {
+      acknowledge({ ok: false, reason: "That match has closed. Refresh the live rooms." });
       return;
     }
 

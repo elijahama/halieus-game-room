@@ -14,7 +14,6 @@ interface TournamentHubProps {
   soloAvailable: boolean;
   liveRooms: HalieusLiveRoomSummary[];
   onCreateRoom: () => void;
-  onOpenRoom: (code: string, intent: "join" | "watch") => void;
   onOpenLiveRoom: (room: HalieusLiveRoomSummary, intent: "join" | "watch") => void;
   onOpenGuilds: () => void;
 }
@@ -23,7 +22,7 @@ interface TournamentHubProps {
  * Guild management. Backend-authorised Solo and Guild workflows retain their
  * existing server-owned eligibility, room binding and verified result rules. */
 export function TournamentHub({
-  account, soloAvailable, liveRooms, onCreateRoom, onOpenRoom,
+  account, soloAvailable, liveRooms, onCreateRoom,
   onOpenLiveRoom, onOpenGuilds,
 }: TournamentHubProps) {
   const [format, setFormat] = useState<TournamentFormat>("solo");
@@ -131,7 +130,7 @@ export function TournamentHub({
       <div className="hgr-tournament-format-panel" aria-label={format === "solo" ? "Solo tournament format" : "Guild tournament format"}>
         {format === "solo" && (soloAvailable
           ? <SoloTournamentPanel account={account} onCreateRoom={onCreateRoom}
-              onOpenRoom={onOpenRoom} onOpenGuilds={() => { setFormat("guild"); guildButton.current?.focus(); }} />
+              liveRooms={liveRooms} onOpenRoom={onOpenLiveRoom} onOpenGuilds={() => { setFormat("guild"); guildButton.current?.focus(); }} />
           : <section className="hgr-tournament-unavailable">
               <h2>Solo tournaments</h2>
               <p>Solo tournament registration is not enabled on this server yet. This is a separate format; you don't need to join a Guild to compete when it opens.</p>

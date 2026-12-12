@@ -95,7 +95,7 @@ interface HomeScreenProps {
   onRecoveryCodeChange: (value: string) => void; onPokerRecoveryCodeChange: (value: string) => void; onBlackjackRecoveryCodeChange: (value: string) => void; onWhotRecoveryCodeChange: (value: string) => void; onLudoRecoveryCodeChange: (value: string) => void; onConnectFourRecoveryCodeChange: (value: string) => void; onAyoRecoveryCodeChange: (value: string) => void; onSparRecoveryCodeChange: (value: string) => void; onWordBoardRecoveryCodeChange: (value: string) => void; onHiddenDictatorRecoveryCodeChange: (value: string) => void;
   onPokerStartingChipsChange: (value: number) => void; onPokerSmallBlindChange: (value: number) => void; onPokerBigBlindChange: (value: number) => void; onPokerMatchModeChange: (value: "casual" | "ranked") => void; onPokerVariantChange: (value: PokerVariant) => void; onWhotMatchModeChange: (value: WhotMatchMode) => void; onLudoMatchModeChange: (value: LudoMatchMode) => void; onBlackjackMatchModeChange: (value: BlackjackMatchMode) => void; onConnectFourMatchModeChange: (value: ConnectFourMatchMode) => void; onConnectFourBestOfChange: (value: ConnectFourBestOf) => void; onAyoMatchModeChange: (value: AyoMatchMode) => void; onHiddenDictatorMatchModeChange: (value: HiddenDictatorMatchMode) => void;
   onGenerateRoomCode: () => void; onOpenLeaderboard: () => void; onOpenPokerLeaderboard: () => void; onMatchModeChange: (mode: "casual" | "ranked" | "blitz") => void; onExitBetaMode?: () => void; onFreeParkingJackpotChange: (value: boolean) => void;
-  onCreateGame: (event: FormEvent<HTMLFormElement>) => void; onJoinGame: () => void; onSpectateGame: () => void; onManualReconnect: () => void; onResumeSavedSession: () => void; onForgetSavedSession: () => void;
+  onCreateGame: (event: FormEvent<HTMLFormElement>) => void; onJoinGame: () => void; onSpectateGame: (expectedRoomCreatedAt?: number) => void; onManualReconnect: () => void; onResumeSavedSession: () => void; onForgetSavedSession: () => void;
   onCreatePoker: (event: FormEvent<HTMLFormElement>) => void; onJoinPoker: () => void; onSpectatePoker: () => void; onManualPokerReconnect: () => void; onResumePokerSession: () => void; onForgetPokerSession: () => void;
   onCreateBlackjack: (event: FormEvent<HTMLFormElement>, options: { aiCount: number; aiDifficulty: BlackjackAiDifficulty }) => void; onJoinBlackjack: () => void; onSpectateBlackjack: () => void; onManualBlackjackReconnect: () => void; onResumeBlackjackSession: () => void; onForgetBlackjackSession: () => void;
   onCreateWhot: (event: FormEvent<HTMLFormElement>, options: { aiCount: number; aiDifficulty: WhotAiDifficulty }) => void; onJoinWhot: () => void; onSpectateWhot: () => void; onManualWhotReconnect: () => void; onResumeWhotSession: () => void; onForgetWhotSession: () => void;
@@ -177,6 +177,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const [genericRankedSnapshot, setGenericRankedSnapshot] = useState<HalieusRankedLeaderboardSnapshot | null>(null);
   const [genericRankedLoading, setGenericRankedLoading] = useState(false);
   const [genericRankedError, setGenericRankedError] = useState("");
+  const [linkedRoom, setLinkedRoom] = useState<HalieusLiveRoomSummary | null>(null);
+  useEffect(() => { if (!joinOpen) setLinkedRoom(null); }, [joinOpen]);
   const [joinIntent, setJoinIntent] = useState<"join" | "watch">("join");
   const [createOpen, setCreateOpen] = useState(false);
   const [sparTableFormat, setSparTableFormat] = useState<SparTableFormat>("multiplayer");
@@ -715,7 +717,8 @@ export function HomeScreen(props: HomeScreenProps) {
   }, [rankedLeaderboardGame, account?.id]);
 
   const joinAction = classicSelected && selectedClassicGame ? () => onJoinClassic(selectedClassicGame) : wordArenaSelected && selectedWordArenaGame ? () => onJoinWordArena(selectedWordArenaGame) : pokerSelected ? onJoinPoker : blackjackSelected ? onJoinBlackjack : whotSelected ? onJoinWhot : ludoSelected ? onJoinLudo : connectFourSelected ? onJoinConnectFour : ayoSelected ? onJoinAyo : sparSelected ? onJoinSpar : wordBoardSelected ? onJoinWordBoard : hiddenDictatorSelected ? onJoinHiddenDictator : onJoinGame;
-  const spectateAction = classicSelected && selectedClassicGame ? () => onSpectateClassic(selectedClassicGame) : wordArenaSelected && selectedWordArenaGame ? () => onSpectateWordArena(selectedWordArenaGame) : pokerSelected ? onSpectatePoker : blackjackSelected ? onSpectateBlackjack : whotSelected ? onSpectateWhot : ludoSelected ? onSpectateLudo : connectFourSelected ? onSpectateConnectFour : ayoSelected ? onSpectateAyo : sparSelected ? onSpectateSpar : wordBoardSelected ? onSpectateWordBoard : hiddenDictatorSelected ? onSpectateHiddenDictator : onSpectateGame;
+  const spectateAction = classicSelected && selectedClassicGame ? () => onSpectateClassic(selectedClassicGame) : wordArenaSelected && selectedWordArenaGame ? () => onSpectateWordArena(selectedWordArenaGame) : pokerSelected ? onSpectatePoker : blackjackSelected ? onSpectateBlackjack : whotSelected ? onSpectateWhot : ludoSelected ? onSpectateLudo : connectFourSelected ? onSpectateConnectFour : ayoSelected ? onSpectateAyo : sparSelected ? onSpectateSpar : wordBoardSelected ? onSpectateWordBoard : hiddenDictatorSelected ? onSpectateHiddenDictator :
+    () => onSpectateGame(linkedRoom?.game === "mega-board" && linkedRoom.code === roomCode ? linkedRoom.createdAt : undefined);
   const createAction = classicSelected && selectedClassicGame ? (event: FormEvent<HTMLFormElement>) => onCreateClassic(selectedClassicGame, event, { matchMode: classicMatchModes[selectedClassicGame], aiCount: classicAiCount, aiDifficulty: classicAiDifficulty }) : wordArenaSelected && selectedWordArenaGame ? (event: FormEvent<HTMLFormElement>) => onCreateWordArena(selectedWordArenaGame, event, selectedWordArenaGame === "word-game" ? { matchMode: "casual", aiCount: 0, aiDifficulty: "normal", targetScore: 1, wordGameMode } : { matchMode: wordArenaMatchMode, aiCount: 0, aiDifficulty: "normal", targetScore: Math.min(9, Math.max(3, wordArenaTargetScore)) }) : pokerSelected ? onCreatePoker : blackjackSelected ? (event: FormEvent<HTMLFormElement>) => onCreateBlackjack(event, { aiCount: blackjackAiCount, aiDifficulty: blackjackAiDifficulty }) : whotSelected ? (event: FormEvent<HTMLFormElement>) => onCreateWhot(event, { aiCount: whotAiCount, aiDifficulty: whotAiDifficulty }) : ludoSelected ? onCreateLudo : connectFourSelected ? onCreateConnectFour : ayoSelected ? onCreateAyo : sparSelected ? (event: FormEvent<HTMLFormElement>) => onCreateSpar(event, sparMatchMode === "ranked" ? "duel" : sparTableFormat, sparMatchMode, sparMatchMode === "custom" ? sparCustom : undefined) : wordBoardSelected ? (event: FormEvent<HTMLFormElement>) => onCreateWordBoard(event, { dictionaryMode: wordBoardDictionaryMode }) : hiddenDictatorSelected ? onCreateHiddenDictator : onCreateGame;
   const activeRecovery = classicSelected && selectedClassicGame ? classicRecoveryCodes[selectedClassicGame] : wordArenaSelected && selectedWordArenaGame ? wordArenaRecoveryCodes[selectedWordArenaGame] : pokerSelected ? pokerRecoveryCode : blackjackSelected ? blackjackRecoveryCode : whotSelected ? whotRecoveryCode : ludoSelected ? ludoRecoveryCode : connectFourSelected ? connectFourRecoveryCode : ayoSelected ? ayoRecoveryCode : sparSelected ? sparRecoveryCode : wordBoardSelected ? wordBoardRecoveryCode : hiddenDictatorSelected ? hiddenDictatorRecoveryCode : recoveryCode;
   const recoveryChange = classicSelected && selectedClassicGame ? (value: string) => onClassicRecoveryCodeChange(selectedClassicGame, value) : wordArenaSelected && selectedWordArenaGame ? (value: string) => onWordArenaRecoveryCodeChange(selectedWordArenaGame, value) : pokerSelected ? onPokerRecoveryCodeChange : blackjackSelected ? onBlackjackRecoveryCodeChange : whotSelected ? onWhotRecoveryCodeChange : ludoSelected ? onLudoRecoveryCodeChange : connectFourSelected ? onConnectFourRecoveryCodeChange : ayoSelected ? onAyoRecoveryCodeChange : sparSelected ? onSparRecoveryCodeChange : wordBoardSelected ? onWordBoardRecoveryCodeChange : hiddenDictatorSelected ? onHiddenDictatorRecoveryCodeChange : onRecoveryCodeChange;
@@ -893,6 +896,7 @@ export function HomeScreen(props: HomeScreenProps) {
     if (room.game === "mega-board" && intent === "join" && savedSession?.code === room.code) {
       onGameSelect("mega-board"); onResumeSavedSession(); return;
     }
+    setLinkedRoom(room);
     onGameSelect(room.game);
     onRoomCodeChange(room.code);
     setJoinIntent(intent);
@@ -1789,12 +1793,6 @@ export function HomeScreen(props: HomeScreenProps) {
           <TournamentHub key={account.id} account={account} soloAvailable={soloAvailable}
             liveRooms={liveRooms} onOpenGuilds={() => setView("guilds")}
             onCreateRoom={() => { onMatchModeChange("casual"); prepareCreate("mega-board"); }}
-            onOpenRoom={(code,intent) => {
-              if (intent === "join" && savedSession?.code === code) {
-                onGameSelect("mega-board"); onResumeSavedSession(); return;
-              }
-              onGameSelect("mega-board"); onRoomCodeChange(code); openJoin(intent);
-            }}
             onOpenLiveRoom={openLiveRoom} />
         </section>}
 

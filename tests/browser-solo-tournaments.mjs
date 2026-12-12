@@ -7,9 +7,11 @@ import { soloMatchPlan } from "../shared/platform/soloTournaments.ts";
 const root=resolve(import.meta.dirname,"..");
 const source=`import React from "react";import {createRoot} from "react-dom/client";
 import {SoloTournamentPanel} from "./client/src/platform/components/SoloTournamentPanel";
-createRoot(document.getElementById("root")).render(<SoloTournamentPanel account={{id:"A",displayName:"Laijee"}}
-onCreateRoom={()=>{window.createdRoom=true;}} onOpenRoom={(code,intent)=>{window.openedRoom={code,intent};}}
-onOpenGuilds={()=>{window.openedGuilds=true;}}/>);`;
+const root=createRoot(document.getElementById("root"));
+window.showSolo=(createdAt=3,spectatable=true,disabledFeatures=[])=>root.render(<SoloTournamentPanel account={{id:"A",displayName:"Laijee",disabledFeatures}}
+liveRooms={[{code:"SOLO01",game:"mega-board",createdAt,spectatable,started:spectatable}]}
+onCreateRoom={()=>{window.createdRoom=true;}} onOpenRoom={(room,intent)=>{window.openedRoom={code:room.code,intent};}}
+onOpenGuilds={()=>{window.openedGuilds=true;}}/>);window.showSolo(4);`;
 const built=await build({stdin:{contents:source,loader:"tsx",resolveDir:root},bundle:true,write:false,format:"iife",jsx:"automatic",
   loader:{".css":"empty"},define:{"import.meta.env.VITE_SERVER_URL":'""'},logLevel:"silent"});
 const css=(await Promise.all(["index.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css","platform/components/SoloTournamentPanel.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
@@ -64,10 +66,20 @@ try {
     assert.equal(await page.evaluate(()=>window.createdRoom),true);
     await semi.getByLabel("Room code",{exact:true}).fill("SOLO01");
     await semi.getByRole("button",{name:"Link room"}).click();
+    await semi.getByText("Room linked",{exact:true}).waitFor();
+    assert.equal(await semi.getByRole("button",{name:/Watch match|Return to match/}).count(),0,"Reused code exposed another game");
+    await page.evaluate(()=>window.showSolo(3,false));
     await semi.getByRole("button",{name:"Return to match"}).click();
+    assert.equal(await semi.getByRole("button",{name:"Watch match"}).count(),0,"A lobby cannot be watched");
+    await page.evaluate(()=>window.showSolo(3,true,["watch"]));
+    await semi.getByText("Spectating is off for your account.").waitFor();
+    assert.equal(await semi.getByRole("button",{name:"Watch match"}).count(),0);
+    await page.evaluate(()=>window.showSolo());
     assert.deepEqual(await page.evaluate(()=>window.openedRoom),{code:"SOLO01",intent:"join"});
     await semi.getByRole("button",{name:"Watch match"}).click();
     assert.deepEqual(await page.evaluate(()=>window.openedRoom),{code:"SOLO01",intent:"watch"});
+    assert.equal(await semi.getByText("Lobby recovery",{exact:true}).count(),0,"Started matches cannot be replaced");
+    await page.evaluate(()=>window.showSolo(3,false));
     await semi.getByText("Lobby recovery",{exact:true}).click();
     await semi.getByRole("button",{name:"Approve lobby replacement"}).click();
     await semi.getByText("1/2 approvals",{exact:true}).waitFor();

@@ -151,7 +151,7 @@ export function GuildFixturesPanel({ account, guild, liveRooms, onOpenLiveRoom }
                 ? `Won by ${result.winnerGuildId === guild.id ? "your Guild" : "opposing Guild"}`
                 : fixture.status === "cancelled" ? "Cancelled"
                 : !live ? "Room unavailable" : live.started ? "Match ongoing" : "Awaiting match start"}</span>
-              {live && !result && (seated || live.spectatable) &&
+              {live && !result && (seated || (live.spectatable && !account.disabledFeatures?.includes("watch"))) &&
                 <button type="button" className="button-outline" onClick={() => onOpenLiveRoom(live, seated ? "join" : "watch")}>
                   {seated ? "Return to board" : "Watch board"}
                 </button>}
