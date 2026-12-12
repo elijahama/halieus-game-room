@@ -14,8 +14,9 @@ try {
     loader:{".svg":"dataurl",".png":"dataurl",".webp":"dataurl",".jpg":"dataurl",".jpeg":"dataurl"},
     define:{"process.env.NODE_ENV":'"production"',"import.meta.env.VITE_SERVER_URL":'""'} });
   browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
-  for(const width of [390,820,1280]){
+  for(const [width,role] of [[320,"admin"],[390,"owner"],[820,"admin"],[1280,"owner"],[390,"player"]]){
     const page=await browser.newPage({viewport:{width,height:850}});
+    page.setDefaultTimeout(7000);
     const errors=[];
     page.on("pageerror",x=>errors.push(x.message));
     await page.route("http://account.test/**", route=>{
@@ -28,7 +29,7 @@ try {
       if(path!=="/")return route.fulfill({json:{ok:true}});
       return route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main id="root"></main></body></html>'});
     });
-    await page.goto("http://account.test/");
+    await page.goto("http://account.test/?role="+role);
     await page.addStyleTag({path:join(root,"client/src/index.css")});
     await page.addStyleTag({path:join(root,"client/src/styles/hgr-theme.css")});
     await page.addStyleTag({path:join(root,"client/src/styles/hgr-4.5.1.css")});
@@ -48,8 +49,32 @@ try {
     await dialog.getByRole("heading",{name:"Notifications"}).first().waitFor();
     await personal.getByRole("tab",{name:/Feedback/}).click();
     await dialog.getByRole("heading",{name:"Send feedback"}).waitFor();
+    assert.equal(await dialog.getByLabel("Game development status").count(),0);
+    if(role === "player"){
+      assert.equal(await dialog.getByRole("button",{name:"Owner settings"}).count(),0);
+      assert.equal(await page.getByText("QA evidence").count(),0);
+      assert.deepEqual(errors,[]);
+      await page.close();
+      console.log("PASS normal account has no QA or owner controls");
+      continue;
+    }
     await dialog.getByRole("button",{name:"Owner settings"}).click();
     await dialog.getByRole("heading",{name:"Administration"}).waitFor();
+    const qa=dialog.getByLabel("Game development status");
+    await qa.waitFor();
+    assert.equal(await qa.getByRole("article").count(),15);
+    const ayo=qa.getByRole("article").filter({hasText:"Ayo"});
+    assert.match(await ayo.innerText(),/Needs repair/i);
+    assert.equal(await ayo.getByText(/#112/).isVisible(),false);
+    await ayo.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await ayo.getByText(/#112/).waitFor();
+    assert.match(await ayo.innerText(),/Seed conservation/);
+    assert.equal(await qa.locator("details[open]").count(),1);
+    assert.ok(await qa.evaluate(el=>[...el.querySelectorAll("article"),el].every(node=>
+      node.scrollWidth <= node.clientWidth+1 && node.getBoundingClientRect().right <= innerWidth+1)),
+      "Expanded QA cards must fit "+width);
+    await ayo.locator("summary").click();
     const ownerNav=dialog.getByRole("navigation",{name:"Owner control panel sections"});
     assert.equal(await ownerNav.getByRole("button").count(),7,"Owner routes remain available");
     assert.equal(await ownerNav.evaluate(el=>getComputedStyle(el).overflowX),"auto",
