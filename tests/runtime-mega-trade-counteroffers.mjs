@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import { createInitialGameState } from "../shared/games/mega-board/game-state.ts";
-import { rooms } from "../server/src/games/mega-board/state/rooms.ts";
-import { registerTradeHandlers } from "../server/src/games/mega-board/handlers/tradeHandlers.ts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { draftFromTradeOffer } from "../client/src/games/mega-board/types/trade.ts";
+
+// Handler imports resolve storage once. Isolate before importing them and
+// release each real optional-action timer, including on assertion failure.
+const dir = await mkdtemp(join(tmpdir(),"hgr-counteroffers-"));
+process.env.HALIEUS_DATA_DIR = dir;
+process.env.ROOM_SAVE_PATH = join(dir, "rooms.json");
+const { rooms } = await import("../server/src/games/mega-board/state/rooms.ts");
+const { registerTradeHandlers } = await import("../server/src/games/mega-board/handlers/tradeHandlers.ts");
+const { syncOptionalActionTimer } = await import("../server/src/games/mega-board/utils/game-state.ts");
+const { flushRoomSaveStrict } = await import("../server/src/games/mega-board/utils/persistence.ts");
 
 let serial = 0;
 function setup(count=2) {
@@ -40,7 +51,7 @@ function setup(count=2) {
       proposerJailCardIds:[],recipientJailCardIds:[],proposerMortgageInterest:0,recipientMortgageInterest:0,
       status:"pending",createdAt:Date.now()};
   }
-  return {code,ids,state,room,events,call,origin,cleanup(){rooms.delete(code)}};
+  return {code,ids,state,room,events,call,origin,cleanup(){syncOptionalActionTimer(io,code,{turnPhase:"finished"});rooms.delete(code)}};
 }
 function counterPayload(tradeId, recipientIds, cashTransfers) {
   return { tradeId, recipientId:recipientIds[0], recipientIds, cashTransfers,
@@ -48,6 +59,7 @@ function counterPayload(tradeId, recipientIds, cashTransfers) {
     proposerCash:0,recipientCash:0,proposerPropertyIds:[],recipientPropertyIds:[],
     proposerBusTicketIds:[],recipientBusTicketIds:[],proposerJailCardIds:[],recipientJailCardIds:[] };
 }
+try {
 {
   const t=setup();
   try{
@@ -150,4 +162,8 @@ function counterPayload(tradeId, recipientIds, cashTransfers) {
   } finally { t.cleanup(); }
 }
 assert.throws(()=>draftFromTradeOffer({proposerId:"p1",recipientId:"p2"},"outsider"));
+} finally {
+  await flushRoomSaveStrict();
+  await rm(dir, {recursive:true,force:true});
+}
 console.log("PASS HGR counteroffers: prefilled original, exact stale-ID guard, participant restrictions, out-of-turn replacement, no early transfers, final approvals, multi-party, AI and reject-all protections.");
