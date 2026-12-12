@@ -1,3 +1,4 @@
+import { canRaisePurchaseFunds } from "../../../../../shared/games/mega-board/purchase-management";
 import {
   BOARD_SPACES,
   getBoardSpace,
@@ -119,12 +120,12 @@ export function PropertyManagementPanel({
     gameState.phase === "playing" &&
     !gameState.pendingPurchase;
 
-  const canLiquidateNow =
+  const canLiquidateNow = canRaisePurchaseFunds(gameState, playerId) || (
     canManageAssetsNow &&
     (gameState.turnPhase === "roll" ||
       gameState.turnPhase === "optional-actions" ||
       gameState.turnPhase === "jail-decision" ||
-      gameState.turnPhase === "debt");
+      gameState.turnPhase === "debt"));
 
   const canInvestNow =
     canManageAssetsNow &&
