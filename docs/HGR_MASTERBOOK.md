@@ -1,5 +1,11 @@
 # Halieus Game Room Masterbook
 
+## 4.9.2 · Replay and report update · 12 December 2026
+
+The owner authorised publication of the [4.9.2 source](HGR_RELEASE_4.9.2.md) through [review #301](https://github.com/elijahama/halieus-game-room/pull/301) after validation. Use the generated release identity on main for Control discovery. Installation, live data backups and device acceptance remain separate. Keep the existing launcher family, Beta scoring restrictions, independent Solo and Guild records and Couch pilot gates.
+
+The [release review](HGR_RELEASE_REVIEWS.md) tracks the handoff. The following 4.9.1 entries describe the review baseline.
+
 ## 12 December 2026 · Consolidated recovery candidate
 
 The [recovery register](HGR_RECOVERY_REGISTER.md) maps each open issue to evidence, a responsible workstream and its remaining acceptance gate. The reviewed baseline is 4.9.1 at `22b6c02443f2445aafb58efe51003f9612ec62e2`. The source still identifies as 4.9.1. Older notes below record the state when each batch was written. [Release review](HGR_RELEASE_REVIEWS.md) governs the handoff.

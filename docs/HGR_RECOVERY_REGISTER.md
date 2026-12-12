@@ -1,5 +1,9 @@
 # HGR recovery and acceptance register
 
+## 4.9.2 · Replay and report update · 12 December 2026
+
+[Review #301](https://github.com/elijahama/halieus-game-room/pull/301) carries the [versioned release](HGR_RELEASE_4.9.2.md) and records the checks on the exact source. The intake counts, earlier hashes and test evidence below refer to the recovery review. Retain outstanding acceptance checks after publication.
+
 ## Baseline on 12 December 2026
 
 The starting inventory contained **27 distinct open issues and 68 open pull requests** before the consolidated review. All remain subject to owner review. A matching patch, an individual pass, a combined pass, a deployed version and device acceptance are separate findings. No production change or closure is recorded here.

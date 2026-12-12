@@ -1,5 +1,9 @@
 # HGR Delivery Timeline and Tournament Roadmap
 
+## 4.9.2 · Replay and report update · 12 December 2026
+
+The [4.9.2 release](HGR_RELEASE_4.9.2.md) carries the accepted replay and report scope and integrated recovery fixes. Track source validation in [#301](https://github.com/elijahama/halieus-game-room/pull/301) and installation in the [release review](HGR_RELEASE_REVIEWS.md). The remaining timeline below still applies. Human finals, physical devices and pilot acceptance require their own evidence.
+
 ## 12 December 2026 · Recovery sequence
 
 Use the [issue and PR register](HGR_RECOVERY_REGISTER.md) for the current state and [version roadmap](HGR_VERSION_ROADMAP.md) for acceptance. The historical 4.8.1 snapshot below has been overtaken by 4.9.1 on main. The 4.9.9 gate recorded in #276 is mandatory. Approval of a review branch does not advance VERSION.

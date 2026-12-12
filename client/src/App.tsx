@@ -3670,7 +3670,7 @@ function handleLeaveSpectator() {
     document.title = "Halieus Game Room";
     favicon.type = "image/svg+xml";
     favicon.sizes = "any";
-    favicon.href = "/halieus-mark.svg?v=4.9.1-brand-h9";
+    favicon.href = "/halieus-mark.svg?v=4.9.2-brand-h9";
   }, [activeTabGameId]);
 
   const toggleSound = () =>

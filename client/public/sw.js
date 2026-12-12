@@ -1,4 +1,4 @@
-const CACHE = 'halieus-shell-v4-9-1-' + (new URL(self.location.href).searchParams.get('release') || 'unversioned');
+const CACHE = 'halieus-shell-v4-9-2-' + (new URL(self.location.href).searchParams.get('release') || 'unversioned');
 // Only approved HGR game IDs may select a bundled icon. Remote-provided
 // filenames/URLs are never interpolated into notification assets.
 const NOTIFICATION_GAMES = new Set([

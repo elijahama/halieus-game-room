@@ -1,5 +1,13 @@
 # HGR Release Review ? owner validation guide
 
+## 4.9.2 · Replay and report update · 12 December 2026
+
+The [release notes](HGR_RELEASE_4.9.2.md) describe the authorised source scope. The [reviewed 4.9.1 tree](https://github.com/elijahama/halieus-game-room/actions/runs/48995915155) passed Windows and Ubuntu. Keep that evidence separate from the versioned build.
+
+1. Attach the exact 4.9.2 revision, clean restore, security audit, regression results and both platform results to [#301](https://github.com/elijahama/halieus-game-room/pull/301). Merge only the validated head.
+2. Confirm the release identity workflow completed for the merged source. Compare the published manifest with the installed 4.9.1 checker. An alert or a successful packaging job alone cannot establish installation.
+3. Before a separately authorised installation, complete the backup, room and rollback checks below. Record device acceptance separately. Preserve the mandatory 4.9.9 audit and both 5.0.0 acceptance decisions.
+
 ## 12 December 2026 · Recovery review on 4.9.1
 
 **Proposed release scope** for 4.9.2 keeps Mega Board participant replays and reports, earlier checkpoints, navigation, integrity and privacy. Include the dependency remediation, gameplay corrections and verified mobile and Control repairs. Keep unaccepted pilot features off. The [recovery register](HGR_RECOVERY_REGISTER.md) separates source evidence from hardware and service acceptance. Main at `22b6c02443f2445aafb58efe51003f9612ec62e2` has fingerprint `hgr-4.9.1-24f586d997e97241`. The last recorded installation is 4.9.1. No fresh production probe was needed.
