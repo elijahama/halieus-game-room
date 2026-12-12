@@ -7,6 +7,8 @@ import express from "express";
 const dir=await mkdtemp(join(tmpdir(),"hgr-solo-forfeit-"));
 process.env.HALIEUS_DATA_DIR=dir;
 process.env.ROOM_SAVE_PATH=join(dir,"rooms.json");
+const {archiveCompletedMegaGame}=await import("../server/src/games/mega-board/utils/mega-history.ts");
+const {gameHistory}=await import("../server/src/platform/game-history.ts");
 const {rooms}=await import("../server/src/games/mega-board/state/rooms.ts");
 const {registerSoloTournamentRegistrationRoutes,recordFinishedSoloTournamentBoard,getSoloTournamentBoundRoom}=
   await import("../server/src/platform/soloTournamentRegistration.ts");
@@ -95,6 +97,15 @@ try {
   const receipt1=await recordFinishedSoloTournamentBoard(one,one.gameState);
   assert.equal(receipt1.matches[0].winnerAccountId,"delta");
   assert.equal(receipt1.matches[2].status,"awaiting-opponents");
+  const id = await archiveCompletedMegaGame(one);
+  const archive = await gameHistory.get("delta", id);
+  assert.deepEqual(archive.tournament, {
+    tournamentId: tid, fixtureId: "semi-1", boardMatchId: receipt1.matches[0].boardMatchId
+  }, "Replay awaits the real tournament receipt");
+  assert.deepEqual((await gameHistory.list("host")).matches[0].tournament, archive.tournament);
+  assert.equal(await gameHistory.get("beta", id), null, "Other entrants have no replay rights");
+  assert.equal(archive.track.frames.at(-1).winnerId, "seat-2");
+  await assert.rejects(archiveCompletedMegaGame({...one, betaTournamentTest:true}), /finished/);
 
   const two=lobby("FORFEIT2",player("beta-s","beta",true),player("gamma-s","gamma"));
   rooms.set(two.code,two);

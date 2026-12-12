@@ -270,10 +270,18 @@ export function createGuildTournamentCoordinator(
       return { next, value: updated };
     });
   }
-  return { load, visible, create, register, start, link, reconcile, cancel };
+  function tournamentForFixture(fixtureId: string) {
+    if (!loaded) return null;
+    for (const tournament of tournaments.values()) {
+      if (tournament.matches.some(match => match.fixtureId === fixtureId)) return tournament.id;
+    }
+    return null;
+  }
+  return { load, visible, create, register, start, link, reconcile, cancel, tournamentForFixture };
 }
 const tournamentStore = createGuildTournamentCoordinator();
 export const loadGuildTournaments = () => tournamentStore.load();
+export const getGuildTournamentForFixture = (fixtureId: string) => tournamentStore.tournamentForFixture(fixtureId);
 
 export function registerGuildTournamentRoutes(app: Express, resolveAccount: AccountLookup, guild: GuildLookup) {
   const run = (action: (request: Request, account: HalieusAccountSummary) => Promise<unknown>, list = false) =>

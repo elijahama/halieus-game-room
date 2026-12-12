@@ -8,7 +8,7 @@ const directory = await mkdtemp(join(tmpdir(), "hgr-fixture-real-lobbies-"));
 process.env.HALIEUS_DATA_DIR = directory;
 process.env.ROOM_SAVE_PATH = join(directory, "rooms.json");
 const { rooms } = await import("../server/src/games/mega-board/state/rooms.ts");
-const { loadGuildFixtures, registerGuildFixtureRoutes, getGuildFixtureBoundRoom, getGuildFixtureStartBlock, recordFinishedGuildFixtureBoard, createGuildFixtureCoordinator, getGuildFixtureForTournament } =
+const { getCompletedGuildReplay, loadGuildFixtures, registerGuildFixtureRoutes, getGuildFixtureBoundRoom, getGuildFixtureStartBlock, recordFinishedGuildFixtureBoard, createGuildFixtureCoordinator, getGuildFixtureForTournament } =
   await import("../server/src/platform/guildFixtures.ts");
 const { registerLobbyHandlers } = await import("../server/src/games/mega-board/handlers/lobbyHandlers.ts");
 const { registerAiLobbyHandlers } = await import("../server/src/games/mega-board/handlers/aiLobbyHandlers.ts");
@@ -141,6 +141,10 @@ try {
   assert.equal(firstReceipt.status, "rooms-bound");
   assert.equal(firstReceipt.boardResults.length, 1);
   assert.equal(firstReceipt.homeBoardWins, 1);
+  assert.deepEqual(getCompletedGuildReplay(first, first.gameState),
+    {fixtureId:firstReceipt.id, boardMatchId:firstReceipt.boardResults[0].boardMatchId});
+  assert.equal(getCompletedGuildReplay({...first,createdAt:first.createdAt+1}, first.gameState), null,
+    "Reused room code cannot inherit another match's receipt");
   assert.equal(firstReceipt.awayBoardWins, 0);
   second.gameState.phase = "finished";
   second.gameState.winnerId = "socket-d";
@@ -208,6 +212,8 @@ try {
   assert.equal(settled.tiebreaker.result.winnerGuildId,"gold");
   assert.deepEqual(settled.boardResults,finalReceipt.boardResults,"original board receipts stay immutable");
   assert.equal(settled.homeBoardWins,1);assert.equal(settled.awayBoardWins,1);
+  assert.deepEqual(getCompletedGuildReplay(decider, decider.gameState),
+    {fixtureId:settled.id, boardMatchId:settled.tiebreaker.result.boardMatchId});
   assert.deepEqual(await recordFinishedGuildFixtureBoard(decider,decider.gameState),settled,"duplicate receipt is idempotent");
   decider.gameState.winnerId="decide-home";
   await assert.rejects(recordFinishedGuildFixtureBoard(decider,decider.gameState),/immutable/);

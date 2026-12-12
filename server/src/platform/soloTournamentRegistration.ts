@@ -468,6 +468,22 @@ export function createSoloTournamentRegistrationCoordinator(
     });
   }
 
+  // Read only committed receipts. A room code can be reused after closure.
+  function completedReplay(room: GameRoom, state: GameState) {
+    if (!loaded) return null;
+    const winner = room.players.find(seat => seat.id === state.winnerId)?.replayAccountId;
+    if (!winner) return null;
+    for (const tournament of tournaments.values()) {
+      const match = tournament.matches.find(row => row.status === "completed" &&
+        row.roomCode === room.code && row.roomCreatedAt === room.createdAt &&
+        row.gameStartedAt === state.gameStartedAt && row.winnerAccountId === winner);
+      if (match?.boardMatchId && room.players.length === 2 &&
+          [match.homeAccountId, match.awayAccountId].every(id => id && room.players.some(seat => seat.replayAccountId === id))) {
+        return { tournamentId: tournament.id, fixtureId: match.id, boardMatchId: match.boardMatchId };
+      }
+    }
+    return null;
+  }
   function boundRoom(code: string) {
     if (!loaded) return null;
     for (const tournament of tournaments.values()) {
@@ -589,10 +605,13 @@ export function createSoloTournamentRegistrationCoordinator(
       return {next,value:update};
     });
   }
-  return { load, recoverPendingResets, visible, create, join, leave, seed, bindRoom, approvePrestartReset, boundRoom, startBlock, recordFinishedGame, cancel };
+  return { load, recoverPendingResets, visible, create, join, leave, seed, bindRoom, approvePrestartReset, boundRoom, startBlock, recordFinishedGame, completedReplay, cancel };
 }
 // One shared live coordinator; HTTP, game:start and join protection must agree.
 let liveSoloCoordinator: ReturnType<typeof createSoloTournamentRegistrationCoordinator> | null = null;
+export function getCompletedSoloReplay(room: GameRoom, state: GameState) {
+  return liveSoloCoordinator?.completedReplay(room, state) ?? null;
+}
 export function getSoloTournamentBoundRoom(code: string) {
   return liveSoloCoordinator?.boundRoom(code) ?? null;
 }

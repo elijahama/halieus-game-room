@@ -54,7 +54,8 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
       const id = file.slice(0, -5);
       const archive = await get(accountId, id);
       if (archive) matches.push({ id, gameId: archive.gameId, finishedAt: archive.finishedAt,
-        players: archive.players, truncated: archive.track.truncated });
+        players: archive.players, truncated: archive.track.truncated,
+        ...(archive.tournament ? { tournament: archive.tournament } : {}) });
     }
     matches.sort((a, b) => b.finishedAt - a.finishedAt || a.id.localeCompare(b.id));
     return { matches: matches.slice(offset, offset + 20), nextOffset: matches.length > offset + 20 ? offset + 20 : null };

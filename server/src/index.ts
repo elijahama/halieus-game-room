@@ -813,7 +813,7 @@ await bindFoundingPodiumAccounts(resolveUniqueAccountIdByDisplayName);
 
 let recoveredRankedMatches = 0;
 for (const room of rooms.values()) {
-  if (room.gameState?.phase === "finished" && room.gameState.winnerId) {
+  if (!room.betaTournamentTest && room.gameState?.phase === "finished" && room.gameState.winnerId) {
     await archiveCompletedMegaGame(room).catch(() => console.error("Unable to recover completed Mega Board replay."));
   }
   if (room.ranked && room.gameState?.phase === "finished" && !room.gameState.rankedProcessed) {

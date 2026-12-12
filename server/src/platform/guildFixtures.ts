@@ -416,16 +416,33 @@ export function createGuildFixtureCoordinator(
       guild(f.homeGuildId)?.memberIds.includes(accountId) || guild(f.awayGuildId)?.memberIds.includes(accountId))
       .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 100).map((f) => structuredClone(f));
   }
+  function completedReplay(room: GameRoom, state: GameState) {
+    if (!loaded) return null;
+    const winner = room.players.find(seat => seat.id === state.winnerId)?.replayAccountId;
+    if (!winner) return null;
+    for (const fixture of fixtures.values()) {
+      const receipts = [...(fixture.boardResults ?? [])];
+      if (fixture.tiebreaker?.result) receipts.push(fixture.tiebreaker.result);
+      const board = receipts.find(row => row.roomCode === room.code && row.roomCreatedAt === room.createdAt &&
+        row.gameStartedAt === state.gameStartedAt && row.winnerAccountId === winner);
+      if (board && board.placements.length === room.players.length &&
+          board.placements.every(row => room.players.some(seat => seat.replayAccountId === row.accountId))) {
+        return { fixtureId: fixture.id, boardMatchId: board.boardMatchId };
+      }
+    }
+    return null;
+  }
   function getForTournament(id: string): HgrGuildFixture | null {
     if (!loaded) return null;
     const fixture = fixtures.get(id);
     return fixture ? structuredClone(fixture) : null;
   }
-  return { load, propose, accept, bindRooms, nominateTiebreaker, bindTiebreaker, recordFinishedGame, boundRoom, cancel, list, getForTournament };
+  return { load, propose, accept, bindRooms, nominateTiebreaker, bindTiebreaker, recordFinishedGame, boundRoom, cancel, list, getForTournament, completedReplay };
 }
 const coordinator = createGuildFixtureCoordinator();
 let liveGuildLookup: GuildLookup | null = null;
 export const loadGuildFixtures = () => coordinator.load();
+export const getCompletedGuildReplay = (room: GameRoom, state: GameState) => coordinator.completedReplay(room, state);
 /** Bracket settlement reads only existing authenticated, durable two-board receipts.
  * This internal lookup is never an unauthenticated HTTP result. */
 export const getGuildFixtureForTournament = (id: string) => coordinator.getForTournament(id);
