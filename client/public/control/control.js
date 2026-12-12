@@ -456,7 +456,7 @@
       link.download = "hgr-feedback-" + new Date().toISOString().slice(0, 10) + ".json";
       document.body.appendChild(link);
       try { link.click(); } finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-      status.textContent = "Export requested: " + result.count + " reports (" + result.pendingCount + " pending).";
+      status.textContent = `Requested ${result.count} report${result.count === 1 ? "" : "s"} (${result.pendingCount} pending).`;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Unable to export feedback.";
     } finally {

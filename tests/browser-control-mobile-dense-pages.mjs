@@ -11,7 +11,7 @@ assert.match(baseHtml,/mobile-layout\.css\?v=lp-layout-mobile-2-ops1/,"Updated P
 const html=baseHtml.replace(/<script\b[^>]*src=[^>]*><\/script>/gi,"");
 const mainScript=await readFile(resolve(pub,"control/control.js"),"utf8");
 const script=mainScript.replace("  void initialise();",
-  "  globalThis.__denseControlTest={bindUi,setSection};");
+  "  globalThis.__denseControlTest={bindUi,setSection,state};");
 assert.notEqual(script,mainScript);
 const server=createServer(async(req,res)=>{
   const p=new URL(req.url,"http://127.0.0.1").pathname;
@@ -127,6 +127,28 @@ try{
         content.append(title,description);row.append(time,content);host.append(row);
       }
     },{longTitle,longToken});
+    // Exercise the real download handler with an isolated read-only response.
+    // The runtime fixture covers server-side role checks and field redaction.
+    const report={schemaVersion:1,exportedAt:123,count:1,pendingCount:1,
+      entries:[{id:"fixture",details:"Synthetic report",status:"open",ownerReply:null}]};
+    let reads=0;
+    await page.route(origin+"/admin/feedback/export",route=>{
+      assert.equal(route.request().method(),"GET");
+      reads++;
+      return route.fulfill({json:report,headers:{"Cache-Control":"no-store"}});
+    });
+    const button=page.locator("#exportFeedback");
+    await page.evaluate(()=>{window.__denseControlTest.state.account={role:"player"};});
+    await button.click();
+    assert.equal(reads,0,"Player cannot request an export through Control");
+    await page.evaluate(role=>{window.__denseControlTest.state.account={role};},width===390?"admin":"owner");
+    const [download]=await Promise.all([page.waitForEvent("download",{timeout:7000}),button.click()]);
+    assert.equal(reads,1);
+    assert.match(download.suggestedFilename(),/^hgr-feedback-\d{4}-\d{2}-\d{2}\.json$/);
+    assert.deepEqual(JSON.parse(await readFile(await download.path(),"utf8")),report);
+    assert.equal(await button.isEnabled(),true);
+    assert.match(await page.locator("#feedbackExportStatus").innerText(),/1 report.*1 pending/);
+    assert.ok((await button.boundingBox()).height>=44,"Export must be touch accessible");
     await noOverflow(page,name+" audit long");
     const audit=await page.locator(".audit-entry").last().evaluate(e=>{
       const time=e.querySelector("time");
@@ -171,7 +193,7 @@ try{
   assert.equal(manifest.scope,"/control/");
   assert.match(layoutCss,/@media\(display-mode:standalone\) and \(max-width:960px\)/);
   assert.match(layoutCss,/env\(safe-area-inset-bottom\)/);
-  console.log("PASS HGR mobile Control dense page and keyboard-size simulation: 320/360/390/820 maintenance form labels/steps and safe focus, reduced viewport, long audit/development entries, PWA manifest and standalone CSS contract; physical phone acceptance remains open");
+  console.log("PASS HGR mobile Control dense page and keyboard-size simulation: 320/360/390/820 maintenance form labels/steps and safe focus, reduced viewport, long audit/development entries, role-gated JSON download, PWA manifest and standalone CSS contract; physical phone acceptance remains open");
 }finally{
   await browser.close();
   await new Promise(done=>server.close(done));

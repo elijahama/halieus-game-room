@@ -760,3 +760,10 @@ html,body,.control-rail,.control-main,.control-mobile-nav,.operation-toast,
 .operation-task-row[data-task-state="passed"] b { color:#4ade80; }
 .operation-task-row[data-task-state="running"] b { color:#8da8ff; }
 .operation-task-row[data-task-state="failed"] b { color:#ff9d9d; }
+
+/* The feedback button sits outside the standard audit heading. */
+#exportFeedback,.operation-help summary{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#exportFeedback:focus-visible,.operation-help summary:focus-visible{outline:2px solid #a6c9ff;outline-offset:3px}
+#feedbackExportStatus,.operation-help{font-size:13px;line-height:1.5;color:#c0d1ea;overflow-wrap:anywhere}
+.operation-help summary{cursor:pointer;padding:12px 0}
+.operation-help p{margin:0 0 12px}
