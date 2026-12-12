@@ -1,10 +1,10 @@
 {
   "product": "Halieus Game Room",
   "version": "4.9.1",
-  "fingerprint": "hgr-4.9.1-897add3c3afde6c1",
+  "fingerprint": "hgr-4.9.1-62d111b14768e60b",
   "algorithm": "sha256",
-  "sourceHash": "897add3c3afde6c1c450a27a89163414a3057237cb81acbd9b71faefabe1615a",
-  "integrityFileCount": 660,
+  "sourceHash": "62d111b14768e60b248d4fe2317bf7086942c4781d95f6116f6b8d5c9a782762",
+  "integrityFileCount": 661,
   "integrityFiles": [
     ".github/workflows/pull-request-validation.yml",
     ".github/workflows/release-identity.yml",
@@ -317,6 +317,7 @@
     "client/src/styles/hgr-mega-portfolio-clipping-hotfix.css",
     "client/src/styles/hgr-mega-zoom-readability-hotfix.css",
     "client/src/styles/hgr-part17.css",
+    "client/src/styles/hgr-poker-responsive-betting.css",
     "client/src/styles/hgr-shared-game-menu.css",
     "client/src/styles/hgr-theme.css",
     "client/src/types/qrcode.d.ts",

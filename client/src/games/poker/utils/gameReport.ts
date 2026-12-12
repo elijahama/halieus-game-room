@@ -39,7 +39,6 @@ export function buildPokerGameReport(state: PokerPublicState): string {
     RULE,
     `App version: ${APP_VERSION}`,
     `Exported: ${formatDateTime(now)}`,
-    `Room: ${state.code}`,
     `Match: ${state.matchMode === "ranked" ? "Ranked" : "Casual"}`,
     `Variant: ${state.variant === "texas-holdem" ? "Texas Hold’em" : state.variant}`,
     `Table status: ${state.started ? state.hand.phase : "waiting room"}`,
@@ -77,15 +76,14 @@ export function buildPokerGameReport(state: PokerPublicState): string {
         const role = player.isAi ? `AI` : player.autopilotEnabled ? `Human · Autopilot ${player.autopilotMode === "full" ? "Full Auto" : "Semi Auto"}` : "Human";
         const stateLabel = player.eliminated ? "eliminated" : player.folded ? "folded" : player.allIn ? "all-in" : "active";
         const connection = player.isAi ? "AI seat" : player.isConnected ? "connected" : "disconnected/recoverable";
-        const visibleCards = player.holeCards?.length ? ` · visible cards ${player.holeCards.map(formatCard).join(" ")}` : "";
-        return `Seat ${player.seat + 1}: ${player.name}${player.isHost ? " · HOST" : ""} · ${role} · ${player.chips.toLocaleString()} chips · ${stateLabel} · ${connection} · committed ${player.totalCommitted.toLocaleString()}${visibleCards}`;
+        return `Seat ${player.seat + 1}: ${player.name}${player.isHost ? " · HOST" : ""} · ${role} · ${player.chips.toLocaleString()} chips · ${stateLabel} · ${connection} · committed ${player.totalCommitted.toLocaleString()}`;
       }),
     "",
     SUBRULE,
     "CURRENT HAND WINNERS",
     SUBRULE,
     ...(state.hand.winners.length
-      ? state.hand.winners.map((winner) => `${winner.name} · +${winner.amount.toLocaleString()} · ${winner.handName}${winner.cards.length ? ` · ${winner.cards.map(formatCard).join(" ")}` : ""}`)
+      ? state.hand.winners.map((winner) => `${winner.name} · +${winner.amount.toLocaleString()} · ${winner.handName}${winner.handName !== "Uncontested" && winner.cards.length ? ` · ${winner.cards.map(formatCard).join(" ")}` : ""}`)
       : ["No winner recorded for the current hand yet."]),
     "",
     SUBRULE,
@@ -98,7 +96,7 @@ export function buildPokerGameReport(state: PokerPublicState): string {
     SUBRULE,
     "DIAGNOSTIC NOTES",
     SUBRULE,
-    "This report contains only the Poker state already visible to this client.",
+    "Room codes and private hands are omitted. Player names and public showdown results are included.",
     "Recovery keys, socket IDs, IP addresses and authentication data are intentionally excluded.",
     "Poker rating/leaderboard calculations remain separate from Mega Board scoring.",
     RULE,
@@ -113,7 +111,7 @@ export function downloadPokerGameReport(state: PokerPublicState): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `halieus-poker-${state.code.toLowerCase()}-hand-${state.hand.handNumber}-${Date.now()}.txt`;
+  anchor.download = `halieus-poker-hand-${state.hand.handNumber}-${Date.now()}.txt`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
