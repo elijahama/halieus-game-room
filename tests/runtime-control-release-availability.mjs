@@ -80,7 +80,18 @@ assert.equal(response.candidateVersion,"99.0.0");
 assert.equal((await currentReleaseAvailability(fetchFixture())).candidateVersion,"99.0.0");
 assert.equal(fetchCount,4,"cache avoids continuous upstream fetches");
 assert.equal((await currentReleaseAvailability(fetchFixture({packaging:{...run,status:"in_progress"}}),Date.now(),true)).status,"unverified","wake must bypass previous verified cache");
-assert.equal((await currentReleaseAvailability(fetchFixture(),Date.now(),true)).status,"available");
+fetchCount=0;
+const afterPackaging=fetchFixture();
+const staleBranch=async (url,options)=>{
+  if(url.endsWith("/main/RELEASE.json")) return {ok:true,json:async()=>valid("4.0.0")};
+  return afterPackaging(url,options);
+};
+assert.equal((await currentReleaseAvailability(staleBranch,Date.now(),true)).status,"available",
+  "A signed wake resolves the immutable current commit even while the raw main alias is stale");
+assert.equal(fetchCount,3,"A wake needs only current head, pinned manifest and packaging receipt");
+assert.equal((await currentReleaseAvailability(fetchFixture())).status,"available");
+assert.equal(fetchCount,3,"The foreground notice reuses the verified background result");
+
 
 const server=await readFile(new URL("../server/src/platform/control-cloud-ui-preload.ts",import.meta.url),"utf8");
 const page=await readFile(new URL("../client/public/control/index.html",import.meta.url),"utf8");
