@@ -67,6 +67,11 @@ try {
     assert.match(await ayo.innerText(),/Needs repair/i);
     assert.equal(await ayo.getByText(/#112/).isVisible(),false);
     await ayo.locator("summary").focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await ayo.locator("summary").evaluate(el => el.matches(":focus-visible") &&
+      getComputedStyle(el).outlineStyle === "solid" && parseFloat(getComputedStyle(el).outlineWidth) >= 2),
+      "Keyboard users can see the focused QA control");
     await page.keyboard.press("Enter");
     await ayo.getByText(/#112/).waitFor();
     assert.match(await ayo.innerText(),/Seed conservation/);

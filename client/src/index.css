@@ -26121,14 +26121,6 @@ html[data-theme="light"] .mega-live-page .centre-roll-readout > span {
 .hgr-game-dev-entry>div:nth-child(2){flex:1;min-width:0}
 .hgr-game-dev-entry strong,.hgr-game-dev-entry small{display:block;overflow-wrap:anywhere}
 .hgr-game-dev-entry small{font-size:11px;line-height:1.4;color:var(--hgr-muted-text,#97a3b7);margin-top:4px}
-.hgr-game-dev-entry details{font-size:12px;overflow-wrap:anywhere}
-.hgr-game-dev-entry summary{cursor:pointer;padding:10px 0;min-height:40px;line-height:20px}
-.hgr-game-dev-entry summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.hgr-game-dev-entry details[open]{padding-bottom:6px}
-@media(max-width:640px){
-  .hgr-game-dev-entry{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:start}
-  .hgr-game-dev-entry .hgr-game-dev-version{grid-column:1/-1;justify-self:stretch;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0;max-width:none}
-}
 .hgr-game-dev-version{display:grid;justify-items:end;gap:6px;text-align:right;font-size:11px;max-width:120px}
 .hgr-game-dev-version span{opacity:.8}
 .hgr-game-dev-version b{padding:4px 7px;border:1px solid rgba(150,173,214,.3);border-radius:7px}
