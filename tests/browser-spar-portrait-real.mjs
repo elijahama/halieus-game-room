@@ -34,6 +34,10 @@ try{
  {width:1366,height:1024,seats:8,device:"iPad-Pro-class-landscape"},
  {width:390,height:844,seats:2,phase:"bra",device:"phone-bra"},
  {width:844,height:390,seats:2,phase:"bra",device:"landscape-bra"},
+ {width:360,height:780,seats:3,device:"phone-three"},
+ {width:780,height:360,seats:4,device:"landscape-four"},
+ {width:800,height:1280,seats:6,device:"tablet-six"},
+ {width:1280,height:800,seats:7,device:"tablet-seven"},
  {width:1280,height:720,seats:8,device:"desktop"}
  ];
  for(const c of cases){
@@ -87,6 +91,31 @@ try{
    await chat.click();await page.getByRole("region",{name:"Fixture chat"}).waitFor();assert.equal(await page.locator(".spar-side-players").count(),0);assert.equal(await page.locator(".spar-hand-cards").count(),0);assert.ok(await table.isVisible());
    if(!c.spectator){await actions.click();assert.equal(await page.locator(".spar-hand-cards .spar-playing-card").count(),c.seven?7:5);}
    if(c.device==="desktop"){
+    const decision = async (patch, connection="Connected") => page.evaluate(async ([patch,connection])=>{
+     window.sparDecision(patch,connection);
+     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    },[patch,connection]);
+    const cards = page.locator(".spar-hand-cards button");
+    for(const patch of [{decisionPaused:true},{exchangePending:true},{currentTurnPlayerId:"p1"}]){
+     await decision(patch);
+     assert.equal(await cards.count(),5);
+     assert.equal(await page.locator(".spar-hand-cards button:enabled").count(),0);
+     assert.equal(await page.getByLabel("Decision required").count(),0);
+    }
+    await decision({},"Disconnected");
+    assert.equal(await page.locator(".spar-hand-cards button:enabled").count(),0);
+    for(const patch of [{plays:[]},{hand:["6S","7S","9S","KD","AC"]}]){
+     await decision(patch);
+     assert.equal(await page.locator(".spar-hand-cards button.is-legal:enabled").count(),5);
+    }
+    await decision({phase:"bra",decisionPaused:true,plays:[]});
+    assert.equal(await page.getByRole("button",{name:/Bra!.*Begin hand/}).count(),0);
+    await decision({phase:"bra",canExchange:true,exchangePending:true,plays:[]});
+    assert.equal(await page.getByRole("button",{name:/Bra!.*Begin hand/}).count(),0);
+    await page.getByRole("button",{name:"Keep hand"}).click();
+    assert.deepEqual(await page.evaluate(()=>window.sparActions),["6H","7S","exchange:false"]);
+    await decision({phase:"bra",canExchange:true,exchangePending:true,decisionPaused:true,plays:[]});
+    assert.equal(await page.getByRole("button",{name:/Keep hand|Exchange hand/}).count(),0);
     await page.evaluate(()=>window.sparUpdateScores());
     await page.waitForFunction(()=>document.querySelector(".spar-pool > strong")?.textContent==="2 / 5 left");
     assert.equal(await page.locator(".spar-seat-ring .spar-table-seat").first().locator(".spar-held-stones i").count(),2);

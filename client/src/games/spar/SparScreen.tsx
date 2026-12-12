@@ -110,10 +110,13 @@ export function SparScreen({
   const maximumPlayers = state.maximumPlayers;
   const viewer = state.players.find(p => p.id === state.viewerPlayerId);
   const isHost = Boolean(viewer?.isHost);
-  const canAct = Boolean(viewer && !state.isSpectator && state.phase === "playing"
-    && state.currentTurnPlayerId === viewer.id && !state.exchangePending && !state.decisionPaused);
-  const canCallBra = Boolean(viewer && !state.isSpectator && state.phase === "bra"
-    && state.currentTurnPlayerId === viewer.id && !state.exchangePending);
+  // Do not let Socket.IO buffer a decision made against a stale disconnected view.
+  const ready = Boolean(viewer?.isConnected && connectionStatus === "Connected" && !state.isSpectator && !state.decisionPaused);
+  const ownsTurn = ready && state.currentTurnPlayerId === viewer?.id && !state.exchangePending;
+  const canAct = ownsTurn && state.phase === "playing";
+  const canCallBra = ownsTurn && state.phase === "bra";
+  const canExchange = ready && state.phase === "bra" && state.exchangePending && state.canExchange;
+  const decisionRequired = canAct || canCallBra || canExchange;
   const leading = state.plays.length ? sparSuit(state.plays[0].card) : null;
   const legal = useMemo(() => legalSparCards(state.hand, leading), [state.hand, leading]);
   const current = state.players.find(p => p.id === state.currentTurnPlayerId);
@@ -226,22 +229,22 @@ export function SparScreen({
           </section>
         </div>
         <aside className="spar-room-stack spar-control-panel hgr-card-room-dock" aria-label="Spar room controls">
-          <header className="spar-control-heading"><div><small>{state.isSpectator?"LIVE TABLE":"YOUR SEAT"}</small><h2>{state.isSpectator?"Spectating":viewer?.name??"Spar"}</h2></div><span className={canAct||canCallBra||state.canExchange?"spar-turn-pill is-you":"spar-turn-pill"}>{canAct||canCallBra||state.canExchange?"Your decision":current?current.name+(current.isAi?" · CPU turn":"'s turn"):"Waiting"}</span></header>
+          <header className="spar-control-heading"><div><small>{state.isSpectator?"LIVE TABLE":"YOUR SEAT"}</small><h2>{state.isSpectator?"Spectating":viewer?.name??"Spar"}</h2></div><span className={decisionRequired?"spar-turn-pill is-you":"spar-turn-pill"}>{decisionRequired?"Your decision":state.decisionPaused?"Paused":connectionStatus!=="Connected"?connectionStatus:current?current.name+(current.isAi?" · CPU turn":"'s turn"):"Waiting"}</span></header>
           <nav className="spar-side-tabs" aria-label="Spar side panel">
-            <button type="button" disabled={state.isSpectator} className={visibleTab==="actions"?"is-active":""} aria-pressed={visibleTab==="actions"} onClick={()=>setSideTab("actions")}>Actions{(canAct||canCallBra||state.canExchange)&&<i aria-label="Decision required"/>}</button>
+            <button type="button" disabled={state.isSpectator} className={visibleTab==="actions"?"is-active":""} aria-pressed={visibleTab==="actions"} onClick={()=>setSideTab("actions")}>Actions{(decisionRequired)&&<i aria-label="Decision required"/>}</button>
             <button type="button" className={visibleTab==="players"?"is-active":""} aria-pressed={visibleTab==="players"} onClick={()=>setSideTab("players")}>Players <span>{state.players.length}</span></button>
             <button type="button" className={visibleTab==="chat"?"is-active":""} aria-pressed={visibleTab==="chat"} onClick={()=>setSideTab("chat")}>Chat</button>
           </nav>
           <div className="spar-side-tab-panel hgr-card-room-workspace" data-tab={visibleTab}>
             {visibleTab==="actions"&&!state.isSpectator&&<div className="spar-actions-workspace">
           {state.bottomCard && <div className="spar-last-trick">Bottom card: {state.bottomCard}</div>}
-          {state.canShowBottom && <button type="button" className="button-outline" onClick={onShowBottom}>Show bottom card</button>}
+          {ready && state.canShowBottom && <button type="button" className="button-outline" onClick={onShowBottom}>Show bottom card</button>}
           {state.lastAward&&<div className="spar-award" role="status"><strong>{state.lastAward.playerName} claimed {state.lastAward.awarded} {scoreUnit}</strong><span>Hand {state.lastAward.hand} · Winning card {state.lastAward.winningCard}</span></div>}
           {state.phase==="bra" ?
             <div className="spar-bra-prompt">
               <strong>{state.exchangePending?"Opening hand exchange":canCallBra?"Your call":"Waiting for Bra"}</strong>
               {viewer && <div className={`spar-hand-cards${state.hand.length>5?" is-seven":""}`} role="group" aria-label="Opening hand">{state.hand.map(card=><CardFace key={card} card={card}/>)}</div>}
-              {state.canExchange && <div className="card-game-host-actions"><button type="button" className="button-outline" onClick={()=>onExchange(false)}>Keep hand</button><button type="button" className="button-primary" onClick={()=>onExchange(true)}>Exchange hand</button></div>}
+              {canExchange && <div className="card-game-host-actions"><button type="button" className="button-outline" onClick={()=>onExchange(false)}>Keep hand</button><button type="button" className="button-primary" onClick={()=>onExchange(true)}>Exchange hand</button></div>}
               <span>{state.exchangePending?"Waiting for eligible players to decide.":canCallBra?"You are next after the dealer. Call Bra to begin.":`${current?.name??"Next player"} begins the hand.`}</span>
               {canCallBra&&<button type="button" className="button-primary" onClick={onBra}>Bra! · Begin hand</button>}
             </div>

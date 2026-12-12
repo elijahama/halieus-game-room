@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const root=await mkdtemp(join(tmpdir(),"hgr-spar-ranked-"));
 process.env.HALIEUS_DATA_DIR=root;
+const {sparSuit}=await import("../shared/games/spar/rules.ts");
 const {registerSparHandlers,closeAllSparRooms,getSparChatIdentity,getSparLiveRoomSummaries,expireAbandonedSparRooms,closeSparRoom,SPAR_ABANDONMENT_GRACE_MS}=await import("../server/src/games/spar/handlers.ts");
 const {registerProgressionIdentity}=await import("../server/src/platform/progression.ts");
 const {flushFinalSessionWrites}=await import("../server/src/platform/sessionArchive.ts");
@@ -23,6 +24,40 @@ identities.set("beta",{accountId:"rank-account-beta",beta:true});
 function call(id,action,payload={}){let result;callbacks.get(id+":spar:"+action)({code:"RANK01",...payload},r=>result=r);assert.ok(result);return result;}
 try{
  const opts={playerName:"Host",tableFormat:"duel",matchMode:"ranked"};
+ // Exercise an actual revoke in a Ranked room, as well as the configured value.
+ // Use genuine deals, bounded as in the Custom room fixture, without replacing server hands.
+ let revoked=false;
+ for(let attempt=0;attempt<64&&!revoked;attempt++){
+  const code="PENAL";
+  assert.equal(call("alpha","create",{...opts,code}).ok,true);
+  assert.equal(call("bravo","join",{code,playerName:"Opponent"}).ok,true);
+  assert.equal(call("observer","spectate",{code,playerName:"Observer"}).ok,true);
+  assert.equal(call("alpha","start",{code}).ok,true);
+  const host=views.get("alpha"), guest=views.get("bravo");
+  const lead=guest.hand.find(card=>host.hand.some(c=>sparSuit(c)===sparSuit(card))&&host.hand.some(c=>sparSuit(c)!==sparSuit(card)));
+  if(lead){
+   assert.equal(call("bravo","bra",{code}).ok,true);
+   assert.equal(call("bravo","play",{code,card:lead}).ok,true);
+   const wrong=host.hand.find(c=>sparSuit(c)!==sparSuit(lead));
+   const result=call("alpha","play",{code,card:wrong});
+   assert.equal(result.ok,false);
+   assert.match(result.reason,/Round restarted/);
+   const after=views.get("observer");
+   assert.equal(after.phase,"bra");
+   assert.equal(after.handNumber,host.handNumber);
+   assert.equal(after.dealerPlayerId,host.dealerPlayerId);
+   assert.equal(after.stonesRemaining,host.stonesRemaining);
+   assert.equal(after.spectatorHands,undefined);
+   assert.deepEqual(after.hand,[]);
+   assert.deepEqual(after.players.map(p=>[p.stones,p.penaltyStones]),[[-2,2],[0,0]]);
+   assert.equal(call("alpha","play",{code,card:wrong}).ok,false);
+   assert.equal(views.get("alpha").players[0].stones,-2,"A repeated play cannot double the penalty");
+   revoked=true;
+  }
+  closeAllSparRooms();
+ }
+ assert.ok(revoked,"A Ranked follow-suit violation was exercised");
+ console.log("PASS Ranked Spar redeal with a single two-stone penalty and no private faces");
  assert.equal(call("guest","create",opts).ok,false);
  assert.equal(call("beta","create",opts).ok,false);
  assert.equal(call("alpha","create",{...opts,tableFormat:"multiplayer"}).ok,false);
