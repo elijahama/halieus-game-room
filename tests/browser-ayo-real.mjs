@@ -99,6 +99,12 @@ try {
       await render(first,false);
       await page.getByText("Disconnected",{exact:true}).waitFor();
       assert.equal(await enabled.count(),0);
+      if (width===320) {
+        await render({...first,pits:[0,1,0,7,0,4,0,1,0,1,0,3]});
+        await enabled.first().waitFor();
+        assert.equal(await enabled.count(),2);
+        assert.ok(await page.getByRole("button",{name:"Seat 1, house 6, 4 seeds"}).isDisabled());
+      }
       const lobby = {...first,phase:"lobby",currentPlayerId:null,startedAt:null,actionLog:[]};
       await render(lobby);
       const start = page.getByRole("button",{name:"Start Ayo"});

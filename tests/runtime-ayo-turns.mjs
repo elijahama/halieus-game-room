@@ -21,6 +21,12 @@ assert.deepEqual(legalAyoPits([1,0,0,0,0,1,0,0,0,0,0,0], 0), [5]);
 assert.deepEqual(legalAyoPits([0,0,0,0,0,0,1,0,0,0,0,1], 1), [11]);
 assert.deepEqual(legalAyoPits([1,0,0,0,0,0,0,0,0,0,0,0], 0), [0]);
 
+// A repeated pickup never resolves. A genuinely long finite relay must still finish.
+const cycling = [0,1,0,7,0,4,0,1,0,1,0,3];
+assert.equal(sowAyo(cycling,0,5),null);
+assert.deepEqual(legalAyoPits(cycling,0),[1,3]);
+assert.deepEqual(sowAyo([1,0,11,0,1,10,4,6,0,9,1,2],1,9).pits,[11,8,5,4,1,1,0,1,5,0,9,0]);
+
 const root = await mkdtemp(join(tmpdir(), "hgr-ayo-turns-"));
 process.env.HALIEUS_DATA_DIR = root;
 const { registerAyoHandlers, closeAllAyoRooms } = await import("../server/src/games/ayo/handlers.ts");
@@ -164,7 +170,22 @@ try {
     assert.equal(state.actionLog.filter(e=>e.action==="finish").length,1);
     assert.doesNotMatch(JSON.stringify(state),/reconnectToken/);
   }
-  console.log("PASS Ayo relay, capture, feeding, replay and seat guards, actual polling/WebSocket recovery, 48-seed draw and win, three separate archives");
+  // This real normal AI position once preferred a cycle over three legal moves
+  // with equal capture values and then stopped scheduling turns.
+  const botCode = "BOT112";
+  const botPlay = (event,data={}) => expectGood(play(a,event,{code:botCode,...data}));
+  await botPlay("create",{playerName:"Alice"});
+  await botPlay("add-ai",{difficulty:"normal"});
+  await botPlay("start");
+  for (const pit of [2,3,5,5,3,1,0,1,5,1]) {
+    const reply = nextState(a,s=>s.code===botCode && s.currentPlayerId===a.id);
+    await botPlay("sow",command(a.board,pit));
+    await reply;
+    assert.equal(countSeeds(a.board),48);
+  }
+  assert.equal(a.board.actionLog.filter(e=>e.action==="sow").at(-1).pit,7);
+  await botPlay("end-game",{startedAt:a.board.startedAt});
+  console.log("PASS Ayo cyclic and long relays, AI recovery, capture, feeding, replay and seat guards, actual polling/WebSocket recovery, 48-seed draw and win, three separate archives");
 } finally {
   closeAllAyoRooms();
   for (const socket of clients) socket.disconnect();

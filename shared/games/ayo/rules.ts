@@ -18,15 +18,21 @@ export function sowAyo(source: readonly number[], seat: 0 | 1, start: number, fr
   let hand = pits[start];
   pits[start] = 0;
   frames?.push({ pits: [...pits], activePit: start, kind: "pickup" });
+  // A repeated relay pickup has the same cursor, seeds in hand and board.
+  // It can never reach an empty house. Keep an independent work bound too.
+  const pickups = new Set<string>();
   let steps = 0;
   while (hand > 0) {
-    if (++steps > 500) return null;
+    if (++steps > 8192) return null;
     cursor = (cursor + 1) % 12;
     if (cursor === start) continue;
     pits[cursor]++;
     hand--;
     frames?.push({ pits: [...pits], activePit: cursor, kind: "drop" });
     if (!hand && pits[cursor] > 1) {
+      const key = cursor + ":" + pits.join(",");
+      if (pickups.has(key)) return null;
+      pickups.add(key);
       hand = pits[cursor];
       pits[cursor] = 0;
       frames?.push({ pits: [...pits], activePit: cursor, kind: "pickup" });
@@ -44,7 +50,7 @@ export function sowAyo(source: readonly number[], seat: 0 | 1, start: number, fr
 }
 
 export function legalAyoPits(pits: readonly number[], seat: 0 | 1) {
-  const candidates: number[] = rows[seat].filter(i => pits[i] > 0);
+  const candidates: number[] = rows[seat].filter(i => pits[i] > 0 && sowAyo(pits, seat, i) !== null);
   const opponent = seat === 0 ? 1 : 0;
   if (hasSeeds(pits, opponent)) return candidates;
   const feeding = candidates.filter(i => {
