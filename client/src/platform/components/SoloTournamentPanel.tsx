@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games";
 import type { HalieusAccountSummary } from "../../../../shared/platform/accounts";
 import { SOLO_MATCH_LABELS, type SoloTournament, type SoloTournamentFormat } from "../../../../shared/platform/soloTournaments";
 import { accountApi } from "../accounts/api";
+import { TournamentStandings } from "./TournamentStandings";
 import "./SoloTournamentPanel.css";
 
 interface Props {
   account: HalieusAccountSummary;
   onCreateRoom: () => void;
-  onOpenRoom: (code: string, intent: "join" | "watch") => void;
+  liveRooms: HalieusLiveRoomSummary[];
+  onOpenRoom: (room: HalieusLiveRoomSummary, intent: "join" | "watch") => void;
   onOpenGuilds: () => void;
 }
 type List = { tournament: SoloTournament[]; names?: Record<string, string> };
@@ -16,7 +19,7 @@ const statuses = {
   "room-bound": "Room linked", "reset-pending": "Lobby recovery pending",
   "completed": "Result confirmed", "not-required": "Reset not needed",
 };
-export function SoloTournamentPanel({ account, onCreateRoom, onOpenRoom, onOpenGuilds }: Props) {
+export function SoloTournamentPanel({ account, liveRooms, onCreateRoom, onOpenRoom, onOpenGuilds }: Props) {
   const [tournaments, setTournaments] = useState<SoloTournament[]>([]);
   const [names, setNames] = useState<Record<string,string>>({});
   const [title, setTitle] = useState("");
@@ -91,9 +94,8 @@ export function SoloTournamentPanel({ account, onCreateRoom, onOpenRoom, onOpenG
   const label = (t: SoloTournament, id: string | null) => !id ? "To be decided" :
     id === account.id ? "You" : names[id] ?? "Entrant " + (t.entrantAccountIds.indexOf(id) + 1);
   return <section className="hgr-solo" aria-label="Mega Board tournaments">
-    <header className="hgr-solo-heading"><div><p>Mega Board</p><h1>Tournaments</h1>
-      <p>Enter a Solo bracket or organise a Guild fixture.</p></div>
-      <button type="button" className="button-outline" onClick={onOpenGuilds}>Guild tournaments →</button>
+    <header className="hgr-solo-heading"><h2>Solo tournaments</h2>
+      {!account.disabledFeatures?.includes("guilds") && <button type="button" className="button-outline" onClick={onOpenGuilds}>Guild tournaments →</button>}
     </header>
     <div className="hgr-solo-rules"><strong>Four players. Every round counts.</strong>
       <p>Single elimination ends after one loss. Double elimination gives each player two losses:
@@ -146,15 +148,19 @@ export function SoloTournamentPanel({ account, onCreateRoom, onOpenRoom, onOpenG
             onClick={()=>{if(window.confirm("Cancel this unplayed tournament?"))void submit(base+"/cancel",{},"Tournament cancelled.");}}>Cancel tournament</button>}
         </div>
         {t.championAccountId && <p className="hgr-solo-champion" role="status">Champion: {label(t,t.championAccountId)}</p>}
+        <TournamentStandings tournament={t} label={id=>label(t,id)} />
         <div className="hgr-solo-bracket">{t.matches.map(m=>{
           const mine=[m.homeAccountId,m.awayAccountId].includes(account.id);
           const key=t.id+":"+m.id;
+          const live = m.status === "room-bound" && m.roomCreatedAt != null
+            ? liveRooms.find(room => room.game === "mega-board" && room.code === m.roomCode && room.createdAt === m.roomCreatedAt)
+            : undefined;
           return <section className="hgr-solo-match" data-status={m.status} key={m.id} aria-label={SOLO_MATCH_LABELS[m.id]}>
             <header><h3>{SOLO_MATCH_LABELS[m.id]}</h3><small>{statuses[m.status]}</small></header>
             <p>{label(t,m.homeAccountId)} <span>vs</span> {label(t,m.awayAccountId)}</p>
             {m.winnerAccountId && <strong>Winner: {label(t,m.winnerAccountId)}</strong>}
             {m.status==="awaiting-room" && t.status==="seeded" && <>
-              {mine && <button className="button-outline" type="button" onClick={onCreateRoom}>Create match room</button>}
+              {mine && !account.disabledFeatures?.includes("host") && <button className="button-outline" type="button" onClick={onCreateRoom}>Create match room</button>}
               <small>Both players join an unstarted two-player room. The tournament host then links its code before play begins.</small>
               {host && <form onSubmit={e=>{e.preventDefault();void submit(base+"/matches/"+m.id+"/bind-room",{roomCode:codes[key]},"Room linked. The two players can start their match.");}}>
                 <label>Room code<input value={codes[key]??""} onChange={e=>setCodes(old=>({...old,[key]:e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"")}))} minLength={4} maxLength={12} required /></label>
@@ -162,10 +168,13 @@ export function SoloTournamentPanel({ account, onCreateRoom, onOpenRoom, onOpenG
               </form>}
             </>}
             {m.roomCode && m.status==="room-bound" && <div className="hgr-solo-actions">
-              {mine && <button className="button-primary" type="button" onClick={()=>onOpenRoom(m.roomCode!,"join")}>Return to match</button>}
-              <button className="button-outline" type="button" onClick={()=>onOpenRoom(m.roomCode!,"watch")}>Watch match</button>
+              {!live && <small>Room unavailable. Check the live rooms or refresh the bracket.</small>}
+              {live && mine && <button className="button-primary" type="button" onClick={()=>onOpenRoom(live,"join")}>Return to match</button>}
+              {live?.spectatable && (account.disabledFeatures?.includes("watch")
+                ? <small>Spectating is off for your account.</small>
+                : <button className="button-outline" type="button" onClick={()=>onOpenRoom(live,"watch")}>Watch match</button>)}
             </div>}
-            {mine && (m.status==="room-bound" || m.status==="reset-pending") && <details>
+            {mine && !m.gameStartedAt && !live?.started && (m.status==="room-bound" || m.status==="reset-pending") && <details>
               <summary>Lobby recovery</summary>
               <p>Only a lobby that has never started can be replaced. Both original players must approve within ten minutes.</p>
               <button type="button" className="button-muted" disabled={busy || (m.status!=="reset-pending" && m.resetApprovedAccountIds.includes(account.id) && (m.resetRequestedAt??0)>Date.now()-600000)}

@@ -72,6 +72,10 @@ export function GuildsPanel({
   const [selectedGuildId, setSelectedGuildId] = useState<string | null>(null);
   const [detail, setDetail] = useState<HalieusGuildDetail | null>(null);
   const [view, setView] = useState<GuildView>("rooms");
+  const tournamentOff = account.disabledFeatures?.some(key => key === "tournaments" || key === "mega-board");
+  useEffect(() => {
+    if (view === "tournaments" && tournamentOff) setView("rooms");
+  }, [view, tournamentOff]);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
@@ -564,7 +568,7 @@ export function GuildsPanel({
             </header>
 
             <nav className="halieus-guild-tabs" aria-label="Guild sections">
-              {GUILD_TABS.map((tab) => (
+              {GUILD_TABS.filter(tab => tab.id !== "tournaments" || !tournamentOff).map((tab) => (
                 <button type="button" key={tab.id} className={view === tab.id ? "is-active" : ""} onClick={() => setView(tab.id)}>
                   <HgrIcon name={tab.icon} size={16} />
                   <span>{tab.label}</span>
@@ -613,7 +617,7 @@ export function GuildsPanel({
               </div>
             )}
 
-            {view === "tournaments" && (
+            {view === "tournaments" && !tournamentOff && (
               <GuildFixturesPanel
                 key={detail.id}
                 account={account}

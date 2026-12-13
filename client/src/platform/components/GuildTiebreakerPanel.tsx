@@ -56,7 +56,7 @@ export function GuildTiebreakerPanel({account,guild,fixture,liveRooms,onOpenLive
       {tie?.board && <p>Deciding room: <strong>{tie.board.roomCode}</strong> · Nominees locked</p>}
       {live && <div className="hgr-guild-decider-actions">
         {tie?.board?.seatAccountIds.includes(account.id) && <button type="button" className="button-primary" onClick={()=>onOpenLiveRoom(live,"join")}>Return to deciding game</button>}
-        {live.spectatable && <button type="button" className="button-outline" onClick={()=>onOpenLiveRoom(live,"watch")}>Watch deciding game</button>}
+        {live.spectatable && !account.disabledFeatures?.includes("watch") && <button type="button" className="button-outline" onClick={()=>onOpenLiveRoom(live,"watch")}>Watch deciding game</button>}
       </div>}
       {tie?.board && !live && <p>The deciding room is unavailable. Its result remains unresolved; reconnect or request recovery rather than replacing it.</p>}
     </>}

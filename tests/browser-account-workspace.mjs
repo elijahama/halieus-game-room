@@ -14,14 +14,25 @@ try {
     loader:{".svg":"dataurl",".png":"dataurl",".webp":"dataurl",".jpg":"dataurl",".jpeg":"dataurl"},
     define:{"process.env.NODE_ENV":'"production"',"import.meta.env.VITE_SERVER_URL":'""'} });
   browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
-  for(const [width,role] of [[320,"admin"],[390,"owner"],[820,"admin"],[1280,"owner"],[390,"player"]]){
+  for(const [width,role] of [[320,"owner"],[820,"owner"],[320,"admin"],[390,"owner"],[820,"admin"],[1280,"owner"],[390,"player"]]){
     const page=await browser.newPage({viewport:{width,height:850}});
     page.setDefaultTimeout(7000);
+    const player={id:"qa-player",role:"player",status:"active",username:"test-user",displayName:"Test User",
+      avatar:"TU",playerColor:"#2563eb",createdAt:1793270000000,lastLoginAt:null,disabledFeatures:[]};
+    let invite;
     const errors=[];
     page.on("pageerror",x=>errors.push(x.message));
     await page.route("http://account.test/**", route=>{
       const path=new URL(route.request().url()).pathname;
-      if(path==="/admin/snapshot")return route.fulfill({json:{ok:true,accounts:[],invites:[],onlineAccountIds:[],accessRequests:[],audit:[]}});
+      if(path==="/admin/accounts/qa-player/access"){
+        player.disabledFeatures=route.request().postDataJSON().disabledFeatures;
+        return route.fulfill({json:{ok:true,disabledFeatures:player.disabledFeatures}});
+      }
+      if(path==="/admin/invites"){
+        invite=route.request().postDataJSON();
+        return route.fulfill({json:{ok:true,code:"TEST-ONLY"}});
+      }
+      if(path==="/admin/snapshot")return route.fulfill({json:{ok:true,accounts:[player],invites:[],onlineAccountIds:[],accessRequests:[],audit:[]}});
       if(path==="/admin/rooms/status")return route.fulfill({json:{ok:true,activeRooms:0}});
       if(path==="/admin/feedback"||path==="/feedback/mine")return route.fulfill({json:{ok:true,feedback:[]}});
       if(path==="/accounts/me/stats")return route.fulfill({json:{ok:true,stats:null}});
@@ -84,6 +95,38 @@ try {
     assert.equal(await ownerNav.getByRole("button").count(),7,"Owner routes remain available");
     assert.equal(await ownerNav.evaluate(el=>getComputedStyle(el).overflowX),"auto",
       "Owner navigation must be horizontally swipeable, not seven oversized grid rows");
+    await ownerNav.getByRole("button",{name:/Players/}).click();
+    const row=dialog.locator(".account-player-admin-row");
+    await row.waitFor();
+    const access=dialog.locator(".hgr-player-access");
+    if(role==="owner"){
+      await row.locator("summary").press("Enter");
+      const contained=async()=>assert.ok(await access.evaluate(el=>[el,...el.querySelectorAll("button")].every(b=>{
+        const rect=b.getBoundingClientRect();
+        return rect.left>=-1 && rect.right<=innerWidth+1 && b.scrollWidth<=b.clientWidth+1 && rect.height>=43.9;
+      })),"Player access layout at "+width);
+      await contained();
+      await row.getByRole("button",{name:"Watch only"}).click();
+      const control=name=>row.getByRole("switch",{name,exact:true});
+      assert.equal(await control("Join rooms").getAttribute("aria-checked"),"false");
+      assert.equal(await control("Spectate games").getAttribute("aria-checked"),"true");
+      await control("Poker").press("Space");
+      await row.getByRole("button",{name:"Save access"}).click();
+      await row.getByText("Access saved.").waitFor();
+      assert.ok(player.disabledFeatures.includes("poker") && player.disabledFeatures.includes("host"));
+      await row.getByRole("button",{name:"Full access"}).click();
+      await row.getByRole("button",{name:"Discard changes"}).click();
+      assert.equal(await control("Poker").getAttribute("aria-checked"),"false");
+      await ownerNav.getByRole("button",{name:/Invites/}).click();
+      await access.locator("summary").click();
+      await contained();
+      await access.getByRole("button",{name:"Play only"}).click();
+      await access.getByRole("switch",{name:"WHOT",exact:true}).click();
+      await dialog.getByRole("button",{name:"Generate single-use invite"}).click();
+      await dialog.getByText("Starting access · Full").waitFor();
+      assert.ok(invite.disabledFeatures.includes("whot") && invite.disabledFeatures.includes("friends"));
+      assert.ok(!invite.disabledFeatures.includes("join"));
+    }else assert.equal(await access.count(),0);
     await ownerNav.getByRole("button",{name:/Rooms/}).click();
     await dialog.getByRole("heading",{name:"Rooms",exact:true}).waitFor();
     await dialog.getByRole("button",{name:"My settings"}).click();

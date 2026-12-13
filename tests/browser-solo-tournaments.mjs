@@ -7,12 +7,14 @@ import { soloMatchPlan } from "../shared/platform/soloTournaments.ts";
 const root=resolve(import.meta.dirname,"..");
 const source=`import React from "react";import {createRoot} from "react-dom/client";
 import {SoloTournamentPanel} from "./client/src/platform/components/SoloTournamentPanel";
-createRoot(document.getElementById("root")).render(<SoloTournamentPanel account={{id:"A",displayName:"Laijee"}}
-onCreateRoom={()=>{window.createdRoom=true;}} onOpenRoom={(code,intent)=>{window.openedRoom={code,intent};}}
-onOpenGuilds={()=>{window.openedGuilds=true;}}/>);`;
+const root=createRoot(document.getElementById("root"));
+window.showSolo=(createdAt=3,spectatable=true,disabledFeatures=[])=>root.render(<SoloTournamentPanel account={{id:"A",displayName:"Laijee",disabledFeatures}}
+liveRooms={[{code:"SOLO01",game:"mega-board",createdAt,spectatable,started:spectatable}]}
+onCreateRoom={()=>{window.createdRoom=true;}} onOpenRoom={(room,intent)=>{window.openedRoom={code:room.code,intent};}}
+onOpenGuilds={()=>{window.openedGuilds=true;}}/>);window.showSolo(4);`;
 const built=await build({stdin:{contents:source,loader:"tsx",resolveDir:root},bundle:true,write:false,format:"iife",jsx:"automatic",
   loader:{".css":"empty"},define:{"import.meta.env.VITE_SERVER_URL":'""'},logLevel:"silent"});
-const css=(await Promise.all(["index.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css","platform/components/SoloTournamentPanel.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
+const css=(await Promise.all(["index.css","platform/components/TournamentStandings.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css","platform/components/SoloTournamentPanel.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
 const browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
 try {
   for(const width of [390,820,1440]) {
@@ -64,10 +66,20 @@ try {
     assert.equal(await page.evaluate(()=>window.createdRoom),true);
     await semi.getByLabel("Room code",{exact:true}).fill("SOLO01");
     await semi.getByRole("button",{name:"Link room"}).click();
+    await semi.getByText("Room linked",{exact:true}).waitFor();
+    assert.equal(await semi.getByRole("button",{name:/Watch match|Return to match/}).count(),0,"Reused code exposed another game");
+    await page.evaluate(()=>window.showSolo(3,false));
     await semi.getByRole("button",{name:"Return to match"}).click();
+    assert.equal(await semi.getByRole("button",{name:"Watch match"}).count(),0,"A lobby cannot be watched");
+    await page.evaluate(()=>window.showSolo(3,true,["watch"]));
+    await semi.getByText("Spectating is off for your account.").waitFor();
+    assert.equal(await semi.getByRole("button",{name:"Watch match"}).count(),0);
+    await page.evaluate(()=>window.showSolo());
     assert.deepEqual(await page.evaluate(()=>window.openedRoom),{code:"SOLO01",intent:"join"});
     await semi.getByRole("button",{name:"Watch match"}).click();
     assert.deepEqual(await page.evaluate(()=>window.openedRoom),{code:"SOLO01",intent:"watch"});
+    assert.equal(await semi.getByText("Lobby recovery",{exact:true}).count(),0,"Started matches cannot be replaced");
+    await page.evaluate(()=>window.showSolo(3,false));
     await semi.getByText("Lobby recovery",{exact:true}).click();
     await semi.getByRole("button",{name:"Approve lobby replacement"}).click();
     await semi.getByText("1/2 approvals",{exact:true}).waitFor();
@@ -76,6 +88,20 @@ try {
     await page.getByRole("button",{name:"Join tournament",exact:true}).click();
     await page.getByRole("alert").filter({hasText:"This Solo bracket is full."}).waitFor();
     assert.equal(await page.locator(".hgr-solo-match").count(),7,"failed invitation preserves current bracket");
+    const matchList=rows[0].matches;
+    for(let i=0;i<6;i++){
+      const plan=soloMatchPlan(rows[0].format,rows[0].entrantAccountIds,matchList);
+      const next=plan.find(m=>m.homeAccountId && !matchList.some(old=>old.id===m.id && old.status==="completed"));
+      Object.assign(matchList.find(row=>row.id===next.id),next,{status:"completed",winnerAccountId:next.homeAccountId});
+    }
+    Object.assign(matchList.at(-1),{status:"not-required"});
+    Object.assign(rows[0],{status:"completed",championAccountId:"A"});
+    await page.getByRole("button",{name:"Refresh tournaments"}).click();
+    await page.getByText("Standings · 6 results").press("Enter");
+    const table=page.getByRole("list",{name:"Solo standings"});
+    await table.getByText("Champion",{exact:true}).waitFor();
+    assert.equal(await table.getByText("Eliminated",{exact:true}).count(),3);
+    await table.getByText("3 wins · 0 losses",{exact:true}).waitFor();
     for(const scale of [1,2]) {
       await page.addStyleTag({content:`html{font-size:${scale*100}%}`});
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);

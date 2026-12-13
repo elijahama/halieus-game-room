@@ -521,7 +521,23 @@ export default function App() {
   useEffect(() => {
     if (!authStatus?.authenticated) return;
     let cancelled = false;
-    const pulse = () => { if (!cancelled) void accountApi("/auth/heartbeat", { method: "POST" }).catch(() => undefined); };
+    // Reuse the presence heartbeat so restored controls appear without signing out.
+    let checking = false;
+    const pulse = async () => {
+      if (cancelled || checking) return;
+      checking = true;
+      try {
+        const {accountId, disabledFeatures} = await accountApi<Pick<HalieusAccountSummary, "disabledFeatures"> & {accountId:string}>(
+          "/auth/heartbeat", {method:"POST"});
+        if (cancelled || !Array.isArray(disabledFeatures)) return;
+        setAuthStatus(current => {
+          if (!current?.account || current.account.id !== accountId ||
+              JSON.stringify(current.account.disabledFeatures ?? []) === JSON.stringify(disabledFeatures)) return current;
+          return {...current, account:{...current.account, disabledFeatures}};
+        });
+      } catch { /* Keep the displayed limits until a successful heartbeat. */ }
+      finally { checking = false; }
+    };
     pulse();
     const timer = window.setInterval(pulse, 20000);
     return () => { cancelled = true; window.clearInterval(timer); };
@@ -867,16 +883,18 @@ export default function App() {
         setSelectedGame("mega-board");
         setRoomCode(megaSpectatorCode);
         setConnectionStatus("Joining spectator view...");
-        socket.emit("game:spectate", { code: megaSpectatorCode, playerName: playerName.trim() || "Spectator" }, (response: GameResponse) => {
+        const boundAt = new URLSearchParams(window.location.search).get("createdAt");
+        socket.emit("game:spectate", {
+          code: megaSpectatorCode, playerName: playerName.trim() || "Spectator",
+          expectedRoomCreatedAt: boundAt === null ? undefined : Number(boundAt),
+        }, (response: GameResponse) => {
           if (!response.ok || !response.code || !response.playerId || !response.room || !response.state) {
             setConnectionStatus("Connected");
-            setMessage(response.reason ?? "Unable to spectate this Mega Board game.");
-            updateBrowserPath("/");
+            resetToHome(response.reason ?? "Unable to spectate this Mega Board game.", false);
             return;
           }
-          clearSession();
-          setSavedSession(null);
-          setRecoveryCode("");
+          // Spectator navigation never replaces a saved player seat.
+          updateBrowserPath(`/spectate/mega/${response.code}?createdAt=${response.room.createdAt}`);
           setLobby({
             code: response.code,
             playerId: response.playerId,
@@ -1174,13 +1192,14 @@ export default function App() {
       statusMessage: string,
       forgetSession: boolean,
     ) {
-      if (forgetSession) {
+      if (forgetSession && !readMegaSpectatorCodeFromPath()) {
         clearSession();
         setSavedSession(null);
         setRecoveryCode("");
       }
 
       setLobby(null);
+      setIsSpectator(false);
       setMegaBoardParked(false);
       setInviteCode(null);
       setInvitePreview(null);
@@ -1593,7 +1612,7 @@ export default function App() {
   }
 
 
-function handleSpectateGame() {
+function handleSpectateGame(expectedRoomCreatedAt?: number) {
   const code = roomCode.trim().toUpperCase();
 
   if (!code) {
@@ -1611,7 +1630,7 @@ function handleSpectateGame() {
 
   socket.emit(
     "game:spectate",
-    { code, playerName: playerName.trim() || "Spectator" },
+    { code, expectedRoomCreatedAt, playerName: playerName.trim() || "Spectator" },
     (response: GameResponse) => {
       setIsJoining(false);
 
@@ -1626,9 +1645,6 @@ function handleSpectateGame() {
         return;
       }
 
-      clearSession();
-      setSavedSession(null);
-      setRecoveryCode("");
       setIsSpectator(true);
       setMegaBoardParked(false);
       setLobby({
@@ -1648,7 +1664,7 @@ function handleSpectateGame() {
       setBlitz(response.room.blitz);
       setGameState(response.state);
       setGameStarted(true);
-      updateBrowserPath(`/game/${response.code}`);
+      updateBrowserPath(`/spectate/mega/${response.code}?createdAt=${response.room.createdAt}`);
       setMessage("Spectator mode. Player cash is visible; controls are read-only.");
     },
   );
@@ -3670,7 +3686,7 @@ function handleLeaveSpectator() {
     document.title = "Halieus Game Room";
     favicon.type = "image/svg+xml";
     favicon.sizes = "any";
-    favicon.href = "/halieus-mark.svg?v=4.9.2-brand-h9";
+    favicon.href = "/halieus-mark.svg?v=4.9.3-brand-h9";
   }, [activeTabGameId]);
 
   const toggleSound = () =>

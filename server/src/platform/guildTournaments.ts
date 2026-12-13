@@ -10,7 +10,7 @@ import { getGuildFixtureForTournament } from "./guildFixtures.js";
 import { eliminationMatchPlan, eliminationChampion } from "../../../shared/platform/fourEntrantBracket.js";
 import { getGuildDataDirectory } from "./dataPaths.js";
 
-type GuildLookup = (guildId: string) => GuildFixtureAuthority | null;
+type GuildLookup = (guildId: string) => (GuildFixtureAuthority & {name?: string}) | null;
 type AccountLookup = (request: Request) => HalieusAccountSummary | null;
 type FixtureLookup = (fixtureId: string) => HgrGuildFixture | null;
 type Store = { version: 1; tournaments: HgrGuildTournament[] };
@@ -284,7 +284,7 @@ export const loadGuildTournaments = () => tournamentStore.load();
 export const getGuildTournamentForFixture = (fixtureId: string) => tournamentStore.tournamentForFixture(fixtureId);
 
 export function registerGuildTournamentRoutes(app: Express, resolveAccount: AccountLookup, guild: GuildLookup) {
-  const run = (action: (request: Request, account: HalieusAccountSummary) => Promise<unknown>, list = false) =>
+  const run = (action: (request: Request, account: HalieusAccountSummary) => Promise<object>, list = false) =>
     async (request: Request, response: Response) => {
       response.setHeader("Cache-Control", "no-store");
       const account = resolveAccount(request);
@@ -300,7 +300,7 @@ export function registerGuildTournamentRoutes(app: Express, resolveAccount: Acco
       }
       try {
         const result = await action(request, account);
-        response.json(list ? { ok: true, tournaments: result } : { ok: true, tournament: result });
+        response.json(list ? { ok: true, ...result } : { ok: true, tournament: result });
       } catch (error) {
         response.status(error instanceof TournamentError ? error.statusCode : 503).json({
           ok: false, reason: error instanceof TournamentError ? error.message : "Tournament operation unavailable.",
@@ -309,7 +309,14 @@ export function registerGuildTournamentRoutes(app: Express, resolveAccount: Acco
     };
   app.get("/guild-tournaments", run(async (_r, a) => {
     await tournamentStore.reconcile(getGuildFixtureForTournament);
-    return tournamentStore.visible(a.id, guild);
+    const tournaments = tournamentStore.visible(a.id, guild);
+    // Resolve only visible entrants, never send the authority object or its rosters.
+    const names: Record<string, string> = {};
+    for (const id of new Set(tournaments.flatMap(t => t.entrants))) {
+      const name = guild(id)?.name;
+      if (name) names[id] = name;
+    }
+    return { tournaments, names };
   }, true));
   app.post("/guild-tournaments", run((r, a) => tournamentStore.create(a.id, r.body?.guildId, r.body?.name, guild, r.body?.format)));
   app.post("/guild-tournaments/:id/register", run((r, a) =>

@@ -1,0 +1,30 @@
+.hgr-standings {
+  min-width: 0;
+  margin-block: .65rem;
+  border-block: 1px solid var(--border-subtle, #8886);
+  overflow-wrap: anywhere;
+}
+.hgr-standings > summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding-block: .75rem;
+}
+.hgr-standings > ol {
+  list-style: none;
+  padding: 0;
+  margin: .5rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.hgr-standings > ol > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+  padding: .5rem;
+  border-block-start: 1px solid var(--border-subtle, #8885);
+}
+.hgr-standings > ol > li > strong { flex: 1 1 10rem; min-width: 0; }
+.hgr-standings > ol > li > span { flex: 0 1 10em; min-width: 0; }
+.hgr-standings > ol > li.is-champion { border-inline-start: .25rem solid #37a976; }

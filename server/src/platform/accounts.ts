@@ -1,3 +1,6 @@
+import type { Socket } from "socket.io";
+import { accessMessage, parseLimits, type PlayerLimit } from "../../../shared/platform/playerAccess.js";
+import { httpRequirements, roomRequirements } from "./playerAccess.js";
 import { readFinalisedSessionSummaries } from "./finalisedSessionSummaries.js";
 import { getRankedLeaderboard } from "../games/mega-board/utils/rankings.js";
 import { rooms as megaBoardRooms } from "../games/mega-board/state/rooms.js";
@@ -52,6 +55,7 @@ const RESET_DEFAULT_MS = 1000 * 60 * 60 * 24;
 const MAX_AUDIT = 1000;
 
 interface StoredAccount {
+  disabledFeatures?: PlayerLimit[];
   id: string;
   username: string;
   displayName: string;
@@ -251,6 +255,39 @@ function publicAccount(account: StoredAccount): HalieusAccountSummary {
   };
 }
 
+// Only the player and the owner see limits. Directory, Guild and public
+// summaries continue to use publicAccount without the private preferences.
+function ownAccount(account: StoredAccount): HalieusAccountSummary {
+  return { ...publicAccount(account), disabledFeatures: account.disabledFeatures ?? [] };
+}
+
+function deniedFeature(account: StoredAccount, requirements: PlayerLimit[]) {
+  return account.role === "player" ? requirements.find(key => account.disabledFeatures?.includes(key)) : undefined;
+}
+
+export function canPairGame(accountId: string, game: string, seat: "host" | "join"): boolean {
+  const account = store.accounts.find(row => row.id === accountId && row.status === "active");
+  return !!account && (game === "connect-four" || game === "tic-tac-toe") &&
+    !deniedFeature(account, ["couch", seat, game]);
+}
+
+export function registerPlayerAccess(socket: Socket): void {
+  const request = socket.request as Request;
+  const original = currentSession(request)?.account.id;
+  socket.use((packet, next) => {
+    const required = roomRequirements(packet[0], packet[1]);
+    if (!required.length) return next();
+    const account = currentSession(request)?.account;
+    const blocked = account && deniedFeature(account, required);
+    const reason = original && original !== account?.id ? "Sign in again to continue." :
+      blocked ? accessMessage(blocked) : null;
+    if (!reason) return next();
+    const ack = packet.at(-1);
+    if (typeof ack === "function") { ack({ok:false, reason}); return; }
+    next(new Error(reason));
+  });
+}
+
 export function getAccountSummaryById(accountId: string): HalieusAccountSummary | null {
   const account = store.accounts.find((candidate) => candidate.id === accountId && candidate.status === "active");
   return account ? publicAccount(account) : null;
@@ -426,7 +463,7 @@ function authStatus(request: Request): HalieusAuthStatus {
     ok: true,
     setupRequired: !store.accounts.some((account) => account.role === "owner" && account.status !== "deleted"),
     authenticated: Boolean(auth),
-    account: auth ? publicAccount(auth.account) : null,
+    account: auth ? ownAccount(auth.account) : null,
     registration: "invite-only",
     accessRequestsEnabled: true,
   };
@@ -450,7 +487,7 @@ function requireOwner(request: Request, response: Response): StoredAccount | nul
   return auth.account;
 }
 
-function adminSnapshot(): HalieusAdminSnapshot {
+function adminSnapshot(owner = false): HalieusAdminSnapshot {
   const now = Date.now();
   const onlineAccountIds = store.accounts
     .filter((account) => {
@@ -459,9 +496,9 @@ function adminSnapshot(): HalieusAdminSnapshot {
     })
     .map((account) => account.id);
   return {
-    accounts: store.accounts.map(publicAccount).sort((a, b) => b.createdAt - a.createdAt),
+    accounts: store.accounts.map(owner ? ownAccount : publicAccount).sort((a, b) => b.createdAt - a.createdAt),
     onlineAccountIds,
-    invites: store.invites.map(({ codeHash: _codeHash, revealCode, ...invite }) => ({ ...invite, codeRevealAvailable: Boolean(revealCode) })).sort((a, b) => b.createdAt - a.createdAt),
+    invites: store.invites.map(({ codeHash: _codeHash, revealCode, disabledFeatures, ...invite }) => ({ ...invite, ...(owner && disabledFeatures ? { disabledFeatures } : {}), codeRevealAvailable: Boolean(revealCode) })).sort((a, b) => b.createdAt - a.createdAt),
     accessRequests: store.accessRequests.slice().sort((a, b) => b.createdAt - a.createdAt),
     audit: store.audit.slice(0, 250),
   };
@@ -986,6 +1023,15 @@ function publicGameInvites(accountId: string): HalieusGameInviteSummary[] {
 
 export function registerAccountRoutes(app: Express): void {
   const signInAudit = createSignInAudit();
+  app.use((request, response, next) => {
+    const requirements = httpRequirements(request.method, request.path, request.body?.action);
+    if (!requirements.length) return next();
+    const account = currentSession(request)?.account;
+    const denied = account && deniedFeature(account, requirements);
+    if (!denied) return next();
+    response.set("Cache-Control", "private, no-store");
+    response.status(403).json({ok:false, reason:accessMessage(denied)});
+  });
   // Public closure is a distinct, persisted Oracle visitor mode. It never
   // invokes the Windows HGR Close launcher or terminates the Oracle process.
   app.get("/admin/public-access", async (request, response) => {
@@ -1143,7 +1189,7 @@ export function registerAccountRoutes(app: Express): void {
   app.post("/auth/heartbeat", (request, response) => {
     const auth = currentSession(request);
     if (!auth) { response.status(401).json({ ok: false }); return; }
-    response.json({ ok: true });
+    response.json({ ok: true, accountId:auth.account.id, disabledFeatures:auth.account.disabledFeatures ?? [] });
   });
 
   app.get("/accounts/directory", (request, response) => {
@@ -1535,7 +1581,7 @@ export function registerAccountRoutes(app: Express): void {
     addAudit(account.id, "owner.created", "account", account.id, `${displayName} created the Halieus owner account.`);
     if (existsSync(bootstrapCodePath)) await rm(bootstrapCodePath, { force: true });
     await createSession(request, response, account);
-    response.status(201).json({ ok: true, account: publicAccount(account) });
+    response.status(201).json({ ok: true, account: ownAccount(account) });
   });
 
   app.post("/auth/login", async (request, response) => {
@@ -1557,7 +1603,7 @@ export function registerAccountRoutes(app: Express): void {
     }
     addAudit(account.id, "session.login", "session", null, `${account.displayName} signed in.`);
     await createSession(request, response, account);
-    response.json({ ok: true, account: publicAccount(account) });
+    response.json({ ok: true, account: ownAccount(account) });
   });
 
   app.post("/auth/profile", async (request, response) => {
@@ -1586,7 +1632,7 @@ export function registerAccountRoutes(app: Express): void {
     }
     addAudit(auth.account.id, "account.profile-updated", "account", auth.account.id, `${displayName} updated their player profile.`);
     await saveStore();
-    response.json({ ok: true, account: publicAccount(auth.account) });
+    response.json({ ok: true, account: ownAccount(auth.account) });
   });
 
   app.post("/auth/change-password", async (request, response) => {
@@ -1630,14 +1676,19 @@ export function registerAccountRoutes(app: Express): void {
     }
     if (accountConflict(username)) { response.status(409).json({ ok: false, reason: "That username is already reserved." }); return; }
     const password = await hashPassword(request.body.password);
+    // Hashing yields to other registrations and revocations.
+    if (invite.revokedAt || invite.usedAt || (invite.expiresAt && invite.expiresAt <= Date.now()) || accountConflict(username)) {
+      response.status(409).json({ok:false, reason:"Invite or username is no longer available."}); return;
+    }
     const account: StoredAccount = {
+      disabledFeatures: [...(invite.disabledFeatures ?? [])],
       id: id("account"), username, displayName, role: "player", status: "active", avatar: displayName.slice(0, 2).toUpperCase(), profilePicture: null, playerColor: "#16a34a",
       createdAt: now, lastLoginAt: null, passwordSalt: password.salt, passwordHash: password.hash, createdViaInviteId: invite.id, displayNameAliases: [displayName],
     };
     store.accounts.push(account); invite.usedAt = now; invite.usedByAccountId = account.id;
     addAudit(account.id, "account.created.invite", "account", account.id, `${displayName} created an account using invite “${invite.label}”.`);
     await createSession(request, response, account);
-    response.status(201).json({ ok: true, account: publicAccount(account) });
+    response.status(201).json({ ok: true, account: ownAccount(account) });
   });
 
   app.post("/auth/request-access", async (request, response) => {
@@ -1673,7 +1724,7 @@ export function registerAccountRoutes(app: Express): void {
     store.sessions = store.sessions.filter((session) => session.accountId !== account.id);
     addAudit(account.id, "account.password-reset", "account", account.id, `${account.displayName} reset their password with an administrator-issued code.`);
     await createSession(request, response, account);
-    response.json({ ok: true, account: publicAccount(account) });
+    response.json({ ok: true, account: ownAccount(account) });
   });
 
   app.get("/admin/snapshot", (request, response) => {
@@ -1697,7 +1748,7 @@ export function registerAccountRoutes(app: Express): void {
     }
     const actor = requireAdmin(request, response);
     if (!actor) return;
-    response.json({ ok: true, ...adminSnapshot(), canReviewSignIns: actor.role === "owner" || undefined });
+    response.json({ ok: true, ...adminSnapshot(actor.role === "owner"), canReviewSignIns: actor.role === "owner" || undefined });
   });
 
   app.get("/admin/rooms/tic-tac-toe", (request,response)=>{
@@ -1826,15 +1877,21 @@ export function registerAccountRoutes(app: Express): void {
 
   app.post("/admin/invites", async (request, response) => {
     const actor = requireAdmin(request, response); if (!actor) return;
+    if (request.body?.disabledFeatures !== undefined && actor.role !== "owner") {
+      response.status(403).json({ok:false, reason:"Only the owner can set player access."}); return;
+    }
+    const limits = parseLimits(request.body?.disabledFeatures === undefined ? [] : request.body.disabledFeatures);
+    if (!limits) { response.status(400).json({ok:false, reason:"Invalid feature selection."}); return; }
     const label = normaliseDisplayName(request.body?.label) || "Player invite";
     const expiryDaysRaw = Number(request.body?.expiryDays);
     const expiryMs = Number.isFinite(expiryDaysRaw) && expiryDaysRaw > 0 ? Math.min(expiryDaysRaw, 365) * 86400000 : INVITE_DEFAULT_MS;
     const rawCode = safeCode("HGR"); const now = Date.now();
     const invite: StoredInvite = {
+      disabledFeatures: limits,
       id: id("invite"), label, codeHash: codeHash(rawCode), codeLast4: rawCode.slice(-4), revealCode: rawCode, createdAt: now, expiresAt: now + expiryMs,
       usedAt: null, usedByAccountId: null, revokedAt: null, createdByAccountId: actor.id,
     };
-    store.invites.push(invite); addAudit(actor.id, "invite.created", "invite", invite.id, `${actor.displayName} created invite “${label}”.`);
+    store.invites.push(invite); addAudit(actor.id, "invite.created", "invite", invite.id, `${actor.displayName} created invite “${label}” with ${limits.length} feature limits.`);
     await saveStore(); response.status(201).json({ ok: true, code: rawCode, invite: adminSnapshot().invites.find((candidate) => candidate.id === invite.id) });
   });
 
@@ -1900,11 +1957,34 @@ export function registerAccountRoutes(app: Express): void {
     await saveStore(); response.json({ ok: true });
   });
 
+  app.post("/admin/accounts/:accountId/access", async (request, response) => {
+    const actor = requireOwner(request, response); if (!actor) return;
+    const account = store.accounts.find(row => row.id === request.params.accountId);
+    if (!account || account.role !== "player" || account.status === "deleted") {
+      response.status(400).json({ok:false, reason:"Choose a player account."}); return;
+    }
+    const limits = parseLimits(request.body?.disabledFeatures);
+    if (!limits) { response.status(400).json({ok:false, reason:"Invalid feature selection."}); return; }
+    const previous = account.disabledFeatures ?? [];
+    if (request.body?.expected !== undefined &&
+        JSON.stringify(parseLimits(request.body.expected)) !== JSON.stringify(previous)) {
+      response.status(409).json({ok:false, reason:"Access has changed. Refresh the player list before saving."}); return;
+    }
+    account.disabledFeatures = limits;
+    addAudit(actor.id, "account.access", "account", account.id,
+      `${actor.displayName} changed ${account.displayName}’s access. ${limits.length} features disabled.`);
+    await saveStore();
+    response.json({ok:true, disabledFeatures:limits});
+  });
+
   app.post("/admin/accounts/:accountId/role", async (request, response) => {
     const actor = requireOwner(request, response); if (!actor) return;
     const account = store.accounts.find((candidate) => candidate.id === request.params.accountId);
     const role = request.body?.role as HalieusAccountRole;
     if (!account || !["admin", "player"].includes(role) || account.role === "owner") { response.status(400).json({ ok: false, reason: "That role change is not allowed." }); return; }
+    if (role === "admin" && account.disabledFeatures?.length) {
+      response.status(409).json({ok:false, reason:"Restore full player access before promoting this account."}); return;
+    }
     account.role = role;
     addAudit(actor.id, "account.role-changed", "account", account.id, `${actor.displayName} changed ${account.displayName} to ${role}.`);
     await saveStore(); response.json({ ok: true });

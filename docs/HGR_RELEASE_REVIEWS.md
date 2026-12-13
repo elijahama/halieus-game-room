@@ -1,5 +1,13 @@
 # HGR Release Review ? owner validation guide
 
+## 4.9.3 · Tournament interface and player access
+
+1. Compare [#302](https://github.com/elijahama/halieus-game-room/pull/302) with [4.9.2 on main](https://github.com/elijahama/halieus-game-room/commit/be77f59fac18777bc1b5ce783bddfa21ccc03682). The [4.9.2 identity check](https://github.com/elijahama/halieus-game-room/actions/runs/49002659979) succeeded. Its fingerprint is `hgr-4.9.2-b9ca7afe7468f103`. Confirm the new head, fingerprint, clean restoration and both CI jobs in the PR. Retain the original source until the owner authorises publication.
+2. On publication, check the release identity workflow and the manifest on main once. Control requires a newer verified release. Record installation separately.
+3. For authorised installation follow [deployment](DEPLOYMENT.md). Back up durable stores and the actual installed application, preserve secrets and sessions, verify restore access and wait for both idle-room checks. Keep the exact previous build available. Confirm health and the public fingerprint once on success.
+4. If activation fails, let the guarded installer restore the previous application. Keep access closed if health or identity fails. A 4.9.2 server cannot enforce the new limits. Keep restricted accounts out of service until enforcement is restored. Never replace live game data with source files.
+5. Record the physical checks in the [release notes](HGR_RELEASE_4.9.3.md) separately. No approval for deployment, new ratings, pilot expansion or 5.0 is implied.
+
 ## 4.9.2 · Replay and report update · 12 December 2026
 
 The [release notes](HGR_RELEASE_4.9.2.md) describe the authorised source scope. The [reviewed 4.9.1 tree](https://github.com/elijahama/halieus-game-room/actions/runs/48995915155) passed Windows and Ubuntu. Keep that evidence separate from the versioned build.

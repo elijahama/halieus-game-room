@@ -3,6 +3,7 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { soloMatchPlan, soloChampion } from "../shared/platform/soloTournaments.ts";
+import { bracketRecords } from "../shared/platform/fourEntrantBracket.ts";
 const format="four-player-double-elimination";
 // Exhaust all possible winners, proving a champion never eliminates a one-loss opponent.
 let paths=0;
@@ -14,6 +15,10 @@ function explore(matches, losses={A:0,B:0,C:0,D:0}) {
     assert.ok(champion);
     for(const [account,count] of Object.entries(losses)) assert.equal(count,account===champion?losses[champion]:2);
     assert.ok(losses[champion]<2);
+    const rows=matches.map(m=>({...m,homeId:m.homeAccountId,awayId:m.awayAccountId,winnerId:m.winnerAccountId}));
+    const records=bracketRecords(Object.keys(losses),[...rows,...rows]);
+    for(const row of records)assert.equal(row.losses,losses[row.id]);
+    assert.equal(records.reduce((sum,row)=>sum+row.wins,0),matches.length);
     paths++; return;
   }
   for(const winner of [next.homeAccountId,next.awayAccountId]) {

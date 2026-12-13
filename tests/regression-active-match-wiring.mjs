@@ -19,7 +19,13 @@ assert.match(handler, /activeReturnAccount\.current !== accountId/, "Account cha
 assert.match(handler, /"game:reconnect",\s*\{\s*\.\.\.session, force: false, activeMatchId: match\.matchId, activeAccountId: accountId\s*\}/);
 assert.match(handler, /applyRecoveredGame\(response, session\)/, "Use existing recovery/navigation");
 assert.doesNotMatch(handler, /force:\s*true|game:spectate|game:join/);
-const manual = app.slice(app.indexOf("function handleManualReconnect()"), app.indexOf("function handleSpectateGame()"));
+const watchStart = app.indexOf("function handleSpectateGame(");
+assert.ok(watchStart > app.indexOf("function handleManualReconnect()"));
+const manual = app.slice(app.indexOf("function handleManualReconnect()"), watchStart);
+const spectator = app.slice(watchStart, app.indexOf("function handleLeaveSpectator()"));
+assert.match(spectator, /expectedRoomCreatedAt, playerName/);
+assert.match(spectator, /\/spectate\/mega\/.*\?createdAt=/);
+assert.doesNotMatch(spectator, /clearSession\(|setSavedSession\(null\)/, "A spectator view must leave saved seats intact");
 assert.match(manual, /if \(\s*!trimmedName \|\|\s*!trimmedCode \|\|\s*!trimmedRecoveryCode/);
 assert.match(manual, /megaTakeover\.request\(/);
 assert.doesNotMatch(manual, /window\.confirm|recoverGame\(/, "Opening confirmation must not recover");

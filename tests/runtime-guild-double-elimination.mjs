@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { bracketRecords } from "../shared/platform/fourEntrantBracket.ts";
 import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve,sep} from "node:path";
@@ -70,6 +71,10 @@ try{
     assert.equal(t.status,"completed");assert.equal(t.championGuildId,resetWinner??"A");
     assert.equal(t.matches.find(m=>m.id==="reset-final").status,resetWinner?"completed":"not-required");
     for(const [id,count]of Object.entries(losses))assert.ok(id===t.championGuildId?count<2:count===2,"second loss eliminates each other Guild");
+    const results=t.matches.map(m=>({...m,homeId:m.homeGuildId,awayId:m.awayGuildId,winnerId:m.winnerGuildId}));
+    const records=bracketRecords(t.entrants,results);
+    for(const row of records)assert.equal(row.losses,losses[row.id],"Count fixtures, not individual boards");
+    assert.equal(records.reduce((sum,row)=>sum+row.wins,0),resetWinner?7:6);
     const tampered=JSON.parse(await readFile(file,"utf8"));tampered.tournaments[0].matches.find(m=>m.id==="losers-final").homeGuildId="D";
     await writeFile(file,JSON.stringify(tampered));await assert.rejects(createGuildTournamentCoordinator(file).load(),/bracket seats/);
     rooms.clear();

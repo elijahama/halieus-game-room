@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HalieusAccountSummary } from "../../../../shared/platform/accounts";
 import type { HalieusGuildDetail, HalieusGuildSummary } from "../../../../shared/platform/guilds";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games";
@@ -14,7 +14,6 @@ interface TournamentHubProps {
   soloAvailable: boolean;
   liveRooms: HalieusLiveRoomSummary[];
   onCreateRoom: () => void;
-  onOpenRoom: (code: string, intent: "join" | "watch") => void;
   onOpenLiveRoom: (room: HalieusLiveRoomSummary, intent: "join" | "watch") => void;
   onOpenGuilds: () => void;
 }
@@ -23,24 +22,30 @@ interface TournamentHubProps {
  * Guild management. Backend-authorised Solo and Guild workflows retain their
  * existing server-owned eligibility, room binding and verified result rules. */
 export function TournamentHub({
-  account, soloAvailable, liveRooms, onCreateRoom, onOpenRoom,
+  account, soloAvailable, liveRooms, onCreateRoom,
   onOpenLiveRoom, onOpenGuilds,
 }: TournamentHubProps) {
   const [format, setFormat] = useState<TournamentFormat>("solo");
-  const [guilds, setGuilds] = useState<HalieusGuildSummary[]>([]);
+  const soloButton = useRef<HTMLButtonElement>(null);
+  const guildButton = useRef<HTMLButtonElement>(null);
+  const [guilds, setGuilds] = useState<HalieusGuildSummary[] | null>(null);
   const [selectedGuildId, setSelectedGuildId] = useState("");
   const [selectedGuild, setSelectedGuild] = useState<HalieusGuildDetail | null>(null);
-  const [loadingGuilds, setLoadingGuilds] = useState(false);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const loadingGuilds = guilds === null;
+  const hasMembership = guilds?.some(guild => guild.id === selectedGuildId);
   const [guildError, setGuildError] = useState("");
   const [revision, setRevision] = useState(0);
+
+  const loadingDetail = hasMembership && !guildError && selectedGuild?.id !== selectedGuildId;
 
   // Load Guild data only when that format is opened. A Solo entrant does not
   // require Guild membership and must not be blocked by its API.
   useEffect(() => {
-    if (format !== "guild") return;
+    if (format !== "guild") {
+      setGuilds(null);
+      return;
+    }
     const controller = new AbortController();
-    setLoadingGuilds(true);
     setGuildError("");
     void accountApi<{ ok: true; guilds: HalieusGuildSummary[] }>("/guilds", {
       cache: "no-store", signal: controller.signal,
@@ -57,25 +62,24 @@ export function TournamentHub({
         setSelectedGuildId("");
         setGuildError(error instanceof Error ? error.message : "Could not load Guilds.");
       }
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoadingGuilds(false);
     });
     return () => controller.abort();
   }, [account.id, format, revision]);
 
   useEffect(() => {
-    if (format !== "guild" || !selectedGuildId) {
+    if (format !== "guild" || !hasMembership) {
       setSelectedGuild(null);
       return;
     }
     const controller = new AbortController();
     setSelectedGuild(null);
-    setLoadingDetail(true);
+    setGuildError("");
     void accountApi<{ ok: true; guild: HalieusGuildDetail }>(
       `/guilds/${encodeURIComponent(selectedGuildId)}`,
       {cache: "no-store", signal: controller.signal},
     ).then((data) => {
       if (!controller.signal.aborted) {
+        if (data.guild?.id !== selectedGuildId) throw new Error("Guild details changed. Refresh your Guilds.");
         setSelectedGuild(data.guild);
         setGuildError("");
       }
@@ -84,11 +88,9 @@ export function TournamentHub({
         setSelectedGuild(null);
         setGuildError(error instanceof Error ? error.message : "Could not load Guild details.");
       }
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoadingDetail(false);
     });
     return () => controller.abort();
-  }, [account.id, format, selectedGuildId, revision]);
+  }, [account.id, format, selectedGuildId, hasMembership]);
 
   return (
     <section className="hgr-tournament-hub" aria-label="Tournament Mode">
@@ -96,29 +98,39 @@ export function TournamentHub({
         <div>
           <p>MEGA BOARD · COMPETITIVE</p>
           <h1>Tournament Mode</h1>
-          <span>Solo brackets and Guild fixtures have their own tournament space, separate from Guild management and ordinary Ranked play.</span>
+          <span>Play for yourself or represent your Guild. Tournament results stay separate from Ranked play.</span>
         </div>
       </header>
 
-      <div className="hgr-tournament-format-tabs" role="group" aria-label="Tournament format">
-        <button type="button" aria-pressed={format === "solo"}
+      <div className="hgr-tournament-format-tabs" role="group" aria-label="Tournament format"
+        onKeyDown={event => {
+          if (event.altKey || event.ctrlKey || event.metaKey) return;
+          if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+            event.preventDefault();
+            const solo = event.key === "Home" || (event.key !== "End" && event.target === guildButton.current);
+            const next = (solo ? soloButton : guildButton).current;
+            next?.focus();
+            next?.click();
+          }
+        }}>
+        <button ref={soloButton} type="button" aria-pressed={format === "solo"}
           className={format === "solo" ? "is-active" : ""}
           onClick={() => setFormat("solo")}>
           <strong>Solo</strong>
-          <small>Individual entrants and brackets</small>
+          <small>Four players</small>
         </button>
-        <button type="button" aria-pressed={format === "guild"}
+        <button ref={guildButton} disabled={account.disabledFeatures?.includes("guilds")} type="button" aria-pressed={format === "guild"}
           className={format === "guild" ? "is-active" : ""}
           onClick={() => setFormat("guild")}>
           <strong>Guild</strong>
-          <small>Teams, fixtures and verified boards</small>
+          <small>{account.disabledFeatures?.includes("guilds") ? "Guild access is off" : "Two boards per fixture"}</small>
         </button>
       </div>
 
       <div className="hgr-tournament-format-panel" aria-label={format === "solo" ? "Solo tournament format" : "Guild tournament format"}>
         {format === "solo" && (soloAvailable
           ? <SoloTournamentPanel account={account} onCreateRoom={onCreateRoom}
-              onOpenRoom={onOpenRoom} onOpenGuilds={() => setFormat("guild")} />
+              liveRooms={liveRooms} onOpenRoom={onOpenLiveRoom} onOpenGuilds={() => { setFormat("guild"); guildButton.current?.focus(); }} />
           : <section className="hgr-tournament-unavailable">
               <h2>Solo tournaments</h2>
               <p>Solo tournament registration is not enabled on this server yet. This is a separate format; you don't need to join a Guild to compete when it opens.</p>
@@ -133,19 +145,19 @@ export function TournamentHub({
                 <p>Choose a Guild you belong to, then manage its verified Mega Board fixtures here.</p>
               </div>
               <button type="button" className="button-outline"
-                onClick={() => setRevision((value) => value + 1)}
+                onClick={() => { setGuilds(null); setGuildError(""); setRevision(value => value + 1); }}
                 disabled={loadingGuilds || loadingDetail}>Refresh Guilds</button>
             </header>
             {guildError && <p role="alert" className="hgr-tournament-error">{guildError}</p>}
             {loadingGuilds && <p role="status">Loading your Guilds…</p>}
-            {!loadingGuilds && guilds.length === 0 && !guildError && (
+            {guilds?.length === 0 && !guildError && (
               <div className="hgr-tournament-unavailable">
                 <h3>No Guild membership yet</h3>
                 <p>You can access Tournament Mode without a Guild. To enter a Guild fixture, first join or create one.</p>
                 <button type="button" className="button-outline" onClick={onOpenGuilds}>Open Guilds</button>
               </div>
             )}
-            {guilds.length > 0 && (
+            {guilds && guilds.length > 0 && (
               <label className="hgr-tournament-guild-select">
                 <span>Your Guild</span>
                 <select value={selectedGuildId} onChange={(event) => setSelectedGuildId(event.target.value)}>
@@ -155,7 +167,7 @@ export function TournamentHub({
               </label>
             )}
             {loadingDetail && <p role="status">Loading this Guild's fixtures…</p>}
-            {selectedGuild && !loadingDetail && selectedGuild.id === selectedGuildId && (
+            {hasMembership && selectedGuild && !loadingDetail && selectedGuild.id === selectedGuildId && (
               <GuildFixturesPanel key={selectedGuild.id} account={account}
                 guild={selectedGuild} liveRooms={liveRooms} onOpenLiveRoom={onOpenLiveRoom} />
             )}

@@ -1,6 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import type { Request } from "express";
-import { getAuthenticatedAccount, getAccountSummaryById } from "./accounts.js";
+import { canPairGame, getAuthenticatedAccount, getAccountSummaryById } from "./accounts.js";
 import { getPublicAccessState } from "./publicAccess.js";
 import { bindConnectFourCouchRoom, getConnectFourCouchGuestStatus, withdrawConnectFourCouchConsent, hasConnectFourCouchPairingCode } from "../games/connect-four/handlers.js";
 import { bindTicTacToeCouchRoom, ticTacToeCouchEnabled, ticTacToeGuestStatus, withdrawTicTacToeGuest, hasTicTacToeCouchPairingCode } from "../games/tic-tac-toe/couchSockets.js";
@@ -30,7 +30,7 @@ export function createCouchSocketRegistration(io:Server, isInLiveRoom:(accountId
  const boundary=createCouchPairingBoundary({registry,authenticate,eligible,enabledGames:ticTacToeCouchEnabled()?["connect-four","tic-tac-toe"]:["connect-four"],getName:(id:string)=>getAccountSummaryById(id)?.displayName??null,
   bind:(context:Context,pair:Pair)=>{
    const host=getAccountSummaryById(pair.hostAccountId),guest=getAccountSummaryById(pair.guestAccountId);
-   if(!host||!guest)return false;
+   if(!host||!guest||!canPairGame(host.id,pair.game,"host")||!canPairGame(guest.id,pair.game,"join"))return false;
    const names={host:host.displayName,guest:guest.displayName};
    const room=pair.game==="tic-tac-toe"?bindTicTacToeCouchRoom(context.socket,pair,names,codeOf(context.payload.code)):bindConnectFourCouchRoom(context.socket.id,pair,names,context.payload.bestOf,codeOf(context.payload.code));
    if(!room)return false;context.room=room;return true;
@@ -52,6 +52,9 @@ export function createCouchSocketRegistration(io:Server, isInLiveRoom:(accountId
     if(action==="withdraw")return ack(room?(room.withdrawn||withdrawConnectFourCouchConsent(io,room.roomCode,identity.id)?{ok:true}:unavailable()):registry.guestPending(code,identity.id)&&registry.cancel(code,identity.id)?{ok:true}:unavailable());
     return ack(room?{ok:true,status:room.withdrawn?"withdrawn":"paired",phase:room.phase}:registry.guestPending(code,identity.id)?{ok:true,status:"pending"}:{ok:true,status:"expired"});
    }
+   if ((action==="create" || action==="request") &&
+       !canPairGame(identity.id, String(payload.game ?? "connect-four"), action==="create" ? "host" : "join"))
+     return ack(unavailable());
    const result=boundary(context,action,payload);
    if(action==="approve"&&result.ok&&context.room)return ack({...result,room:context.room});
    return ack(result);

@@ -271,3 +271,60 @@ html[data-theme="light"] .account-panel .account-owner-nav {
   .account-panel .hgr-account-personal-nav button,
   .account-panel .hgr-account-workspace-switch button { transition: none !important; }
 }
+
+.account-panel .hgr-player-access {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  border-top: 1px solid var(--hgr-border, #8797aa55);
+  overflow-wrap: anywhere;
+}
+.hgr-player-access > summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 13px 0;
+  min-height: 44px;
+}
+.account-invite-create:has(.hgr-player-access[open]) { position: static; }
+.hgr-access-options { display: grid; gap: 14px; padding: 6px 0 14px; }
+.hgr-access-options p, .hgr-player-access > p { margin: 0; line-height: 1.5; }
+.hgr-access-options fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+.hgr-access-options legend { padding: 0 0 6px; font-weight: 750; }
+.hgr-access-options fieldset > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 6px;
+}
+.hgr-access-presets { display: flex; flex-wrap: wrap; gap: 7px; }
+.account-panel .hgr-player-access button {
+  min-height: 44px;
+  min-width: 0;
+  white-space: normal;
+  font: inherit;
+  cursor: pointer;
+  padding: 8px 11px;
+  border-radius: 10px;
+}
+.hgr-player-access button:not(.button-primary) {
+  background: var(--hgr-surface-soft, #8391a51a);
+  color: inherit;
+  border: 1px solid var(--hgr-border, #8797aa55);
+}
+.hgr-player-access button[role="switch"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  gap: 8px;
+}
+.hgr-player-access button[role="switch"] span {
+  font-weight: 750;
+  padding: 3px 7px;
+  border-radius: 12px;
+  background: #8491a62b;
+}
+.hgr-player-access button[aria-checked="true"] span {
+  background: color-mix(in srgb, var(--hgr-brand, #2563eb) 20%, transparent);
+}
+.hgr-player-access :is(summary, button):focus-visible { outline: 3px solid var(--hgr-brand, #2563eb); outline-offset: 2px; }
+.hgr-player-access button:disabled { opacity: .6; cursor: default; }

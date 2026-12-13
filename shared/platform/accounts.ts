@@ -1,3 +1,4 @@
+import type { PlayerLimit } from "./playerAccess.js";
 export type HalieusFriendRequestStatus = "pending" | "accepted" | "declined";
 
 export interface HalieusFriendRequest {
@@ -23,6 +24,7 @@ export type HalieusAccountStatus = "active" | "suspended" | "deleted";
 export type HalieusPlayerVisibility = "visible" | "hidden";
 
 export interface HalieusAccountSummary {
+  disabledFeatures?: PlayerLimit[];
   id: string;
   username: string;
   displayName: string;
@@ -47,6 +49,7 @@ export interface HalieusAuthStatus {
 }
 
 export interface HalieusInviteSummary {
+  disabledFeatures?: PlayerLimit[];
   id: string;
   label: string;
   codeLast4: string;

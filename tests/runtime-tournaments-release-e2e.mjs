@@ -70,8 +70,36 @@ async function room(home,away){
  const joined=await ack(b,"game:join",{code,playerName:away.name});
  return {code,a,b,home,away,awayToken:joined.reconnectToken};
 }
+let owner,viewer;
+const watchLimits=["host","join","couch","roomChat","guildChat","friends","invites","guilds","tournaments","history","feedback"];
+const setLimits=(account,disabledFeatures)=>post("/admin/accounts/"+account.id+"/access",owner,{disabledFeatures});
+let watches=0;
+async function verifySpectator(board) {
+ const socket=viewer.socket;
+ const rooms=(await api("/accounts/live-games",viewer)).json.rooms;
+ const room=rooms.find(row=>row.game==="mega-board"&&row.code===board.code);
+ assert.ok(room?.spectatable && room.createdAt);
+ const request={code:board.code,expectedRoomCreatedAt:room.createdAt,playerName:"Watcher"};
+ const send=(event,payload=request)=>socket.timeout(5000).emitWithAck(event,payload);
+ if(!watches){
+  assert.match((await send("game:join")).reason,/limited access/i);
+  assert.equal((await send("game:spectate",{...request,expectedRoomCreatedAt:room.createdAt-1})).ok,false,
+   "A room with the same code and a different creation time must be rejected");
+  await setLimits(viewer,[...watchLimits,"watch"]);
+  assert.match((await send("game:spectate")).reason,/limited access/i);
+  await setLimits(viewer,watchLimits);
+ }
+ const result=await send("game:spectate");
+ assert.ok(result.ok && result.spectator);
+ assert.equal(result.room.createdAt,room.createdAt);
+ assert.equal(result.room.players.length,2);
+ assert.ok(!result.reconnectToken && result.room.players.every(row=>!row.reconnectToken));
+ await ack(socket,"game:leave-spectator",{code:board.code});
+ watches++;
+}
 async function startOfficialBoard(board){
  await ack(board.a,"game:start",{code:board.code});
+ await verifySpectator(board);
  // Tournament seats use normal Mega Board economics. Their private practice
  // save slots must never be available to rewind an official board.
  for(const event of ["game:saves-list","game:save-slot","game:restore-slot"]){
@@ -103,12 +131,16 @@ async function finishWithDisconnectedWinner(board){
 }
 async function recoverFinishedWinner(board){
  if(!board.disconnectedWinner)return;
+ // Revoking new entry must not break an existing winning seat or rewrite a receipt.
+ await setLimits(board.away,["join","mega-board"]);
  board.b=await connect(board.away);
+ assert.match((await board.b.timeout(5000).emitWithAck("game:join",{code:board.code})).reason,/limited access/i);
  const recovered=await ack(board.b,"game:reconnect",{code:board.code,reconnectToken:board.awayToken,playerName:board.away.name});
  assert.equal(recovered.room.hostId,board.b.id,"Recovered host authority follows the original winning seat");
  assert.equal(recovered.state.winnerId,board.b.id,"Winner identity remaps without changing outcome");
  assert.equal(recovered.room.players.filter(p=>p.isHost).length,1,"Exactly one host after recovery");
  board.winner=board.b;
+ await setLimits(board.away,[]);
 }
 // Only use the participant API, never read or modify private ownership files.
 const archived = new Map();
@@ -154,7 +186,12 @@ try{
  const code=(await readFile(codeFile,"utf8")).match(/OWNER-[A-Z0-9-]+/)?.[0];assert.ok(code);
  const ownerResult=await api("/auth/setup-owner",null,{bootstrapCode:code,username:"releaseowner",displayName:"Release Owner",password:"isolated-release-owner-2026"});
  assert.equal(ownerResult.status,201,JSON.stringify(ownerResult.json));
- const owner={cookie:ownerResult.cookie};const people=[];
+ owner={cookie:ownerResult.cookie};
+ const invitation=await post("/admin/invites",owner,{label:"Spectator",disabledFeatures:watchLimits});
+ const registered=await api("/auth/redeem-invite",null,{inviteCode:invitation.code,username:"fixturewatcher",displayName:"Watcher",password:"isolated-watcher-password-2026"});
+ assert.equal(registered.status,201);
+ viewer={cookie:registered.cookie,id:registered.json.account.id,socket:await connect(registered)};
+ const people=[];
  for(let i=0;i<8;i++){
   const username="releaseplayer"+i;
   const invite=await post("/admin/invites",owner,{label:username,expiryDays:7});
@@ -212,6 +249,9 @@ try{
   const host=guilds[0];let t=(await post("/guild-tournaments",host.lead,{guildId:host.id,name:"Release "+format,format})).tournament;
   for(const g of guilds.slice(1))await post("/guild-tournaments/"+t.id+"/register",g.lead,{guildId:g.id});
   t=(await post("/guild-tournaments/"+t.id+"/start",host.lead)).tournament;
+  const visible=(await api("/guild-tournaments",host.lead)).json;
+  assert.deepEqual(new Set(Object.values(visible.names)),new Set(guilds.map((_,i)=>"Release Guild "+i)));
+  assert.deepEqual((await api("/guild-tournaments",owner)).json.names,{},"Unrelated accounts receive no Guild names");
   const get=async()=>(await api("/guild-tournaments",host.lead)).json.tournaments.find(x=>x.id===t.id);
   let matches=0,deciders=0;
   while(t.status!=="completed"){
@@ -267,6 +307,16 @@ try{
  }
  await stop();await start();
  assert.equal(archived.size,32);
+ assert.equal(watches,32);
+ const restored=(await api("/auth/status",viewer)).json.account;
+ assert.deepEqual(new Set(restored.disabledFeatures),new Set(watchLimits));
+ assert.equal((await api("/tournaments/solo",viewer)).status,403);
+ assert.equal((await api("/game-history",viewer)).status,403);
+ const resumedViewer=await connect(viewer);
+ assert.match((await resumedViewer.timeout(5000).emitWithAck("game:create",{code:"DENIED"})).reason,/limited access/i);
+ await setLimits(viewer,[]);
+ assert.equal((await api("/tournaments/solo",viewer)).status,200);
+ console.log("PASS watch-only access on 32 boards, restricted seat recovery, policy persistence and restoration");
  for(const {path,home,link} of archived.values()){
   const response=await api(path,home);
   assert.equal(response.status,200);

@@ -1,5 +1,19 @@
 # Halieus Game Room Masterbook
 
+## 4.9.3 · Tournament interface and player access
+
+The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) uses the server’s completed bracket rows in seed order. A Guild fixture contributes one win and one loss only after the result settles. Ignore ties awaiting a decider, unused resets and duplicate match IDs. Elimination takes one loss in single elimination and two in double. The server alone names the champion. These records never write points to a rating system.
+
+A linked spectator route carries the room creation time. Check it again on entry and reload. Preserve the saved player seat when viewing another board. Existing code-only invitations still work. Use the [access guide](HGR_PLAYER_ACCESS.md) for owner switches. Signed-in access restrictions apply alongside existing eligibility checks.
+
+## 12 December 2026 · Owner-managed player access
+
+Use the [player access guide](HGR_PLAYER_ACCESS.md) for invitation settings, player changes, presets and limits. Keep the existing player role. Owner-selected restrictions remove features from a signed-in player without expanding eligibility, changing scoring or cancelling ongoing games. Missing limits retain existing access. Apply server checks at each new action and refresh the player's display through the existing account heartbeat. Guest play remains independent.
+
+## 12 December 2026 · Tournament Mode interface review
+
+Keep Guild lineup and room drafts local to a single fixture and stage. A rejected submission retains that draft. The live room must match the bound game, code and creation time. Offer Return to assigned seats and Watch to eligible spectators only. Recheck membership before loading Guild details. Solo remains available independently. Arrow keys, Home and End move between the format buttons.
+
 ## 4.9.2 · Replay and report update · 12 December 2026
 
 The owner authorised publication of the [4.9.2 source](HGR_RELEASE_4.9.2.md) through [review #301](https://github.com/elijahama/halieus-game-room/pull/301) after validation. Use the generated release identity on main for Control discovery. Installation, live data backups and device acceptance remain separate. Keep the existing launcher family, Beta scoring restrictions, independent Solo and Guild records and Couch pilot gates.

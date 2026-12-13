@@ -55,7 +55,7 @@ import { normaliseHgrPublicOrigin } from "./platform/publicOrigin.js";
 import { RELEASE_FINGERPRINT } from "../../shared/release.js";
 import type { HalieusMaintenanceNotice } from "../../shared/platform/maintenance.js";
 import { registerRoomChatHandlers } from "./platform/roomChat.js";
-import { configureAccountAdminRuntimeControls, getAccountSummaryById, resolveUniqueAccountIdByDisplayName, getAuthenticatedAccount, hasAdminSession, loadAccountStore, registerAccountRoutes } from "./platform/accounts.js";
+import { registerPlayerAccess, configureAccountAdminRuntimeControls, getAccountSummaryById, resolveUniqueAccountIdByDisplayName, getAuthenticatedAccount, hasAdminSession, loadAccountStore, registerAccountRoutes } from "./platform/accounts.js";
 import { loadGuildStore, registerGuildRoutes } from "./platform/guilds.js";
 import { configureSoloRoomResetCloser, loadSoloTournamentRegistration, reconcileSoloTournamentResets, registerSoloTournamentRegistrationRoutes } from "./platform/soloTournamentRegistration.js";
 import { loadFeedbackStore, registerFeedbackRoutes } from "./platform/feedback.js";
@@ -645,6 +645,7 @@ io.on(
     if (!getPublicAccessState().closed || isOwnerControlSocket(socket)) return next();
     next(new Error("Public game creation is paused for maintenance."));
   });
+  registerPlayerAccess(socket);
   let progressionBeta = socket.handshake.auth?.betaMode === true;
   socket.data.betaMode = progressionBeta;
   const clearProgressionIdentity = registerProgressionIdentity(socket.id, () => { const account = getAuthenticatedAccount(socket.request as Request); return account ? { accountId: account.id, beta: progressionBeta } : null; });
