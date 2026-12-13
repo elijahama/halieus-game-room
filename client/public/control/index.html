@@ -263,8 +263,9 @@
           <span class="control-operation-scope">Website release</span>
         </header>
         <div class="operation-grid operation-grid--software">
-          <button data-operation="update" data-update-state="idle" disabled><span class="operation-action-icon" aria-hidden="true"></span><strong>Update HGR</strong><em class="operation-effect">Run the approved updater, then verify the release.</em><small>Progress appears globally</small></button>
+          <button data-operation="update" data-update-state="idle" aria-describedby="controlUpdateBlocker" disabled><span class="operation-action-icon" aria-hidden="true"></span><strong>Update HGR</strong><em class="operation-effect">Run the approved updater, then verify the release.</em><small>Progress appears globally</small></button>
         </div>
+        <p id="controlUpdateBlocker" class="control-operation-intro" role="status" hidden></p>
         <section class="panel-card hgr-control-update-alerts" aria-label="Update notifications">
         <div>
           <p class="eyebrow">BACKGROUND UPDATES</p>

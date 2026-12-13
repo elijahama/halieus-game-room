@@ -1,5 +1,17 @@
 # HGR recovery and acceptance register
 
+## 13 December 2026 · Update stopped at 88%
+
+The [4.9.3 publication](https://github.com/elijahama/halieus-game-room/commit/564e56c53af47c79522b00d751d99b3039787fac) built successfully. The installer stopped before the maintenance announcement. A subsequent health read showed 4.9.2 online with one Mega Board room. The original stop did not record individual counters, so the player state at that instant is unknown. Keep installation and the following changes separate from source publication.
+
+| Check | Evidence | Outcome |
+| --- | --- | --- |
+| Cloud update | `test:tournaments:e2e` with a temporary owner, device and real sockets | A new room invalidates an outstanding confirmation. Disconnecting both players still protects the seat. Reconnecting and leaving restores eligibility. The old confirmation cannot be reused. |
+| Mobile | `test:browser:control:window-operations` at 390 px | Update shows the reason, leaves window controls available and keeps the previous 88% entry. Recovery queues nothing. |
+| Installer | `tests/regression-release-idle.mjs` | Both gates reject invalid data and occupied rooms. Schema 1 requires all 13 counters. Older servers retain the legacy check on every reported counter. Only fixed game labels and counts reach the diagnostic. |
+| Review build | Typecheck, production build, browser release identity, package-only Oracle extraction | The browser, server and extracted 687-file manifest agree on `hgr-4.9.3-1a150c8215104470`. The first package run passed extraction and stopped during cleanup because the test used two temp roots. The run with one shared temp root passed. |
+| Production | Owner installation outstanding | Check the live identity after an authorised update. Preserve saved rooms and wait for normal release of seats. |
+
 ## 12 December 2026 · 4.9.3 release candidate
 
 The [4.9.3 review](https://github.com/elijahama/halieus-game-room/pull/302) records the versioned SHA, generated identity and two-platform run. [Release notes](HGR_RELEASE_4.9.3.md) and [installation checks](HGR_RELEASE_REVIEWS.md) separate review from publication and activation. This entry updates the earlier #199 evidence.

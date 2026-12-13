@@ -1,3 +1,4 @@
+import { deploymentBlocker, unverifiedRooms } from "../../shared/platform/deployment-rooms.mjs";
 import { archiveCompletedMegaGame } from "./games/mega-board/utils/mega-history.js";
 import { registerGameHistoryRoutes } from "./platform/game-history.js";
 import { registerRankedMatchHistoryRoutes } from "./platform/ranked-match-history.js";
@@ -68,6 +69,7 @@ import { registerSpeedDieHandlers } from "./games/mega-board/handlers/speedDieHa
 import { registerSessionHandlers } from "./games/mega-board/handlers/sessionHandlers.js";
 import { registerTradeHandlers } from "./games/mega-board/handlers/tradeHandlers.js";
 import { registerTurnHandlers } from "./games/mega-board/handlers/turnHandlers.js";
+import type { GameRoom } from "./games/mega-board/types/game.js";
 import { rooms } from "./games/mega-board/state/rooms.js";
 import { endRoom } from "./games/mega-board/utils/room-lifecycle.js";
 import { listSpectators, removeSpectator } from "./games/mega-board/state/spectators.js";
@@ -184,6 +186,27 @@ if (soloTournamentEnabled) {
 registerPushRoutes(app, getAuthenticatedAccount);
 registerFeedbackRoutes(app, getAuthenticatedAccount, hasAdminSession);
 
+// A disconnected host can still return. The deployment guard must include
+// retained Mega Board rooms even when the Live list has no connected players.
+function deploymentRoomCounts() {
+  return {
+    roomCountSchema: 1,
+    activeRooms: rooms.size,
+    activePokerRooms: getPokerRoomCount(),
+    activeBlackjackRooms: getBlackjackRoomCount(),
+    activeWhotRooms: getWhotRoomCount(),
+    activeClassicRooms: getClassicRoomCount(),
+    activeLudoRooms: getLudoRoomCount(),
+    activeConnectFourRooms: getConnectFourRoomCount(),
+    activeHiddenDictatorRooms: getHiddenDictatorRoomCount(),
+    activeWordArenaRooms: getWordArenaRoomCount(),
+    activeAyoRooms: getAyoRoomCount(),
+    activeSparRooms: getSparRoomCount(),
+    activeWordBoardRooms: getWordBoardRoomCount(),
+    activeTicTacToeCouchRooms: getTicTacToeCouchRoomCount(),
+  };
+}
+
 app.get(
   "/health",
   (
@@ -198,16 +221,8 @@ app.get(
     version: APP_VERSION,
     releaseFingerprint: RELEASE_FINGERPRINT,
     status: "online",
-    activeRooms: rooms.size,
-    activePokerRooms: getPokerRoomCount(),
-    activeBlackjackRooms: getBlackjackRoomCount(),
-    activeWhotRooms: getWhotRoomCount(),
-    activeClassicRooms: getClassicRoomCount(),
+    ...deploymentRoomCounts(),
     retiredModules: [],
-    activeLudoRooms: getLudoRoomCount(),
-    activeConnectFourRooms: getConnectFourRoomCount(),
-    activeHiddenDictatorRooms: getHiddenDictatorRoomCount(),
-    activeWordArenaRooms: getWordArenaRoomCount(),
     connectedClients: io.engine.clientsCount,
     uptimeSeconds: Math.floor(
       process.uptime(),
@@ -501,8 +516,10 @@ app.post("/internal/maintenance", (request: Request, response: Response) => {
 });
 
 const getMegaBoardLiveRoomCount = () => [...rooms.values()].filter((room) => room.gameState?.phase !== "finished" && room.players.some((player) => !player.isAi && player.isConnected && !player.hasLeft)).length;
+const isVisibleMegaBoardRoom = (room: GameRoom) =>
+  room.gameState?.phase !== "finished" && (room.players.some((player) => !player.isAi && player.isConnected && !player.hasLeft) || listSpectators(room.code).length > 0);
 const getMegaBoardLiveRoomSummaries = () => [...rooms.values()]
-  .filter((room) => room.gameState?.phase !== "finished" && (room.players.some((player) => !player.isAi && player.isConnected && !player.hasLeft) || listSpectators(room.code).length > 0))
+  .filter(isVisibleMegaBoardRoom)
   .map((room) => ({
     game: "mega-board" as const,
     gameTitle: "Mega Board",
@@ -608,6 +625,19 @@ const hasReservedGame = (accountId: string, exceptCouchCode?: string): boolean =
 const registerCouchSocket = createCouchSocketRegistration(io, accountId => hasReservedGame(accountId));
 configureAccountAdminRuntimeControls({
   getRoomCount: authoritativeRoomCount,
+  getUpdateBlocker: () => {
+    const blocker = deploymentBlocker({ status: "online", ...deploymentRoomCounts() });
+    if (!blocker || blocker === unverifiedRooms) return blocker;
+    const guidance = ["Check Live and let play finish."];
+    const boards = [...rooms.values()];
+    if (boards.some(room => room.gameState?.phase !== "finished" && !isVisibleMegaBoardRoom(room))) {
+      guidance.push("A Mega Board room has no connected players or spectators. Players can check Continue game.");
+    }
+    if (boards.some(room => room.gameState?.phase === "finished")) {
+      guidance.push("A Mega Board result is still open. The host can leave the results screen.");
+    }
+    return [blocker, ...guidance].join(" ");
+  },
   getTicTacToeControlRooms:()=>getTicTacToeCouchBulkRoomState().rooms,
   getBulkRoomState: publicBulkRoomState,
   getLiveRooms: getAllLiveRoomSummaries,

@@ -14,7 +14,7 @@ import {
   type HalieusCloudControlRequest,
 } from "../../../shared/platform/control-cloud.js";
 import type { Request as ExpressRequest } from "express";
-import { getAuthenticatedAccount, getAccountSummaryById } from "./accounts.js";
+import { getAuthenticatedAccount, getAccountSummaryById, getUpdateBlocker } from "./accounts.js";
 import { sendHgrPush } from "./pushNotifications.js";
 import { expireUnreportedUpdates } from "./control-operation-recovery.js";
 import { getHalieusDataRoot } from "./dataPaths.js";
@@ -522,6 +522,7 @@ async function handleStatus(request: IncomingMessage, response: ServerResponse):
     ok: true,
     protocol: HGR_CONTROL_CLOUD_PROTOCOL,
     actorRole: actor.role,
+    updateBlocker: getUpdateBlocker(),
     devices: store.devices.map((device) => ({
       deviceId: device.deviceId,
       machineName: device.machineName,
@@ -597,6 +598,8 @@ async function handleConfirmUpdate(request: IncomingMessage, response: ServerRes
   const deviceId = boundedText(body.deviceId, 96);
   const ready = await ensureUpdateReady(deviceId);
   if (!ready.ok) { sendJson(response, ready.status, { ok: false, reason: ready.reason }); return; }
+  const blocker = getUpdateBlocker();
+  if (blocker) { sendJson(response, 409, { ok: false, reason: blocker }); return; }
   const confirmationId = randomBytes(24).toString("base64url");
   confirmations.set(hashSecret(confirmationId), {
     actorId: actor.id,
@@ -635,6 +638,10 @@ async function handleQueueUpdate(request: IncomingMessage, response: ServerRespo
   if (!ready.ok) { sendJson(response, ready.status, { ok: false, reason: ready.reason }); return; }
 
   const operation = await mutateStore((store) => {
+    // A room can open while the owner is confirming or while another request is saving.
+    const blocker = getUpdateBlocker();
+    if (blocker) return { blocked: blocker };
+    if (latestLiveRequest(store)) return { blocked: "Another Control operation is already running." };
     const now = new Date().toISOString();
     const entry: StoredRequest = {
       requestId: randomUUID(),
@@ -652,7 +659,8 @@ async function handleQueueUpdate(request: IncomingMessage, response: ServerRespo
     };
     store.requests.unshift(entry);
     return entry;
-  });
+  }, result => !("blocked" in result));
+  if ("blocked" in operation) { sendJson(response, 409, { ok: false, reason: operation.blocked }); return; }
   sendJson(response, 202, { ok: true, operation: publicOperation(operation) });
 }
 
