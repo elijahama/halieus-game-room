@@ -22,7 +22,7 @@ async function start(flag){
   ROOM_SAVE_PATH:join(data,"rooms.json"),HALIEUS_OWNER_BOOTSTRAP_FILE:codeFile};
  delete env.HGR_SOLO_TOURNAMENT_ALPHA;
  if(flag!==undefined)env.HGR_SOLO_TOURNAMENT_ALPHA=flag;
- server=spawn(process.execPath,["--import","tsx","src/index.ts"],{
+ server=spawn(process.execPath,["--import","tsx","--import","./src/platform/control-cloud-server-preload.ts","src/index.ts"],{
   cwd:new URL("../server/",import.meta.url),env,windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]});
  log="";server.stdout.on("data",b=>log+=b);server.stderr.on("data",b=>log+=b);
  for(let i=0;i<100;i++){
@@ -66,9 +66,49 @@ async function ack(socket,name,payload){
 async function room(home,away){
  const code="E2E"+String(++roomSequence).padStart(5,"0");
  const a=await connect(home),b=await connect(away);
- await ack(a,"game:create",{code,playerName:home.name,ranked:false});
+ const created=await ack(a,"game:create",{code,playerName:home.name,ranked:false});
  const joined=await ack(b,"game:join",{code,playerName:away.name});
- return {code,a,b,home,away,awayToken:joined.reconnectToken};
+ return {code,a,b,home,away,homeToken:created.reconnectToken,awayToken:joined.reconnectToken};
+}
+// Issue a real confirmation, then open a room before dispatch. The fixture has
+// no poller or updater. Its isolated queue is removed with the temporary data.
+async function verifyControlGuard(home,away){
+ const deviceId="isolated-control-device";
+ const status=async()=>(await api("/control/cloud/status",owner)).json;
+ const action="/control/cloud/actions/update";
+ assert.equal((await api("/control/cloud/status",home)).status,403);
+ await post("/control/cloud/agent/heartbeat",null,{deviceId,protocol:"hgr-control-cloud-v1",
+   secret:crypto.randomUUID(),localControlOnline:true});
+ await post("/control/cloud/devices/"+deviceId+"/approve",owner);
+ assert.equal((await status()).updateBlocker,null);
+ const {confirmationId}=await post(action+"/confirm",owner,{deviceId});
+ const board=await room(home,away);
+ const health=(await api("/health")).json;
+ assert.equal(health.roomCountSchema,1);
+ assert.equal(health.activeRooms,1);
+ const blocker=(await status()).updateBlocker;
+ assert.match(blocker,/Mega Board \(1\)/);
+ assert.ok(!blocker.includes(board.code)&&!blocker.includes(home.name));
+ for(const response of [await api(action,owner,{deviceId,confirmationId}),await api(action+"/confirm",owner,{deviceId})]){
+   assert.equal(response.status,409);
+   assert.equal(response.json.reason,blocker);
+ }
+ assert.deepEqual((await status()).operations,[]);
+ assert.equal((await post("/control/cloud/actions/start/confirm",owner,{deviceId})).action,"start");
+ board.a.disconnect();board.b.disconnect();
+ await until(status,value=>value.updateBlocker?.includes("Continue game"),"Retained room guidance");
+ assert.equal((await api("/health")).json.activeRooms,1,"Retained host seat stays protected");
+ assert.equal((await api(action+"/confirm",owner,{deviceId})).status,409);
+ const host=await connect(home);
+ await ack(host,"game:reconnect",{code:board.code,reconnectToken:board.homeToken,playerName:home.name});
+ await ack(host,"game:leave",{code:board.code});
+ host.disconnect();
+ assert.equal((await status()).updateBlocker,null);
+ assert.equal((await api(action,owner,{deviceId,confirmationId})).status,409,"Blocked confirmation cannot be replayed");
+ const fresh=await post(action+"/confirm",owner,{deviceId});
+ assert.equal((await api(action,owner,{deviceId,confirmationId:fresh.confirmationId})).status,202);
+ assert.equal((await status()).operations.length,1);
+ console.log("PASS Control checks rooms before confirmation and dispatch, and requires fresh consent after play");
 }
 let owner,viewer;
 const watchLimits=["host","join","couch","roomChat","guildChat","friends","invites","guilds","tournaments","history","feedback"];
@@ -200,6 +240,7 @@ try{
   people.push({id:created.json.account.id,name:created.json.account.displayName,cookie:created.cookie});
  }
  assert.equal((await api("/tournaments/capabilities",people[0])).json.solo,true,"4.8 default enables Solo for ordinary accounts");
+ await verifyControlGuard(people[0],people[1]);
  const byId=new Map(people.map(p=>[p.id,p]));
  const savedSolo=[];
  for(const format of ["four-player-single-elimination","four-player-double-elimination"]){
@@ -229,6 +270,7 @@ try{
    t=await until(get,x=>x.matches.find(y=>y.id===m.id).status==="completed","Solo receipt");
    assert.equal(t.matches.find(x=>x.id===m.id).winnerAccountId,homeWins?m.homeAccountId:m.awayAccountId);
    await recoverFinishedWinner(board);
+   if(matches===0) assert.match((await api("/control/cloud/status",owner)).json.updateBlocker,/results screen/);
    const receipt=t.matches.find(x=>x.id===m.id);
    await verifyReplay(board,{tournamentId:t.id,fixtureId:m.id,boardMatchId:receipt.boardMatchId},owner);
    await close(board);matches++;

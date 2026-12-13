@@ -1,10 +1,10 @@
 {
   "product": "Halieus Game Room",
   "version": "4.9.3",
-  "fingerprint": "hgr-4.9.3-94b2a4af99ef0321",
+  "fingerprint": "hgr-4.9.3-1a150c8215104470",
   "algorithm": "sha256",
-  "sourceHash": "94b2a4af99ef0321a573dfd9d2926fd6180e94f9078345beb603b6800098c15c",
-  "integrityFileCount": 686,
+  "sourceHash": "1a150c82151044706b661b2e3fca5013b0bc7c3c29af52ec694fd6058122f80c",
+  "integrityFileCount": 687,
   "integrityFiles": [
     ".github/workflows/pull-request-validation.yml",
     ".github/workflows/release-identity.yml",
@@ -587,6 +587,7 @@
     "shared/platform/control-task-telemetry.ts",
     "shared/platform/control-update-progress.ts",
     "shared/platform/control.ts",
+    "shared/platform/deployment-rooms.mjs",
     "shared/platform/feedback.ts",
     "shared/platform/fourEntrantBracket.ts",
     "shared/platform/game-activity.ts",

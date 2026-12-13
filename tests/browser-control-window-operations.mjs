@@ -16,6 +16,8 @@ assert.match(html,/This never closes the public website\.|public Oracle website 
 assert.match(closeCmd,/msedge\.exe/,"Close currently targets the local dedicated Edge app");
 assert.doesNotMatch(closeCmd,/ssh|systemctl|oracle|cloudflare/i,"Close is not an Oracle shutdown");
 
+const updateSection=html.slice(html.indexOf('<section id="operationPanelUpdate"'),html.indexOf('<section id="operationPanelLaptop"'));
+assert.ok(updateSection.includes('id="controlUpdateBlocker"'));
 const skeleton=`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/control/control.css"></head>
 <body><div class="infrastructure-list"><div></div><div><small id="ownerPcDetail"></small><b></b></div></div>
@@ -24,11 +26,11 @@ const skeleton=`<!doctype html><html><head><meta name="viewport" content="width=
  <button data-operation="restart"><span>↻</span><strong>Restart HGR Window</strong><small></small></button>
  <button data-operation="start"><span>▶</span><strong>Open HGR Window</strong><small></small></button>
  <button data-operation="close"><span>■</span><strong>Close HGR Window</strong><small></small></button>
- <button data-operation="update" data-update-state="idle"><span class="operation-action-icon"></span><strong>Update HGR</strong><small></small></button>
-</div><div id="operationDetails"><button id="operationDismiss"></button></div><div id="auditList"></div>
+</div>
+${updateSection.replace(' hidden>', '>')}<div id="operationDetails"><button id="operationDismiss"></button></div><div id="auditList"></div>
 <script src="/control/cloud-update.js"></script></body></html>`;
 
-let op=null, fallbackReads=0, legacy=false;
+let op=null, fallbackReads=0, legacy=false, updateBlocker=null, actions=0;
 const stale=()=>({...op,action:"update",taskTelemetry:undefined});
 const server=createServer((req,res)=>{
   const send=(body,contentType="application/json")=>{
@@ -38,7 +40,8 @@ const server=createServer((req,res)=>{
   if(req.url==="/control/"){send(skeleton,"text/html; charset=utf-8");return;}
   if(req.url==="/control/control.css"){send(css,"text/css");return;}
   if(req.url==="/control/cloud-update.js"){send(script,"text/javascript");return;}
-  if(req.url==="/control/cloud/status"){send({actorRole:"owner",devices:[{deviceId:"approved",approval:"approved",online:true,localControlOnline:true,machineName:"Lagz"}],...(legacy ? {} : {operations:[op],activeOperation:op.state==="running" ? op : null})});return;}
+  if(req.url.startsWith("/control/cloud/actions/"))actions++;
+  if(req.url==="/control/cloud/status"){send({actorRole:"owner",devices:[{deviceId:"approved",approval:"approved",online:true,localControlOnline:true,machineName:"Lagz"}],...(legacy ? {} : {updateBlocker,operations:[op],activeOperation:op.state==="running" ? op : null})});return;}
   if(req.url==="/control/operation-status"){fallbackReads++;send({operation:legacy ? op : stale()});return;}
   if(req.url==="/control/operation-history"){fallbackReads++;send({operations:[legacy ? op : stale()]});return;}
   res.writeHead(404);res.end("Not found");
@@ -89,6 +92,27 @@ try {
     }
     await page.close();
   }
+  updateBlocker="Registered rooms include Mega Board (1). Check Live and let play finish.";
+  op={id:"past",action:"update",state:"failed",phase:"Update failed",progress:88,startedAt:new Date().toISOString()};
+  const mobile=await browser.newPage({viewport:{width:390,height:844}});
+  await mobile.goto(`http://127.0.0.1:${port}/control/`);
+  const tile=mobile.locator('[data-operation="update"]');
+  const notice=mobile.locator('#operationPanelUpdate #controlUpdateBlocker');
+  await notice.waitFor({state:"visible",timeout:9000});
+  assert.equal(await notice.textContent(),updateBlocker);
+  assert.match(await tile.innerText(),/Update blocked/);
+  assert.equal(await tile.isDisabled(),true);
+  assert.equal(await tile.getAttribute("data-update-state"),"idle");
+  assert.equal(await mobile.locator('[data-operation="start"]').isEnabled(),true);
+  assert.equal(await notice.evaluate(el=>el.getBoundingClientRect().right<=innerWidth && el.scrollWidth<=el.clientWidth),true);
+  assert.match(await mobile.locator("#controlOperationAuditList").innerText(),/88%/);
+  updateBlocker=null;
+  await mobile.evaluate(()=>window.dispatchEvent(new Event("online")));
+  await mobile.waitForFunction(()=>!document.querySelector('[data-operation="update"]').disabled);
+  assert.match(await tile.innerText(),/Ready/);
+  assert.equal(await notice.isHidden(),true);
+  assert.equal(actions,0,"A clear room check must never schedule an update automatically");
+  await mobile.close();
   legacy=true;
   op={id:"old-client",action:"restart",state:"running",phase:"Older service",startedAt:new Date().toISOString()};
   const page=await browser.newPage();

@@ -217,8 +217,13 @@ verify_live_rooms_idle() {
     echo "[STOPPED] Oracle /health is unreachable at 127.0.0.1:3000 before $gate. Live room occupancy cannot be verified; production was not changed." >&2
     return 1
   fi
-  if ! printf '%s' "$health_json" | node "$CANDIDATE_DIR/scripts/assert-release-idle.mjs"; then
-    echo "[STOPPED] Oracle /health did not confirm an idle Game Room before $gate. Active or unverifiable rooms prevent deployment." >&2
+  local check
+  if ! check="$(printf '%s' "$health_json" | node "$CANDIDATE_DIR/scripts/assert-release-idle.mjs" "$gate" 2>&1)"; then
+    if [[ "$check" == "[STOPPED] Oracle room check failed"* ]]; then
+      printf '%s\n' "$check" >&2
+    else
+      echo "[STOPPED] Oracle room check unavailable before $gate. Production remains running." >&2
+    fi
     return 1
   fi
 }

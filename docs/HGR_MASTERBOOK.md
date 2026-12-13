@@ -1,5 +1,11 @@
 # Halieus Game Room Masterbook
 
+## 13 December 2026 · Control update readiness
+
+Control checks deployment room counts before confirming and queuing a website update. The Update tab gives the game and room count to owners and admins. A clear check only enables a fresh request. Opening, restarting or closing the local window remains separate.
+
+The Live list shows unfinished Mega Board rooms with connected people. The release check protects every registered board, including a disconnected host’s seat and an open results screen. If the list is empty, the players can check **Continue game** or the host can leave completed results. Do not clear room data or bulk-close games to enable an update. Oracle still checks locally before announcing maintenance and immediately before activation. See the [recovery register](HGR_RECOVERY_REGISTER.md) for the implementation and installation evidence.
+
 ## 4.9.3 · Tournament interface and player access
 
 The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) uses the server’s completed bracket rows in seed order. A Guild fixture contributes one win and one loss only after the result settles. Ignore ties awaiting a decider, unused resets and duplicate match IDs. Elimination takes one loss in single elimination and two in double. The server alone names the champion. These records never write points to a rating system.
