@@ -1,5 +1,7 @@
 # Halieus Game Room Masterbook
 
+Part 46.31: development access recovered; isolated defensive candidate committed locally, 16/16 new application-proxy checks passed and three existing integration suites passed before and after the candidate. Server typecheck, shell syntax and dependency audit passed. Public HGR and Logic & Philosophy checks successful; no purchase, production changes, public candidate push or merge. Full release/OCI/Cloudflare acceptance remains pending. See [network register](HGR_NETWORK_INFRASTRUCTURE.md) and [manual](HGR_NETWORKING_MANUAL.md) revision 0.3.
+
 Part 46.30: 24/24 byte-matched HGR source-component checks and 5/5 inert local proxy-peer checks passed (expected trust-boundary weakness reproduced in fixture only). Full application/Socket.IO tests blocked by checkout/dependencies; Lagz offline, OCI private access pending. Both legacy public services reachable on read-only recheck; existing 4.9.3 fingerprint retained. Manual revision 0.2 and evidence recorded in [network register](HGR_NETWORK_INFRASTRUCTURE.md). No purchase, production modification or release merge.
 
 Part 46.29: isolated network fixture labs passed 14/14 policy and 18/18 local Nginx/TLS/WebSocket checks. Real HGR/Socket.IO and OCI/Cloudflare acceptance remain pending; no production changes. Review proxy/authentication boundaries and keep legacy services isolated. See [network register](HGR_NETWORK_INFRASTRUCTURE.md) and new [living networking manual](HGR_NETWORKING_MANUAL.md). Lagz offline; draft release-integrity gate remains mandatory.
