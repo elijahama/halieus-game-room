@@ -32,3 +32,22 @@ Current CV wording: "Leading a staged network infrastructure redesign for a real
 - Actual production version, baseline measurements, migration window, acceptance and CV file update.
 
 No live infrastructure, production data, branding or release version is changed by this documentation.
+
+## Part 46.18 — discovery evidence, 15 December 2026
+
+**Domain gate: blocked.** The preferred hostname remains play.halieus.net, not a live canonical address. Public evidence associates halieus.net with an existing US investment adviser: https://riafirst.com/rias/halieus-investment-advisors-284482/ (profile lists May 2026 filing). Direct Verisign RDAP and public DNS resolver requests were inaccessible through the research interface; exact registry status, ownership and transfer willingness are unverified. Treat the name as occupied unless authoritative evidence proves otherwise. No purchase or contact authorised. Alternative names must be verified and owner-approved.
+
+Standard .net annual register/renew prices checked today: Cloudflare USD 11.86/11.86 (https://pricing.registrar.cloudflare.com/); Porkbun USD 12.52/12.52 (https://tldbench.com/registrar/porkbun, dated 14 Dec). Not a quote for this occupied domain. Indicative GBP 10–15 annual allowance for an available standard name, subject to exchange/tax/checkout; existing Oracle costs excluded. Cloudflare Free is proposed, not purchased: https://developers.cloudflare.com/waf/get-started/ and https://developers.cloudflare.com/network/websockets/.
+
+**Repository audit** — main baseline 4.9.3, source only:
+- server/src/platform/publicOrigin.ts explicitly retires both HTTP and HTTPS play.halieus.net; tests/runtime-public-origin-canonical.mjs enforces mapping to the existing public origin, checks Windows and Oracle environment defaults and Nginx configuration. Keep all guards until verified domain control. Use a gated canonical-origin transition and update regression expectations in an isolated candidate.
+- server/src/index.ts normalises PUBLIC_APP_URL and allowed origins, configures Express trust proxy as one hop and Socket.IO CORS. Review trust boundary, forwarded scheme and client address, rate limiting, cookie/CSRF/CORS and socket origin checks before inserting a proxy. Do not blindly widen trust or permit arbitrary origins.
+- deploy/oracle/nginx-halieus.remotewire.net.conf defines HTTP-to-HTTPS, TLS reverse proxy, WebSocket upgrades and timeout. Actual running configuration is unverified. Canonical provisioning uses Nginx/Certbot; routine installer must not rewrite networking.
+- docs/DEPLOYMENT.md requires exact local health version/fingerprint, separate durable data, guarded rollback and backup. docs/HGR_CONTROL_TAILSCALE_RETIREMENT.md confirms existing outbound Control bridge and loopback-only agent; preserve authentication and independent recovery.
+- Live health and public DNS requests could not be retrieved through research interface. No authenticated Oracle inspection or performance measurement performed. Live firewall, TLS expiry, DNS provider/control, running version and network baseline remain open.
+
+**Legacy transition proposal:** If legacy TLS and origin routing are under owner control, retain existing Nginx host and use allowlisted browser navigation redirects only after new host acceptance. Preserve safe path/query for deep links; no session tokens in URLs. Keep old API, sockets, push, Control and PWA routes compatible until old clients are retired. Use temporary 302 for browser GET navigation first; permanent 301 after acceptance and rollback decision. If legacy DNS can be proxied under authorised Cloudflare zone control, edge redirects are an alternative (https://developers.cloudflare.com/rules/url-forwarding/); otherwise use existing origin or request provider support. Do not attempt to transfer the parent remotewire.net zone. Cross-origin sign-in/PWA/push re-enrolment must be tested.
+
+**CV evidence:** domain research, cost comparison, source dependency audit and migration risk identification completed; live audit and implementation not completed. Portfolio wording must describe discovery/planning rather than successful deployment. Record this documentation PR as evidence, with sensitive configuration redacted from public case study. No CV file edited.
+
+Next gate: choose an available owner-approved hostname or obtain legitimate permission for preferred domain, then complete read-only Oracle/DNS verification and establish isolated baseline before any cutover.
