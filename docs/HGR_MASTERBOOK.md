@@ -8,6 +8,8 @@ Part 46.18 discovery found credible existing third-party use of halieus.net; aut
 
 Part 46.19: Verisign confirms existing .net and .com registrations; owner states both are theirs, so verify registrar/DNS access before considering alternatives or changing any DNS. Dynu parent nameservers and legacy DNS TTL 120 seconds confirmed. Public health verifies live 4.9.3 fingerprint matching publication. Internal Oracle access and performance baseline remain open. Owner requests parallel networking tuition and recorded assessment answers, with separate future study project alongside Logic & Philosophy. Lesson 01: 3/3 correct; reasoning not separately assessed. The network register records evidence and learning requirements.
 
+Part 46.20: historical Cloudflare setup was incomplete; Dynu sign-in evidence recovered, but no registrar purchase proof. Public DNS confirms existing .net and .com non-Cloudflare delegation, play.halieus.net NXDOMAIN and existing MX dependencies. Account authority and internal Oracle inspection remain blocked pending sign-in. Studium approved as separate academic project; HGR supplies practical evidence. No purchase, DNS change or live infrastructure modification.
+
 ## 4.9.3 · Tournament interface and player access
 
 The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) uses the server’s completed bracket rows in seed order. A Guild fixture contributes one win and one loss only after the result settles. Ignore ties awaiting a decider, unused resets and duplicate match IDs. Elimination takes one loss in single elimination and two in double. The server alone names the champion. These records never write points to a rating system.
