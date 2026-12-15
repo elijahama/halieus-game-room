@@ -54,7 +54,7 @@ flowchart LR
   D --> E[Separately approved cutover]
 ```
 Use synthetic data and disposable accounts. Verify HTTP, TLS, real Socket.IO polling/upgrades and reconnect, account/permission enforcement, negative origin and private route tests, PWA/push and Control, before/after measurements. Temporary navigation redirects only after acceptance; retain legacy APIs and deep links, do not send credentials in URLs. Rollback restores prior DNS/proxy/tunnel/firewall/unit config and verifies both legacy services and exact release identity. DNS caches may delay restoration.
-Part 46.29: local synthetic HTTP policy model ran 14/14 tests; not actual HGR, Nginx, TLS, WebSocket or Cloudflare acceptance. No live modification or purchase. Lagz offline.
+Part 46.29: local synthetic HTTP policy model ran 14/14 tests. A second lab ran 18/18 checks with real isolated Nginx, trusted local TLS, WebSocket echo and two synthetic upstreams, including forwarded-header sanitisation and route rollback. Neither lab tests the actual HGR application, Socket.IO or Cloudflare. No live modification or purchase. Lagz offline.
 
 ## 6. Revision
 1. What does a registrar do that a DNS provider does not?
