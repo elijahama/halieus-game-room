@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.5 · 15 December 2026 · Parts 46.15–46.33
+Revision 0.6 · 15 December 2026 · Parts 46.15–46.34
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -117,3 +117,17 @@ flowchart LR
 Part 46.33: actual Nginx on Windows passed real HGR TLS multiplayer integration, transport upgrade and recovery plus 5/5 access-boundary checks. Linux Nginx with synthetic independent upstreams passed 12/12 configuration rollback assertions; isolated Bash deployment guard passed 9/9 cases using mocked external actions. The full Linux HGR installer was not run. Platform and fixture results are not production acceptance. Oracle SSH authentication remains denied; both legacy public routes returned HTTP 200. No purchase or production change.
 
 Review: Why is a syntax check insufficient to prove working routing? Why verify both services after a shared-proxy reload? What distinguishes an installer guard fixture from a complete installer rehearsal?
+
+## 11. Host access, control plane and recovery (Part 46.34)
+SSH authorises access to a particular operating system, not necessarily access to the cloud provider's control plane. The host can show running services, local listening interfaces, disk/memory and certificate state; VCN routing, security lists and NSGs require separate authorised cloud inventory. A listening socket does not establish external reachability. Never infer a complete firewall policy from one tool's status.
+
+```mermaid
+flowchart TD
+  A[Cloud control plane: separate authorisation] --> B[VCN, subnet and network policy]
+  B --> C[Compute host: SSH authorisation]
+  C --> D[OS network and service configuration]
+  D --> E[Application and persistent data]
+```
+Part 46.34: authorised host inventory recovered and both legacy services verified by public HTTPS. Installed configuration identity must be reconciled before replacement. In the isolated Linux recovery lab, actual systemd-analyze checked an adapted inert unit; 20/20 file recovery assertions passed. File recovery does not prove a service manager restart or full deployment. Preserve actual previous bytes, metadata, data and health evidence; restore all relevant layers and verify independently. Candidate regression checks passed on Lagz; OCI control-plane inspection, complete Linux installation and production approval remain pending. No production changes or purchase.
+
+Review: Why does SSH access not imply cloud console authorisation? Why does a listening socket not prove public reachability? Why preserve the installed unit rather than rely on a repository template?
