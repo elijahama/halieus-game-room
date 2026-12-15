@@ -1,5 +1,7 @@
 # Halieus Game Room Masterbook
 
+Part 46.21: owner supplied Cloudflare dashboard screenshots showing a stale halieus.net view returning HTTP 404 and the selected account Domains overview showing no data. Consistent with prior incomplete onboarding and Cloudflare's documented automatic deletion of free zones pending over 28 days (https://developers.cloudflare.com/dns/zone-setups/troubleshooting/pending-nameservers/). Exact deletion cause not yet verified in Audit Logs; other accounts not ruled out. Registrar ownership and DNS authority remain unverified. Inspect registrar portfolio first; no re-add, purchase, transfer or nameserver change authorised. No production modification.
+
 ## 15 December 2026 · Part 46 network infrastructure reform
 
 The owner prioritised network reform over new features and requested `play.halieus.net` as the preferred public hostname, with `halieus.remotewire.net` retained for existing users. Domain availability and DNS authority are unverified. Preserve authoritative accounts and game data, test cross-origin session and PWA migration, and keep a rollback route. Maintain an evidence-based technical and CV/portfolio record. See the [network infrastructure reform register](HGR_NETWORK_INFRASTRUCTURE.md). Cloudflare architecture remains proposed; no production cutover, new domain purchase or release change is authorised.
