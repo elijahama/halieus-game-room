@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.4 · 15 December 2026 · Parts 46.15–46.32
+Revision 0.5 · 15 December 2026 · Parts 46.15–46.33
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -101,3 +101,19 @@ flowchart LR
 The actual HGR integration suite passed through an isolated HTTPS proxy, including untrusted-certificate rejection, real transport upgrade and multiplayer recovery. A separate lifecycle rehearsal passed 12/12 checks, including preserving a disposable owner session across candidate activation and baseline restoration. Linux preflight fixture passed 8/8 checks. These are local results, not full installer, network or Cloudflare acceptance. A rollback must separately account for application, configuration, network and durable data. Oracle SSH authentication was denied; both legacy public routes still returned HTTP 200. No production change or purchase.
 
 Review: Why is TLS termination different from end-to-end TLS? How does a transport upgrade differ from reconnecting to a game? Why does successful application rollback not prove network rollback?
+
+## 10. Configuration validation and deployment transition (Part 46.33)
+A configuration syntax check identifies invalid directives before a reload; it does not prove correct routing. A reload can activate new configuration while old workers drain. Preserve the exact previous configuration, verify health and each independent service after activation, and rehearse restoring the known-good configuration. Separate application, network, configuration and data rollback; test interrupted deployment without touching production.
+
+```mermaid
+flowchart LR
+  A[Known-good configuration] --> B[Validate candidate]
+  B -->|Valid| C[Isolated reload]
+  B -->|Invalid| A
+  C --> D[Verify both services]
+  D -->|Failure| E[Restore previous configuration]
+  E --> A
+```
+Part 46.33: actual Nginx on Windows passed real HGR TLS multiplayer integration, transport upgrade and recovery plus 5/5 access-boundary checks. Linux Nginx with synthetic independent upstreams passed 12/12 configuration rollback assertions; isolated Bash deployment guard passed 9/9 cases using mocked external actions. The full Linux HGR installer was not run. Platform and fixture results are not production acceptance. Oracle SSH authentication remains denied; both legacy public routes returned HTTP 200. No purchase or production change.
+
+Review: Why is a syntax check insufficient to prove working routing? Why verify both services after a shared-proxy reload? What distinguishes an installer guard fixture from a complete installer rehearsal?
