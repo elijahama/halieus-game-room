@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.2 · 15 December 2026 · Parts 46.15–46.30
+Revision 0.3 · 15 December 2026 · Parts 46.15–46.31
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -74,6 +74,18 @@ flowchart LR
   C[Client] --> P[Reverse proxy: public policy]
   P --> U[Upstream: immediate peer]
 ```
-24/24 exact source-component checks and 5/5 inert local Nginx fixture checks passed. The latter reproduced immediate-peer ambiguity and verified ingress isolation in the fixture. This is not full HGR, Socket.IO or live security acceptance. Complete checkout and dependencies unavailable, Lagz offline, actual OCI configuration unverified. Both legacy public websites reachable on read-only recheck. No production changes or purchase.
+24/24 exact source-component checks and 5/5 inert local Nginx fixture checks passed. The latter reproduced immediate-peer ambiguity and verified ingress isolation in the fixture. This is not full HGR, Socket.IO or live security acceptance. At Part 46.30 the complete checkout and dependencies were unavailable and Lagz was offline; Part 46.31 recovered development access. Actual OCI configuration remains unverified. Both legacy public websites reachable on read-only recheck. No production changes or purchase.
 
 Review: Why is loopback not proof of caller identity? How do component, fixture and end-to-end tests differ? Why independently protect private operations at multiple layers?
+
+## 8. Authentication at the boundary (Part 46.31)
+Authentication establishes caller identity; authorisation determines which operations are allowed. Sensitive deployment operations need independent access controls, even when reached over a local transport. Fail closed: absent, invalid or inaccessible credentials must deny privileged actions. Stage provisioning and rollback so legitimate administration remains available.
+
+```mermaid
+flowchart LR
+  C[Public client] --> P[Public ingress policy] --> A[Player-facing services]
+  D[Local deployer] --> B[Independent authentication] --> M[Approved operation]
+```
+Development access restored. Exact 4.9.3 baseline, three existing integration suites passed before and after local candidate, plus 16/16 new real HGR checks through loopback test proxy: account setup, cookie flags, Socket.IO polling and WebSocket, game creation and access protection. Simulated HTTPS metadata is not TLS validation. Typecheck, installer syntax and npm audit passed. Candidate local only; production, actual OCI and Cloudflare acceptance remain pending. No purchase or production change.
+
+Review: How does authentication differ from authorisation? What does fail closed mean? Why does a simulated proxy test not establish Cloudflare compatibility?
