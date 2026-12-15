@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.9 · 15 December 2026 · Parts 46.15–46.37
+Revision 0.10 · 15 December 2026 · Parts 46.15–46.38
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -176,3 +176,17 @@ flowchart TD
 Part 46.37: actual Bash installer gate and identity sections were byte-matched and reused in the isolated activation harness. 25/25 new and 38/38 retained tests passed, including eight snapshot and seven recovery abrupt child-process exit cases and metadata restoration. Service operations and health inputs remained fixtures. Complete installer, real systemd, Linux application deployment and power-loss behavior remain unverified. Both legacy routes HTTP 200; no production modification or purchase.
 
 Review: Why publish only complete snapshots? Why must recovery tolerate interruption? How does process termination differ from power loss?
+
+## 15. Installer rehearsal and acceptance (Part 46.38)
+An installer rehearsal exercises workflow and failure paths against controlled inputs. A release build and package check validate the artifact. Neither alone establishes real operating-system service acceptance.
+
+```mermaid
+flowchart TD
+ A[Private installer rehearsal] --> B[85 laboratory cases passed]
+ C[Actual candidate build and package] --> D[687 integrity inputs verified]
+ B --> E[Real Linux service and OCI acceptance pending]
+ D --> E
+```
+Part 46.38: 22/22 new and 63/63 retained routine-update fixture cases passed. The independent actual candidate package built and re-extracted successfully and verified all 687 integrity inputs. A refined private-path check found no prohibited runtime-record or credential paths; not a full secret audit. Linux service manager offline and cgroup mount read-only. Service operations and build commands were inert in the installer rehearsal, first-install/legacy import excluded. Real systemd acceptance, OCI inventory and production approval remain outstanding. Both legacy public routes returned HTTP 200; no production modification or purchase.
+
+Review: How does package integrity differ from service acceptance? Why rehearse failure paths before deployment? Why does a simulated restart not establish systemd compatibility?
