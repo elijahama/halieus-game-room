@@ -4,6 +4,8 @@
 
 The owner prioritised network reform over new features and requested `play.halieus.net` as the preferred public hostname, with `halieus.remotewire.net` retained for existing users. Domain availability and DNS authority are unverified. Preserve authoritative accounts and game data, test cross-origin session and PWA migration, and keep a rollback route. Maintain an evidence-based technical and CV/portfolio record. See the [network infrastructure reform register](HGR_NETWORK_INFRASTRUCTURE.md). Cloudflare architecture remains proposed; no production cutover, new domain purchase or release change is authorised.
 
+Part 46.18 discovery found credible existing third-party use of halieus.net; authoritative registry lookup remains unavailable. Treat domain acquisition as blocked. Source 4.9.3 explicitly retires play.halieus.net and normalises it to the existing origin. Preserve that safeguard until domain authority and staged compatibility are proven. See the register for pricing, source audit, legacy redirect proposal and CV evidence. Live Oracle/DNS inspection and network performance measurement remain open.
+
 ## 4.9.3 · Tournament interface and player access
 
 The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) uses the server’s completed bracket rows in seed order. A Guild fixture contributes one win and one loss only after the result settles. Ignore ties awaiting a decider, unused resets and duplicate match IDs. Elimination takes one loss in single elimination and two in double. The server alone names the champion. These records never write points to a rating system.
