@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.7 · 15 December 2026 · Parts 46.15–46.35
+Revision 0.8 · 15 December 2026 · Parts 46.15–46.36
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -146,3 +146,18 @@ flowchart LR
 Part 46.35: all 17 installed service-unit directives and normalised text matched the repository template. Both legacy routes remained reachable and production identity unchanged. A separate Linux transaction prototype passed 17/17 tests, including abrupt child-process exits, restoring baseline application directory, configuration bytes and modes, and preserving disposable data. Service commands and health were simulated. Full installer integration, actual service manager, ownership/ACLs, concurrency, interrupted atomic writes and power-loss behaviour remain unverified. No production changes or purchase.
 
 Review: Why can equivalent configuration files have different hashes? What should a journal record before activation? Why verify health before declaring recovery complete?
+
+## 13. Filesystem metadata and locking (Part 46.36)
+Recovery must restore not only file bytes but relevant owner, group, mode and extended attributes, including applicable ACLs. A cooperative lock prevents participating installers from acting on the same installation concurrently. Atomic file replacement reduces partial-write risk; process interruption tests do not establish power-loss durability.
+
+```mermaid
+flowchart TD
+  A[Acquire lock and verify gates] --> B[Snapshot bytes and metadata]
+  B --> C[Stage and replace]
+  C --> D[Verify identity]
+  D -->|Pass| E[Accept]
+  D -->|Failure| F[Restore and verify]
+```
+Part 46.36: isolated installer-phase adapter passed 21/21 new tests and 17/17 retained recovery tests. Exact HGR idle checker reused; fixture identity checks, ownership, POSIX ACL, extended attributes, competing process and interrupted atomic replacement exercised. Service controls and health responses simulated, actual installer unchanged. Oracle host read-only health and both legacy routes verified. Actual systemd/installer, snapshot preparation interruption, power-loss and OCI control-plane inventory remain unverified. No production change or purchase.
+
+Review: Why must rollback restore ownership and permissions as well as bytes? What does a cooperative lock protect against? Why can atomic replacement tests not prove power-loss recovery?
