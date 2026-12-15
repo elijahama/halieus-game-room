@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.8 · 15 December 2026 · Parts 46.15–46.36
+Revision 0.9 · 15 December 2026 · Parts 46.15–46.37
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -161,3 +161,18 @@ flowchart TD
 Part 46.36: isolated installer-phase adapter passed 21/21 new tests and 17/17 retained recovery tests. Exact HGR idle checker reused; fixture identity checks, ownership, POSIX ACL, extended attributes, competing process and interrupted atomic replacement exercised. Service controls and health responses simulated, actual installer unchanged. Oracle host read-only health and both legacy routes verified. Actual systemd/installer, snapshot preparation interruption, power-loss and OCI control-plane inventory remain unverified. No production change or purchase.
 
 Review: Why must rollback restore ownership and permissions as well as bytes? What does a cooperative lock protect against? Why can atomic replacement tests not prove power-loss recovery?
+
+## 14. Interrupted snapshots and recovery (Part 46.37)
+A recovery journal is useful only when it records a complete snapshot. Stage snapshot bytes and metadata before publishing the completed journal. An interrupted preparation must not authorise deployment. Recovery can also be interrupted; repeat recovery and verify baseline identity rather than assume it completed.
+
+```mermaid
+flowchart TD
+ A[Prepare snapshot] --> B[Publish completed journal]
+ B --> C[Activate and verify]
+ C -->|Pass| D[Accept]
+ C -->|Failure or interruption| E[Restore baseline]
+ E --> F[Verify restored identity]
+```
+Part 46.37: actual Bash installer gate and identity sections were byte-matched and reused in the isolated activation harness. 25/25 new and 38/38 retained tests passed, including eight snapshot and seven recovery abrupt child-process exit cases and metadata restoration. Service operations and health inputs remained fixtures. Complete installer, real systemd, Linux application deployment and power-loss behavior remain unverified. Both legacy routes HTTP 200; no production modification or purchase.
+
+Review: Why publish only complete snapshots? Why must recovery tolerate interruption? How does process termination differ from power loss?
