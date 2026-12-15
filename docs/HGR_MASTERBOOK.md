@@ -1,5 +1,7 @@
 # Halieus Game Room Masterbook
 
+Part 46.23 — Owner-provided authenticated Dynu DDNS dashboard screenshot shows two managed hostnames, halieus.remotewire.net and logicphilo.mywire.org, pointing to the same IPv4 destination. This corroborates earlier public DNS evidence and identifies a shared-address dependency requiring read-only virtual-host/service inventory before any origin or firewall change. It does not prove both services run on the same application process or ownership of halieus.net or halieus.com. Preserve both hostnames and Studium/Logic & Philosophy continuity. Do not publish screenshot account identifiers, client IP or origin IP in portfolio records. Use secure interactive sign-in or least-privilege access; never request passwords or private keys in chat. No DNS or production changes authorised.
+
 Part 46.21: owner supplied Cloudflare dashboard screenshots showing a stale halieus.net view returning HTTP 404 and the selected account Domains overview showing no data. Consistent with prior incomplete onboarding and Cloudflare's documented automatic deletion of free zones pending over 28 days (https://developers.cloudflare.com/dns/zone-setups/troubleshooting/pending-nameservers/). Exact deletion cause not yet verified in Audit Logs; other accounts not ruled out. Registrar ownership and DNS authority remain unverified. Inspect registrar portfolio first; no re-add, purchase, transfer or nameserver change authorised. No production modification.
 
 ## 15 December 2026 · Part 46 network infrastructure reform
