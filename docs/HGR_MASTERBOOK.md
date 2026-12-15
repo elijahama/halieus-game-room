@@ -1,5 +1,7 @@
 # Halieus Game Room Masterbook
 
+Part 46.29: isolated network fixture labs passed 14/14 policy and 18/18 local Nginx/TLS/WebSocket checks. Real HGR/Socket.IO and OCI/Cloudflare acceptance remain pending; no production changes. Review proxy/authentication boundaries and keep legacy services isolated. See [network register](HGR_NETWORK_INFRASTRUCTURE.md) and new [living networking manual](HGR_NETWORKING_MANUAL.md). Lagz offline; draft release-integrity gate remains mandatory.
+
 Part 46.28: Oracle source inventory and zero-new-cost staging design recorded in [network register](HGR_NETWORK_INFRASTRUCTURE.md). Live OCI inspection remains blocked. Installer writes some metadata before idle gates; do not use it for discovery. Application rollback is not network rollback. Masterbook is a release-integrity input; draft #304 must not merge/package as unchanged 4.9.3 without coordinated release validation and owner approval. Preserve both legacy Dynu services and all existing safety gates. No production modifications or purchases.
 
 Part 46.27: purchase deferred to Wednesday 16 December; no production change. Direct source audit identifies Control bridge legacy-host validation, PWA origin separation, durable push subscriptions, proxy trust and explicit origin checks as migration gates. Preserve existing rules, legacy Dynu routes and academic service. Acceptance matrix added to [network register](HGR_NETWORK_INFRASTRUCTURE.md). Internal Oracle audit blocked by offline Lagz and unavailable authenticated OCI access. No candidate tests or implementation claimed.
