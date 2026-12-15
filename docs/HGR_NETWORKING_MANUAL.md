@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.3 · 15 December 2026 · Parts 46.15–46.31
+Revision 0.4 · 15 December 2026 · Parts 46.15–46.32
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -89,3 +89,15 @@ flowchart LR
 Development access restored. Exact 4.9.3 baseline, three existing integration suites passed before and after local candidate, plus 16/16 new real HGR checks through loopback test proxy: account setup, cookie flags, Socket.IO polling and WebSocket, game creation and access protection. Simulated HTTPS metadata is not TLS validation. Typecheck, installer syntax and npm audit passed. Candidate local only; production, actual OCI and Cloudflare acceptance remain pending. No purchase or production change.
 
 Review: How does authentication differ from authorisation? What does fail closed mean? Why does a simulated proxy test not establish Cloudflare compatibility?
+
+## 9. TLS, transport upgrade and rollback (Part 46.32)
+TLS authenticates the endpoint and protects data in transit when certificates are verified. A reverse proxy can terminate TLS and open a separate upstream connection. Trusting a local test certificate in one process does not mean trusting arbitrary certificates or changing the system trust store. Engine.IO can start with HTTP polling then upgrade to WebSocket; a reconnect is a separate application recovery operation.
+
+```mermaid
+flowchart LR
+  C[Client] -->|Verified HTTPS or WSS| P[TLS proxy]
+  P -->|Separate loopback HTTP| H[HGR application]
+```
+The actual HGR integration suite passed through an isolated HTTPS proxy, including untrusted-certificate rejection, real transport upgrade and multiplayer recovery. A separate lifecycle rehearsal passed 12/12 checks, including preserving a disposable owner session across candidate activation and baseline restoration. Linux preflight fixture passed 8/8 checks. These are local results, not full installer, network or Cloudflare acceptance. A rollback must separately account for application, configuration, network and durable data. Oracle SSH authentication was denied; both legacy public routes still returned HTTP 200. No production change or purchase.
+
+Review: Why is TLS termination different from end-to-end TLS? How does a transport upgrade differ from reconnecting to a game? Why does successful application rollback not prove network rollback?
