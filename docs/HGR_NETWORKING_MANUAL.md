@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.1 · 15 December 2026 · Parts 46.15–46.29
+Revision 0.2 · 15 December 2026 · Parts 46.15–46.30
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -65,3 +65,15 @@ Part 46.29: local synthetic HTTP policy model ran 14/14 tests. A second lab ran 
 Assessment 001: prior chat reported 3/3 correct; answers recorded in infrastructure register, reasoning not separately assessed. These revision prompts remain unmarked.
 
 References: https://developers.cloudflare.com/dns/ ; https://developers.cloudflare.com/network/websockets/ ; https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/ ; https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/securityrules.htm ; HGR docs/DEPLOYMENT.md and deploy/oracle templates. Future chapters: diagnostics, performance baselines, actual OCI topology and recovery exercises.
+
+## 7. Proxy trust and evidence (Part 46.30)
+An upstream sees its immediate transport peer; a reverse proxy creates a separate connection. A loopback peer does not authenticate the original caller. Isolate private operations at ingress and independently authenticate them at the application boundary. CORS is not authorization; same-site sibling origins are not necessarily trusted. Validate host, scheme and client addresses from trusted proxies.
+
+```mermaid
+flowchart LR
+  C[Client] --> P[Reverse proxy: public policy]
+  P --> U[Upstream: immediate peer]
+```
+24/24 exact source-component checks and 5/5 inert local Nginx fixture checks passed. The latter reproduced immediate-peer ambiguity and verified ingress isolation in the fixture. This is not full HGR, Socket.IO or live security acceptance. Complete checkout and dependencies unavailable, Lagz offline, actual OCI configuration unverified. Both legacy public websites reachable on read-only recheck. No production changes or purchase.
+
+Review: Why is loopback not proof of caller identity? How do component, fixture and end-to-end tests differ? Why independently protect private operations at multiple layers?
