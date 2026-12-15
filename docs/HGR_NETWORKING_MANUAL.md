@@ -1,0 +1,67 @@
+# Networking manual — HGR / Studium
+Revision 0.1 · 15 December 2026 · Parts 46.15–46.29
+
+This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
+
+## 1. Domains, DNS and ownership
+A registrant holds registration rights; a registrar processes registration and renewal; a registry maintains the TLD database. DNS is separate from hosting and registration. TLD prices reflect registry fees, premiums, promotions, taxes and registrar costs, not inherent latency or security. A subdomain normally does not require its own registration.
+A recursive resolver checks its cache and, when necessary, follows delegation from root to TLD to authoritative nameservers. A maps a name to IPv4; AAAA to IPv6; CNAME aliases a name; NS identifies authority; MX directs mail; TXT carries text such as verification or email policy; SOA describes zone authority. TTL is a cache lifetime, not a guaranteed propagation time. NXDOMAIN means a queried name does not exist, not that the parent is available to register.
+```mermaid
+flowchart TD
+  U[Recursive resolver] --> R[Root]
+  R --> T[UK or NET registry DNS]
+  T --> A[Authoritative nameservers]
+  A --> D[Requested DNS record]
+```
+Case: legacy Dynu DDNS routes for HGR and Logic & Philosophy share an IPv4 destination; both were reachable at the last successful public check. halieus.net and .com are registered; owner access unresolved. halieus.uk was displayed in the owner's Cloudflare cart at USD 5.30 initial and renewal; no purchase. Parent domain ownership does not imply every subdomain exists. Keep both legacy routes.
+
+## 2. IP, ports and transport
+IP addresses identify network interfaces; ports distinguish transport endpoints. TCP provides a reliable ordered byte stream; UDP provides datagrams without built-in delivery guarantees; QUIC builds reliable encrypted streams on UDP. HTTP is an application protocol; HTTPS uses TLS to protect traffic. WebSocket upgrades an HTTP connection (commonly HTTP/1.1) to bidirectional messaging; Socket.IO adds its own protocol, polling and reconnection.
+HGR source: public HTTPS 443, HTTP 80 redirect, Nginx to local upstream 3000; bind/firewall not live-verified. SSH 22 is administration, not a player dependency. Proposed cloudflared uses outbound 7844 TCP or UDP. A tunnel is not proof of anonymity, security, or availability.
+```mermaid
+flowchart LR
+  P[Players] --> E[Cloudflare edge]
+  O[Oracle connector] -->|Outbound 7844| E
+  O --> H[HGR local routing]
+  O --> S[Separate study routing]
+```
+
+## 3. OCI network layers
+VCN is a logical network; a subnet divides address ranges; VNIC connects an instance; route table selects next hop; internet gateway enables a public route. Security lists apply at subnet scope; NSGs apply to selected VNICs. Applicable allow rules combine; stateful flows track return traffic, stateless rules require explicit reciprocal allowance. OS firewall is another boundary. Verify both OCI and OS layers.
+```mermaid
+flowchart TD
+  I[Internet] --> G[Gateway]
+  G --> R[Route table]
+  R --> N[Subnet and VNIC]
+  L[Security list] -.rules.-> N
+  S[NSG] -.rules.-> N
+  N --> F[OS firewall]
+  F --> A[Application]
+```
+Illustrative only. Actual VCN, NSGs, routes, shape, resource capacity and listener binds await authenticated audit.
+
+## 4. Reverse proxy, CDN and security
+A reverse proxy accepts a request for an origin and forwards it. A CDN caches eligible content near clients. WAF evaluates application requests; firewall controls network traffic. TLS must be validated across relevant hops, not just browser-to-edge. A proxy can change apparent client IP and scheme: validate peer identity and overwrite untrusted forwarding headers. Never rely on CORS alone for authorization or CSRF protection. Host-only cookies do not transfer across origins; SameSite is a site rather than origin concept. Service workers, local storage and push subscriptions are origin-specific. Keep private APIs, health, maintenance, Control and polling out of shared cache. Prefer explicit allowed hostnames and test internal route isolation.
+HGR source has one-hop Express proxy trust, explicit CORS origins, host-only session cookie, an existing canonical origin, and origin-specific PWA scopes. A private-route trust-boundary concern is under review; no live exploit test or confirmation. Preserve Control bridge allowlists.
+
+## 5. Continuity, staging and rollback
+Blast radius = scope affected by a failure. One parent registration can serve multiple independent apps; shared registrar, edge and host remain common failure domains. Use separate service users/data/secret scopes, host-only cookies and independent deploy/rollback. Maintain both Dynu routes until replacement acceptance; do not close shared ingress.
+```mermaid
+flowchart LR
+  A[Local synthetic lab] --> B[Real isolated HGR fixture]
+  B --> C[Approved staging tunnel]
+  C --> D[Acceptance and rollback rehearsal]
+  D --> E[Separately approved cutover]
+```
+Use synthetic data and disposable accounts. Verify HTTP, TLS, real Socket.IO polling/upgrades and reconnect, account/permission enforcement, negative origin and private route tests, PWA/push and Control, before/after measurements. Temporary navigation redirects only after acceptance; retain legacy APIs and deep links, do not send credentials in URLs. Rollback restores prior DNS/proxy/tunnel/firewall/unit config and verifies both legacy services and exact release identity. DNS caches may delay restoration.
+Part 46.29: local synthetic HTTP policy model ran 14/14 tests; not actual HGR, Nginx, TLS, WebSocket or Cloudflare acceptance. No live modification or purchase. Lagz offline.
+
+## 6. Revision
+1. What does a registrar do that a DNS provider does not?
+2. Why can a domain change require sign-in again without deleting an account?
+3. Why inspect both security lists and NSGs?
+4. Why should a reverse proxy not trust arbitrary forwarded headers?
+5. What is the difference between application rollback and network rollback?
+Assessment 001: prior chat reported 3/3 correct; answers recorded in infrastructure register, reasoning not separately assessed. These revision prompts remain unmarked.
+
+References: https://developers.cloudflare.com/dns/ ; https://developers.cloudflare.com/network/websockets/ ; https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/ ; https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/securityrules.htm ; HGR docs/DEPLOYMENT.md and deploy/oracle templates. Future chapters: diagnostics, performance baselines, actual OCI topology and recovery exercises.
