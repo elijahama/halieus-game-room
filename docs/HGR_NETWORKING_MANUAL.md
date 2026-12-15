@@ -1,5 +1,5 @@
 # Networking manual — HGR / Studium
-Revision 0.6 · 15 December 2026 · Parts 46.15–46.34
+Revision 0.7 · 15 December 2026 · Parts 46.15–46.35
 
 This living manual teaches networking using HGR as a case study. Studium is the separate academic environment; HGR's infrastructure register is engineering evidence. Illustrations are conceptual unless explicitly labelled source-verified or live-verified.
 
@@ -131,3 +131,18 @@ flowchart TD
 Part 46.34: authorised host inventory recovered and both legacy services verified by public HTTPS. Installed configuration identity must be reconciled before replacement. In the isolated Linux recovery lab, actual systemd-analyze checked an adapted inert unit; 20/20 file recovery assertions passed. File recovery does not prove a service manager restart or full deployment. Preserve actual previous bytes, metadata, data and health evidence; restore all relevant layers and verify independently. Candidate regression checks passed on Lagz; OCI control-plane inspection, complete Linux installation and production approval remain pending. No production changes or purchase.
 
 Review: Why does SSH access not imply cloud console authorisation? Why does a listening socket not prove public reachability? Why preserve the installed unit rather than rely on a repository template?
+
+## 12. Transactional recovery (Part 46.35)
+A deployment transaction records the known-good state before changes. A persisted recovery journal helps determine whether an interrupted activation needs restoration. A hash difference alone does not prove a semantic difference: compare the actual directives and normalised text, while preserving the original installed bytes.
+
+```mermaid
+flowchart LR
+  A[Snapshot baseline] --> B[Activate candidate] --> C[Verify health and identity]
+  C -->|Pass| D[Accept]
+  C -->|Failure| E[Restore baseline]
+  B -->|Interruption| E
+  E --> F[Verify restored state]
+```
+Part 46.35: all 17 installed service-unit directives and normalised text matched the repository template. Both legacy routes remained reachable and production identity unchanged. A separate Linux transaction prototype passed 17/17 tests, including abrupt child-process exits, restoring baseline application directory, configuration bytes and modes, and preserving disposable data. Service commands and health were simulated. Full installer integration, actual service manager, ownership/ACLs, concurrency, interrupted atomic writes and power-loss behaviour remain unverified. No production changes or purchase.
+
+Review: Why can equivalent configuration files have different hashes? What should a journal record before activation? Why verify health before declaring recovery complete?
