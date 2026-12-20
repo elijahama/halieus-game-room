@@ -25,6 +25,21 @@ export function tradeTransferKey(fromPlayerId: string, toPlayerId: string): stri
   return `${fromPlayerId}->${toPlayerId}`;
 }
 
+/** Availability is calculated before any money changes hands, matching
+ * settlement on the server. An incoming payment cannot fund another leg. */
+export function tradeBalances(players: readonly {id: string; cash: number}[], draft: TradeDraft) {
+  return players.map(player => {
+    let outgoing = 0, incoming = 0;
+    for (const other of players) {
+      if (other.id === player.id) continue;
+      outgoing += draft.cashTransfers[tradeTransferKey(player.id, other.id)] ?? 0;
+      incoming += draft.cashTransfers[tradeTransferKey(other.id, player.id)] ?? 0;
+    }
+    const shortfall = Math.max(0, outgoing - player.cash);
+    return { outgoing, incoming, shortfall, balance: player.cash - outgoing + incoming };
+  });
+}
+
 /** The trade's directions are kept intact; only the proposed sender changes.
  * Countering does not exchange any assets until the revised offer is accepted. */
 export function draftFromTradeOffer(offer: TradeOffer, counteringPlayerId: string): TradeDraft {

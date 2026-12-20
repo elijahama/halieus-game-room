@@ -1,4 +1,5 @@
 import type { GameState } from "../../../../../shared/games/mega-board/game-state";
+import { MegaTokenGlyph } from "./MegaTokenGlyph";
 import {
   getPropertyGroupColour,
   isPropertyBoardSpace,
@@ -10,6 +11,7 @@ import {
 interface PropertyDeedModalProps {
   space: OwnableBoardSpace;
   gameState: GameState;
+  occupants: GameState["players"];
   theme: {
     text: string;
     mutedText: string;
@@ -25,6 +27,7 @@ function money(value: number): string {
 export function PropertyDeedModal({
   space,
   gameState,
+  occupants,
   theme,
   onClose,
 }: PropertyDeedModalProps) {
@@ -109,6 +112,19 @@ export function PropertyDeedModal({
           </span>
         </div>
 
+        <div className="deed-visitors" aria-live="polite" aria-atomic="true">
+          {occupants.length > 0 && <>
+            <strong>On this space ({occupants.length})</strong>
+            <ul>
+              {occupants.map(player => <li key={player.id}>
+                <span aria-hidden="true" style={{ color: player.colour }}>
+                  <MegaTokenGlyph tokenId={player.tokenId} fallback={player.name.charAt(0).toUpperCase()} />
+                </span>
+                <bdi>{player.name}</bdi>
+              </li>)}
+            </ul>
+          </>}
+        </div>
         {isPropertyBoardSpace(space) && (
           <div className="property-deed-rent-table">
             <h3>Rent</h3>
@@ -145,7 +161,7 @@ export function PropertyDeedModal({
         )}
 
         <footer className="property-deed-footer">
-          Click any ownable board space at any time to inspect its deed.
+          Select a property, station or utility to inspect its deed.
         </footer>
       </section>
     </div>

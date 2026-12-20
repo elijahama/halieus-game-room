@@ -13,8 +13,8 @@ const accountDir=join(working,"accounts");
 const ownerFile=join(working,"OWNER SETUP CODE.txt");
 const service=spawn(process.execPath,["dist/server/src/index.js"],{
   cwd:resolve(root,"server"),
-  env:{...process.env,PORT:String(port),SERVE_CLIENT:"true",HALIEUS_ACCOUNT_DATA_DIR:accountDir,HALIEUS_OWNER_BOOTSTRAP_FILE:ownerFile},
-  stdio:["ignore","pipe","pipe"]});
+  env:{...process.env,PORT:String(port),HALIEUS_BIND_HOST:"127.0.0.1",HALIEUS_DATA_DIR:working,ROOM_SAVE_PATH:join(working,"rooms.json"),MEGA_MONOPOLY_DATA_DIR:join(working,"boards"),SERVE_CLIENT:"true",HALIEUS_ACCOUNT_DATA_DIR:accountDir,HALIEUS_OWNER_BOOTSTRAP_FILE:ownerFile},
+  windowsHide:true, stdio:["ignore","pipe","pipe"]});
 let output="";
 service.stdout.on("data",v=>output+=v.toString());
 service.stderr.on("data",v=>output+=v.toString());
@@ -85,7 +85,7 @@ try{
   assert.match(session,/^halieus_session=/);
 
   browser=await chromium.launch({headless:true});
-  for(const width of [320,360,390,430,820,1440]){
+  for(const width of [320,360,390,430,820,980,981,1440]){
     const ctx=await browser.newContext({viewport:{width,height:width<500?844:900}});
     await ctx.addCookies([{name:"halieus_session",value:session.slice("halieus_session=".length),
       domain:"127.0.0.1",path:"/",httpOnly:true,sameSite:"Lax"}]);
@@ -93,9 +93,15 @@ try{
     const page=await ctx.newPage();
     await page.goto(url,{waitUntil:"domcontentloaded"});
     await openGames(page);
+    const firstVisit=await snapshot(page);
+    assert.equal(firstVisit.layout,width<=980?"gallery":"tiles","Adaptive library default at "+width);
+    assert.deepEqual(firstVisit.controls.map(control=>control.pressed),width<=980?["false","false","true"]:["true","false","false"]);
+    await page.getByRole("button",{name:"Tiles",exact:true}).click();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await openGames(page);
     const tiles=await snapshot(page);
-    assert.equal(tiles.layout,"tiles","Default presentation must stay Tiles");
-    assert.equal(tiles.controls.length,3,"Original Tiles/List and opt-in Gallery should be available");
+    assert.equal(tiles.layout,"tiles","Explicit Tiles preference survives reload");
+    assert.equal(tiles.controls.length,3,"All three layouts should be available");
     assert.equal(tiles.controls[0].pressed,"true");
     assert.equal(tiles.controls[1].pressed,"false");
     assert.ok(tiles.count>=10,"Active game catalogue unexpectedly missing");
