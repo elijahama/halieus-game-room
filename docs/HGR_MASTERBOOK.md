@@ -1,6 +1,8 @@
 # Halieus Game Room Masterbook
 
-## Board details, trade balances and Control progress
+## 4.9.4 - Board details, trade balances and Control progress
+
+See the [4.9.4 release notes](HGR_RELEASE_4.9.4.md) for player guidance and device checks.
 
 A property, station or utility deed now lists the players on that space. A token appears in the list when it arrives. Select the tile or open the deed from its occupancy counter. Press Escape to return to the board.
 

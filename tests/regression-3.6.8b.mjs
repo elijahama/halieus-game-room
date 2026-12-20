@@ -20,11 +20,12 @@ assert.deepEqual(rootPackage.overrides, {
   qs: '6.17.2',
   'proxy-addr': '2.0.8',
   'source-map-js': '1.2.2',
+  semver: '6.3.2',
 }, 'security overrides must stay pinned');
 assert.equal(rootPackage.engines?.node, '>=20.19.0', 'Vite 7 Node floor must be enforced');
 
 const clientPackage = json('client/package.json');
-assert.equal(clientPackage.dependencies?.vite, '7.3.7', 'Vite 7.3.7 security patch floor must remain pinned');
+assert.equal(clientPackage.dependencies?.vite, '7.3.8', 'Vite 7.3.8 security patch floor must remain pinned');
 assert.equal(clientPackage.dependencies?.['@vitejs/plugin-react'], '5.2.0', 'React Vite plugin floor regressed');
 
 const lock = json('package-lock.json');
@@ -32,6 +33,7 @@ const lock = json('package-lock.json');
 for (const [name, version] of Object.entries({
   'engine.io': '6.6.13', 'engine.io-client': '6.6.9', 'socket.io-adapter': '2.5.9',
   ws: '8.23.2', qs: rootPackage.overrides.qs,
+  vite: clientPackage.dependencies.vite, semver: rootPackage.overrides.semver,
 })) {
   const copies = Object.entries(lock.packages).filter(([path]) =>
     path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`));
@@ -45,7 +47,7 @@ for (const [name, version] of Object.entries({
   esbuild: '0.28.1',
   'proxy-addr': '2.0.8',
   'source-map-js': '1.2.2',
-  vite: '7.3.7',
+  vite: '7.3.8',
   '@vitejs/plugin-react': '5.2.0',
   '@rolldown/pluginutils': '1.0.0-rc.3',
   'react-refresh': '0.18.0',

@@ -20,10 +20,11 @@ assert.deepEqual(rootPackage.overrides, {
   qs: '6.17.2',
   'proxy-addr': '2.0.8',
   'source-map-js': '1.2.2',
+  semver: '6.3.2',
 }, '3.6.8b dependency security floors must remain pinned');
 
 const clientPackage = json('client/package.json');
-assert.equal(clientPackage.dependencies?.vite, '7.3.7', 'Vite patched security floor regressed');
+assert.equal(clientPackage.dependencies?.vite, '7.3.8', 'Vite patched security floor regressed');
 assert.equal(clientPackage.dependencies?.['@vitejs/plugin-react'], '5.2.0', 'React Vite plugin floor regressed');
 
 const oracleInstaller = read('tests/dev-tools/Oracle Quick Deploy/quick-install.sh');

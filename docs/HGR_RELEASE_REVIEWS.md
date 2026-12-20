@@ -1,5 +1,12 @@
 # HGR Release Review ? owner validation guide
 
+## 4.9.4 - Board details and update progress
+
+1. Compare the [release notes](HGR_RELEASE_4.9.4.md) with the public 4.9.3 baseline. Require successful Windows and Linux checks on the same revision.
+2. Check the release identity workflow and the manifest on main. Control must verify the newer version before offering the update.
+3. Keep installation separate. Retain the previous application and durable stores, wait for idle rooms and require owner confirmation. Follow the [deployment guide](DEPLOYMENT.md) for installation and rollback.
+4. Record hardware checks separately. The 4.9.9 platform audit remains mandatory.
+
 ## 4.9.3 · Tournament interface and player access
 
 1. Compare [#302](https://github.com/elijahama/halieus-game-room/pull/302) with [4.9.2 on main](https://github.com/elijahama/halieus-game-room/commit/be77f59fac18777bc1b5ce783bddfa21ccc03682). The [4.9.2 identity check](https://github.com/elijahama/halieus-game-room/actions/runs/49002659979) succeeded. Its fingerprint is `hgr-4.9.2-b9ca7afe7468f103`. Confirm the new head, fingerprint, clean restoration and both CI jobs in the PR. Retain the original source until the owner authorises publication.
