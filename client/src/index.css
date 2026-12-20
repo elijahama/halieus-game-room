@@ -6545,7 +6545,9 @@ textarea {
 
 .property-deed-title-strip h2 {
   margin: 0;
-  font-size: clamp(26px, 5vw, 36px);
+  font-size: clamp(20px, 5vw, 30px);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   font-weight: 750;
   letter-spacing: -.025em;
   line-height: 1;
@@ -6589,6 +6591,55 @@ textarea {
   background: rgba(255, 255, 255, .46);
 }
 
+.property-deed-status > span { overflow-wrap: anywhere; }
+.mega-trade-party-editor .trade-balance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mega-trade-party-editor .trade-balance[data-short="true"] {
+  border-inline-start: 3px solid #e58139;
+  padding-inline-start: 8px;
+}
+.deed-visitors:not(:empty) {
+  margin: 12px 20px;
+  font-size: 13px;
+  text-align: left;
+}
+.deed-visitors ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.deed-visitors li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  border-radius: 8px;
+  padding: 4px 8px 4px 4px;
+  background: #fffaf1;
+  border: 1px solid #b9b2a4;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.deed-visitors li > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  background: #262a31;
+  border-radius: 6px;
+}
+.deed-visitors li svg { width: 17px; height: 17px; }
 .property-deed-status .is-mortgaged {
   padding: 3px 7px;
   border-radius: 999px;
@@ -6653,6 +6704,14 @@ textarea {
 @media (max-width: 600px) {
   .property-deed-backdrop { padding: 10px; }
   .property-deed-card { width: calc(100vw - 20px); max-height: calc(100vh - 20px); }
+  .property-deed-title-strip { padding: 17px 46px 14px; }
+  .property-deed-summary { padding: 12px 12px 0; gap: 6px; }
+  .property-deed-summary > div { padding: 8px; }
+  .property-deed-status { margin: 8px 12px; padding: 8px; }
+  .deed-visitors:not(:empty) { margin: 8px 12px; }
+  .property-deed-rent-table > div { padding-block: 5px; }
+}
+@media (max-width: 295px) {
   .property-deed-summary { grid-template-columns: 1fr; }
 }
 

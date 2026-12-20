@@ -126,7 +126,7 @@ try {
     await page.close();
   }
   const ownableNames = BOARD_SPACES.filter(isOwnableBoardSpace).map(space => space.name);
-  for (const [width, height] of [[320,568], [390,844], [820,1180], [1440,900]]) {
+  for (const [width, height] of [[320,568], [390,844], [600,900], [820,1180], [1180,820], [1440,900]]) {
     const state = match();
     Object.assign(state, { pendingPurchase: null, turnPhase: "roll", pendingJailMove: { playerId: "p3", diceTotal: 3 } });
     state.players.forEach((player, index) => Object.assign(player, {
@@ -184,10 +184,19 @@ try {
       assert.equal(await page.locator(".board-occupancy-list li").count(), 3);
       await button(page, "View title deed").tap();
       assert.equal(await page.locator(".property-deed-title-strip h2").innerText(), "King's Cross Station");
+      const visitors = page.locator(".deed-visitors li bdi");
+      assert.deepEqual(await visitors.allTextContents(), state.players.slice(4,7).map(player => player.name));
+      assert.ok(await page.locator(".property-deed-card").evaluate(el => el.scrollWidth <= el.clientWidth));
+      if (process.env.HGR_SHOTS) await page.screenshot({path:join(process.env.HGR_SHOTS,"deed-"+width+".png")});
       await button(page, "Close property card").tap();
-      await page.locator('[data-space-name="Knightsbridge"]').tap();
+      const tile = page.locator('[data-space-name="Knightsbridge"]');
+      await tile.focus();
+      await page.keyboard.press("Enter");
       assert.equal(await page.locator(".property-deed-title-strip h2").innerText(), "Knightsbridge");
-      await button(page, "Close property card").tap();
+      assert.equal(await visitors.count(), 0);
+      await page.keyboard.press("Escape");
+      await page.locator(".property-deed-card").waitFor({state:"detached"});
+      assert.ok(await tile.evaluate(el => el === document.activeElement));
       await page.locator(".is-jail-corner").focus();
       await page.keyboard.press("Enter");
       await button(page, "Jail release pending (1)").tap();
@@ -207,12 +216,18 @@ try {
       if (width === 390) {
         state.pendingMegaAction = null;
         state.turnPhase = "roll";
+        await page.evaluate(value => window.nextState(value), state);
+        await page.waitForFunction(() => document.querySelector('.board-occupancy-counter[data-zone="space"]')?.disabled === false);
+        await station.tap();
+        await button(page, "View title deed").tap();
         state.players[0].position = 6;
         await page.evaluate(value => window.nextState(value), state);
         await page.waitForFunction(() => document.querySelector(".is-travelling-token") &&
           document.querySelector('.board-occupancy-counter[data-zone="space"]')?.dataset.count === "3");
+        assert.equal(await visitors.count(), 3);
         await page.waitForFunction(() => !document.querySelector(".is-travelling-token") &&
           document.querySelector('.board-occupancy-counter[data-zone="space"]')?.dataset.count === "4");
+        assert.equal(await visitors.count(), 4);
       }
       console.log("PASS", width, height, "37 labels and prices, strips, development, Jail, station, deeds and ticket");
     } finally { await page.close(); }

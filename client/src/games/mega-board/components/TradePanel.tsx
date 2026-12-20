@@ -13,7 +13,7 @@ import type {
   TradeOffer,
 } from "../../../../../shared/games/mega-board/game-state";
 import { styles } from "../styles/gameStyles";
-import { tradeTransferKey, type TradeDraft } from "../types/trade";
+import { tradeBalances, tradeTransferKey, type TradeDraft } from "../types/trade";
 
 const BOARD_ORDER = new Map(BOARD_SPACES.map((space, index) => [space.id, index] as const));
 
@@ -244,6 +244,7 @@ function destinationSelect(
 
 function ParticipantOfferEditor({
   player,
+  budget,
   participants,
   gameState,
   tradeDraft,
@@ -252,6 +253,7 @@ function ParticipantOfferEditor({
   onDraftChange,
 }: {
   player: GamePlayer;
+  budget: ReturnType<typeof tradeBalances>[number];
   participants: GamePlayer[];
   gameState: GameState;
   tradeDraft: TradeDraft;
@@ -295,6 +297,12 @@ function ParticipantOfferEditor({
         </span>
       </header>
 
+      <output className="trade-balance" data-short={budget.shortfall > 0} aria-live="polite">
+        <span>Now £{player.cash.toLocaleString("en-GB")}</span>
+        {budget.shortfall > 0
+          ? <strong>Reduce payments by £{budget.shortfall.toLocaleString("en-GB")}</strong>
+          : <strong>After deal £{budget.balance.toLocaleString("en-GB")}</strong>}
+      </output>
       {otherPlayers.map((target) => {
         const key = tradeTransferKey(player.id, target.id);
         return (
@@ -304,11 +312,12 @@ function ParticipantOfferEditor({
               type="number"
               min={0}
               max={player.cash}
+              aria-invalid={budget.shortfall > 0}
               disabled={disabled}
               value={tradeDraft.cashTransfers[key] ?? 0}
               onChange={(event) => {
                 const next = { ...tradeDraft.cashTransfers };
-                const amount = Math.max(0, Number(event.target.value) || 0);
+                const amount = Math.max(0, Math.floor(Number(event.target.value) || 0));
                 if (amount > 0) next[key] = amount;
                 else delete next[key];
                 onDraftChange({ ...tradeDraft, cashTransfers: next });
@@ -514,6 +523,8 @@ export function TradePanel({
     .map((id) => gameState.players.find((player) => player.id === id))
     .filter((player): player is GamePlayer => Boolean(player && !player.isBankrupt));
   const participants = [currentPlayer, ...selectedRecipients];
+  const budgets = tradeBalances(participants, tradeDraft);
+  const overBudget = budgets.some(budget => budget.shortfall > 0);
   const isMultiParty = selectedRecipients.length >= 2;
   const hasAnyValue =
     Object.values(tradeDraft.cashTransfers).some((value) => Number(value) > 0) ||
@@ -635,10 +646,11 @@ export function TradePanel({
             <small>Choose cash, properties and cards to exchange</small>
           </div>
           <div className="mega-trade-offer-grid">
-          {participants.map((participant) => (
+          {participants.map((participant, index) => (
             <ParticipantOfferEditor
               key={participant.id}
               player={participant}
+              budget={budgets[index]}
               participants={participants}
               gameState={gameState}
               tradeDraft={tradeDraft}
@@ -654,11 +666,13 @@ export function TradePanel({
       )}
 
       <div className="mega-trade-submit">
+      {overBudget && <small role="alert">Each player must cover all their payments before receiving cash.</small>}
       <button
         type="button"
         onClick={onPropose}
         disabled={
           isSubmittingTrade ||
+          overBudget ||
           selectedRecipients.length === 0 ||
           !hasAnyValue ||
           !canPropose
@@ -666,7 +680,7 @@ export function TradePanel({
         style={{
           ...styles.primaryButton,
           opacity:
-            isSubmittingTrade || selectedRecipients.length === 0 || !hasAnyValue || !canPropose
+            isSubmittingTrade || overBudget || selectedRecipients.length === 0 || !hasAnyValue || !canPropose
               ? 0.5
               : 1,
         }}

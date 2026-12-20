@@ -1,5 +1,15 @@
 # Halieus Game Room Masterbook
 
+## 4.9.4 - Board details, trade balances and Control progress
+
+See the [4.9.4 release notes](HGR_RELEASE_4.9.4.md) for player guidance and device checks.
+
+A property, station or utility deed now lists the players on that space. A token appears in the list when it arrives. Select the tile or open the deed from its occupancy counter. Press Escape to return to the board.
+
+The trade editor shows each participant’s balance after the proposed payments. A player offering £60 to one person and £50 to another needs £110 available before the deal. With £100 available, the editor asks them to reduce their payments by £10. It keeps the current deal pending while a counteroffer is revised.
+
+The Control update tile shows the last reported phase and percentage. If the connection drops, the tile keeps the last reading visible while it reconnects. The percentage changes when a new report arrives.
+
 ## 4.9.3 · Tournament interface and player access
 
 The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) uses the server’s completed bracket rows in seed order. A Guild fixture contributes one win and one loss only after the result settles. Ignore ties awaiting a decider, unused resets and duplicate match IDs. Elimination takes one loss in single elimination and two in double. The server alone names the champion. These records never write points to a rating system.

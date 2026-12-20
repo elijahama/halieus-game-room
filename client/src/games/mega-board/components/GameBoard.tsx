@@ -1253,6 +1253,12 @@ export function GameBoard({
           const busChoiceDistance = busChoicePreview.get(space.position);
           const isFreeParking = space.name === "Free Parking";
           const canInspectDeed = isOwnableBoardSpace(space);
+          const here = canInspectDeed && occupancy.groups.find(group => group.position === space.position);
+          const deedSummary = canInspectDeed ? [
+            getSpacePrice(space),
+            owner ? "Owned by " + owner.name : "Available",
+            here && "Here now: " + here.players.map(player => player.name).join(", "),
+          ].filter(Boolean).join(" · ") : undefined;
           const isInteractiveSpace = true;
           const spaceCopy = <>
               {space.position === JAIL_POSITION ? (
@@ -1338,7 +1344,8 @@ export function GameBoard({
                 space.position,
               )}
               data-space-name={space.name}
-              title={canInspectDeed ? space.name : undefined}
+              title={deedSummary ? space.name + " · " + deedSummary : undefined}
+              aria-description={busChoiceDistance === undefined ? deedSummary : undefined}
               data-mortgaged={gameState.mortgagedProperties[space.id] ? "true" : undefined}
               role={isInteractiveSpace ? "button" : undefined}
               tabIndex={isInteractiveSpace ? 0 : undefined}
@@ -1919,12 +1926,15 @@ export function GameBoard({
         </ModalPortal>
       )}
       {selectedDeedSpace && isOwnableBoardSpace(selectedDeedSpace) && (
-        <PropertyDeedModal
-          space={selectedDeedSpace}
-          gameState={gameState}
-          theme={theme}
-          onClose={() => setSelectedDeedSpaceId(null)}
-        />
+        <ModalPortal onClose={() => setSelectedDeedSpaceId(null)}>
+          <PropertyDeedModal
+            space={selectedDeedSpace}
+            gameState={gameState}
+            occupants={occupancy.groups.find(group => group.position === selectedDeedSpace.position)?.players ?? []}
+            theme={theme}
+            onClose={() => setSelectedDeedSpaceId(null)}
+          />
+        </ModalPortal>
       )}
       {selectedInfoSpace && selectedInfo && !freeParkingInfoOpen && (
         <div className="board-space-info-layer" onMouseDown={() => setSelectedInfoSpaceId(null)}>

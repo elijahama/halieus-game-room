@@ -12,6 +12,7 @@
   let updateInFlight = false;
   let pendingRequestAction = null;
   let actorRole = null;
+  let relayUnavailable = false;
   let enrollmentSignature = "";
   const authorisationInFlight = new Set();
   const LIFECYCLE_ACTIONS = ["start", "restart", "close"];
@@ -215,6 +216,19 @@
     });
   }
 
+  function updateProgressCopy(operation) {
+    if (operation?.action !== "update" || operation.state !== "running") return "Confirming update…";
+    const progress = Number.isFinite(operation.progress)
+      ? Math.max(0, Math.min(100, Math.round(operation.progress))) + "%" : "";
+    const phase = String(operation.phase || "").trim();
+    const age = Date.now() - Date.parse(operation.updatedAt);
+    // A slow task and a missing report are different. Never advance the
+    // reported percentage based on elapsed time or resend a lost request.
+    const heading = relayUnavailable ? "Reconnecting"
+      : age >= 60_000 ? "Last report " + Math.floor(age / 60_000) + " min ago"
+      : "Update in progress";
+    return [heading, progress, phase].filter(Boolean).join(" · ");
+  }
   function syncActionAvailability() {
     const busy = updateInFlight || lastOperation?.state === "running";
     // All Control actions share one audit channel, but only Update can animate
@@ -222,7 +236,7 @@
     const updateBusy = (updateInFlight && pendingRequestAction === "update")
       || (lastOperation?.action === "update" && lastOperation.state === "running");
     // A local browser-window lifecycle request is NEVER a software update.
-    const ready = selectedDevice?.approval === "approved" && selectedDevice.online && selectedDevice.localControlOnline;
+    const ready = !relayUnavailable && selectedDevice?.approval === "approved" && selectedDevice.online && selectedDevice.localControlOnline;
     const update = updateButton();
     for (const button of lifecycleButtons()) {
       const enabled = ready && !busy && actorRole === "owner";
@@ -238,7 +252,8 @@
       update.disabled = !ready || busy;
       update.dataset.updateState = updateBusy ? "running" : "idle";
       const copy = update.querySelector("small");
-      if (copy && ready) copy.textContent = updateBusy ? "Update in progress · awaiting owner PC"
+      if (copy && (ready || updateBusy || relayUnavailable)) copy.textContent = updateBusy ? updateProgressCopy(lastOperation)
+        : relayUnavailable ? "Reconnecting to Control…"
         : busy ? "Another owner-PC action is running" : "Ready · run the approved updater";
       update.title = updateBusy ? "An update is already being tracked. See its progress above."
         : busy ? "Wait for the current owner-PC action to finish."
@@ -535,6 +550,7 @@
         Array.isArray(status.operations) ? { operations: status.operations }
           : request("/control/operation-history").catch(() => ({ operations: [] })),
       ]);
+      relayUnavailable = false;
       actorRole = status.actorRole || null;
       const cloudDevices = Array.isArray(status.devices) ? status.devices : [];
       renderDevice(chooseDevice(cloudDevices));
@@ -554,8 +570,8 @@
     } catch (error) {
       actorRole = null;
       renderPendingEnrollments([]);
-      const button = updateButton();
-      if (button) button.disabled = true;
+      relayUnavailable = true;
+      syncActionAvailability();
       const running = lastOperation?.state === "running";
       setReadiness(
         running ? "Cloud Update reconnecting" : "Cloud Update unavailable",
@@ -618,7 +634,7 @@
   async function startUpdate() {
     const button = updateButton();
     const device = selectedDevice;
-    if (updateInFlight || lastOperation?.state === "running" || !button || !device || device.approval !== "approved" || !device.online || !device.localControlOnline) return;
+    if (relayUnavailable || updateInFlight || lastOperation?.state === "running" || !button || !device || device.approval !== "approved" || !device.online || !device.localControlOnline) return;
     const accepted = window.confirm("Update HGR from this owner PC now? This runs the normal validated HGR update + website deployment flow and may briefly restart the live site.");
     if (!accepted) return;
 

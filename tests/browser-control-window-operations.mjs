@@ -75,7 +75,24 @@ try {
     if(action==="update"){
       assert.equal(data.state,"running","Real Update should spin");
       assert.match(data.copy,/Update in progress/);
+      assert.match(data.copy,/32%.*Executing update/);
       assert.equal(data.animation,"control-operation-spin");
+      const updateTile = page.locator('[data-operation="update"]');
+      op={...op,phase:"Building client",progress:38,updatedAt:new Date(Date.now()-125000).toISOString()};
+      await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+      await page.waitForFunction(()=>document.querySelector('[data-operation="update"] small').textContent.includes("2 min ago"));
+      assert.match(await updateTile.textContent(),/38%.*Building client/);
+      await page.route("**/control/cloud/status",route=>route.abort());
+      await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+      await page.waitForFunction(()=>document.querySelector('[data-operation="update"] small').textContent.includes("Reconnecting"));
+      assert.match(await updateTile.textContent(),/38%.*Building client/);
+      assert.ok(await updateTile.isDisabled());
+      await page.unroute("**/control/cloud/status");
+      op={...op,phase:"Checking service",progress:88,updatedAt:new Date().toISOString()};
+      await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+      await page.waitForFunction(()=>document.querySelector('[data-operation="update"] small').textContent.includes("88%"));
+      assert.doesNotMatch(await updateTile.textContent(),/Reconnecting|Last report|awaiting owner PC/);
+      assert.ok(await updateTile.isDisabled());
       op={...op,state:"succeeded",phase:"Confirmed while away",progress:100,taskTelemetry:undefined};
       await page.evaluate(()=>window.dispatchEvent(new Event("online")));
       await page.waitForFunction(()=>window.lastReceipt.state==="succeeded",undefined,{timeout:9000});
