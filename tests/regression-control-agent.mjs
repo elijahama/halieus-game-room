@@ -330,7 +330,11 @@ assert.match(masterbook, /real-device verified for pairing, status, logs, sessio
 assert.match(maintenanceContract, /HalieusMaintenanceNotice/, "Shared platform must define the maintenance-notice contract");
 assert.match(maintenanceContract, /releaseFingerprint: string/, "Server-ready contract must expose exact release identity");
 assert.match(serverIndex, /app\.post\("\/internal\/maintenance"/, "Production server must expose the internal maintenance hook");
-assert.match(serverIndex, /isLoopbackRequest\(request\)/, "Maintenance control must remain loopback-only");
+assert.match(serverIndex, /if \(!isPrivateMaintenanceAuthorized\(request\)\)/, "Maintenance must enforce the private guard");
+const privateGuard = read("server/src/platform/privateMaintenance.ts");
+assert.match(privateGuard, /address !== "127\.0\.0\.1" && address !== "::1" && address !== "::ffff:127\.0\.0\.1"\) return false/, "Require a loopback peer");
+assert.match(privateGuard, /if \(PROXY_HEADERS\.some\(.+\)\) return false/, "Reject forwarded requests even from a local proxy");
+assert.match(privateGuard, /timingSafeEqual\(/, "Preserve the dedicated credential check");
 assert.match(serverIndex, /io\.emit\("platform:maintenance"/, "Production server must broadcast maintenance state to connected players");
 assert.match(serverIndex, /releaseFingerprint: RELEASE_FINGERPRINT/, "Server reconnect must publish the exact active release fingerprint");
 assert.match(serverIndex, /socket\.emit\("platform:maintenance", activeMaintenanceNotice\)/, "Players connecting during the warning must receive current maintenance state");

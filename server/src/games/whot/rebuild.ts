@@ -1,4 +1,4 @@
-import { roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { seatAccessError, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 // Halieus Game Room 3.6.7 — isolated WHOT rebuild engine.
 // This module is the active implementation; pre-3.6.7 source is retained only under docs/archive.
 import { randomBytes } from "node:crypto";
@@ -399,6 +399,8 @@ export function registerWhotHandlers(io: Server, socket: Socket): void {
     if (!room) return ack({ ok: false, reason: "WHOT room not found." });
     if (room.started) return ack({ ok: false, reason: "This WHOT game has already started. Rejoin with your recovery key or spectate." });
     if (!name) return ack({ ok: false, reason: "A valid name is required." });
+    const seatError = seatAccessError(room.players, socket.id);
+    if (seatError) return ack({ ok: false, reason: seatError });
     if (room.players.some((p) => !p.isAi && p.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, reason: "That name is already seated. Use its recovery key to rejoin." });
     if (room.players.length >= MAX_PLAYERS) { const aiIndex = room.players.map((p,i)=>({p,i})).reverse().find(({p})=>p.isAi)?.i ?? -1; if (aiIndex < 0) return ack({ ok:false, reason:"That WHOT room is full." }); room.players.splice(aiIndex,1); room.players.forEach((p,i)=>{p.seat=i;}); }
     const player: WhotPlayer = { id: socket.id, reconnectToken: token(), name, isHost: false, isAi: false, aiDifficulty: null, isConnected: true, seat: room.players.length, hand: [], score: 0, result: null, autopilotEnabled: false };
@@ -410,6 +412,8 @@ export function registerWhotHandlers(io: Server, socket: Socket): void {
     const room = rooms.get(normaliseCode(payload?.code)); const reconnectToken = typeof payload?.reconnectToken === "string" ? payload.reconnectToken.trim().toUpperCase() : "";
     const player = room?.players.find((p) => p.reconnectToken === reconnectToken && !p.isAi);
     if (!room || !player) return ack({ ok: false, reason: "WHOT recovery key not found." });
+    const seatError = seatAccessError(room.players, socket.id, player);
+    if (seatError) return ack({ ok: false, reason: seatError });
     const previousId = player.id; player.id = socket.id; player.isConnected = true; if (normaliseName(payload?.playerName)) player.name = normaliseName(payload.playerName);
     if (room.currentTurnPlayerId === previousId) room.currentTurnPlayerId = player.id;
     if (room.winnerPlayerId === previousId) room.winnerPlayerId = player.id;

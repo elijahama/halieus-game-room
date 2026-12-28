@@ -41,4 +41,35 @@ try{
    assert.deepEqual(errors,[]);console.log("PASS actual HomeScreen normal and Beta Casual/Blitz selection "+viewport.width+"x"+viewport.height);
   }finally{await page.close();}
  }
+ const signed=await browser.newPage({viewport:{width:1440,height:900}});
+ signed.setDefaultTimeout(5500);
+ const errors=[];
+ signed.on("pageerror",e=>errors.push(e.message));
+ let checks=0;
+ await signed.route("**/tournaments/capabilities", route=>{
+   checks++;
+   return route.fulfill({json:{ok:true,solo:true}});
+ });
+ await signed.route("**/tournaments/solo",route=>route.fulfill({json:{ok:true,tournament:[],names:{}}}));
+ await signed.goto(url);
+ const grant=values=>signed.evaluate(limits=>window.changeAccess(limits),values);
+ await grant(["tournaments","guilds"]);
+ await signed.getByRole("button",{name:"Friends",exact:true}).first().click();
+ await signed.locator(".view-players").waitFor();
+ assert.equal(await signed.locator(".halieus-open-guilds").count(),0);
+ assert.equal(checks,0);
+ await grant([]);
+ await signed.locator(".halieus-open-guilds").waitFor();
+ const open=signed.getByRole("button",{name:"Tournaments",exact:true}).first();
+ await open.click();
+ await signed.locator(".hgr-solo").waitFor();
+ await grant(["mega-board"]);
+ await signed.locator(".hgr-solo").waitFor({state:"detached"});
+ await grant([]);
+ await open.click();
+ await signed.locator(".hgr-solo").waitFor();
+ assert.equal(checks,2,"Re-enabling Mega Board should reload Solo capabilities once");
+ assert.deepEqual(errors,[]);
+ await signed.close();
+ console.log("PASS same-account Guild and tournament access revocation and restoration");
 }finally{await browser?.close();if(server)await new Promise(r=>server.close(r));rmSync(temp,{recursive:true,force:true});}

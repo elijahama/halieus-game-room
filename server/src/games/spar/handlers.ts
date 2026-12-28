@@ -12,7 +12,7 @@ import {
   dealSparHands, legalSparCards, makeSparDeck, resolveSparTrick,
   shuffleSparDeck, sparSuit,
 } from "../../../../shared/games/spar/rules.js";
-import { getProgressionSocketIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { canRecoverPlayerSeat, getProgressionSocketIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { finalizeSession, recordWorkingSession } from "../../platform/sessionArchive.js";
 
 interface Player extends Omit<SparPlayer, "handCount"> {
@@ -406,7 +406,8 @@ export function registerSparHandlers(io: Server, socket: Socket) {
     const room = roomFor(payload);
     if (!room || room.phase !== "lobby" || room.players.length >= capacity(room))
       return ackOk(ack, { ok: false, reason: "That Spar table is full, started or unavailable." });
-    if (room.players.some(p => p.id === socket.id))
+    const account = getProgressionSocketIdentity(socket.id);
+    if (room.players.some(p => p.id === socket.id) || (account && roomHasReservedAccount(room.players, account.accountId)))
       return ackOk(ack, { ok: false, reason: "You already have a seat. Recover that seat instead." });
     const name = cleanName(payload?.playerName);
     if (!name || room.players.some(p => p.name.toLowerCase() === name.toLowerCase()))
@@ -435,7 +436,11 @@ export function registerSparHandlers(io: Server, socket: Socket) {
     if (!room || !p) return ackOk(ack, { ok: false, reason: "The saved Spar seat is unavailable." });
     if (room.matchMode === "ranked" && (!p.rankedAccountId || rankedAccount(socket.id) !== p.rankedAccountId))
       return ackOk(ack, { ok: false, reason: "Sign in to the original Ranked account to recover this seat." });
-    if (room.players.some(other => other !== p && other.id === socket.id))
+    if (!canRecoverPlayerSeat(p, socket.id))
+      return ackOk(ack, { ok: false, reason: "Sign in to the original Spar account to recover this seat." });
+    const others = room.players.filter(other => other !== p);
+    const account = getProgressionSocketIdentity(socket.id);
+    if (others.some(other => other.id === socket.id) || (account && roomHasReservedAccount(others, account.accountId)))
       return ackOk(ack, { ok: false, reason: "A connection cannot recover another seat in the same table." });
     room.spectators.delete(socket.id);
     const oldId = p.id;

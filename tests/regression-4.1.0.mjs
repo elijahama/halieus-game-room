@@ -92,7 +92,12 @@ assert.match(
 );
 assert.match(
   archive,
-  /await rename\(`\$\{finalPath\}\.tmp`, finalPath\)[\s\S]*?await recordGuildSessionResult/s,
+  /async function commitJson[\s\S]*?await writeFile\(temporary,[\s\S]*?await rename\(temporary, path\)/,
+  'A committed session must be written to a temporary file and renamed into place',
+);
+assert.match(
+  archive,
+  /await commitJson\(finalPath, record\)[\s\S]*?if\s*\(!recovering && [^)]*[\s\S]*?await recordGuildSessionResult/,
   'Guild result projection must happen only after the canonical final archive write',
 );
 

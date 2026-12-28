@@ -108,6 +108,11 @@ jobs:
       - name: Validate tournament ratings and HGR-wide replay archive foundation
         run: npm run test:replays:all
 
+      - name: Verify participant access to Game History and Profile withdrawals
+        run: |
+          npm run test:history
+          npm run test:browser:account-workspace
+
       - name: Reproduce owner Cloud Update deferred-Control regression environment
         env:
           HGR_CONTROL_DEFER_REFRESH: "1"
@@ -126,59 +131,63 @@ jobs:
       - name: Verify Daily Word anti-farming in real sockets
         run: node tests/runtime-daily-word-fair-play-4.5.5e.mjs
 
-      - name: Browser gate 1/14 - Push enrollment
+      - name: Browser gate 1/15 - Games on phones and tablets through rotation
+        timeout-minutes: 5
+        run: node tests/browser-game-library-4.5.5l.mjs
+
+      - name: Browser gate 2/15 - Push enrollment
         timeout-minutes: 5
         run: node tests/browser-push-enrollment-4.5.5v.mjs
 
-      - name: Browser gate 2/14 - Guild add friend
+      - name: Browser gate 3/15 - Guild add friend
         timeout-minutes: 5
         run: node tests/browser-guild-add-friend-4.5.5w.mjs
 
-      - name: Browser gate 3/14 - Mega Board spectator layout
+      - name: Browser gate 4/15 - Mega Board spectator layout
         timeout-minutes: 5
         run: node tests/browser-mega-spectator-layout-4.5.5x.mjs
 
-      - name: Browser gate 4/14 - Mega Board portrait
+      - name: Browser gate 5/15 - Mega Board portrait
         timeout-minutes: 5
         run: npm run test:browser:mega-portrait
 
-      - name: Browser gate 5/14 - Mega Board compact layout
+      - name: Browser gate 6/15 - Mega Board compact layout
         timeout-minutes: 5
         run: npm run test:browser:mega-compact
 
-      - name: Browser gate 6/14 - Built release identity
+      - name: Browser gate 7/15 - Built release identity
         timeout-minutes: 5
         run: npm run test:release:browser
 
-      - name: Browser gate 7/14 - Theme atmosphere
+      - name: Browser gate 8/15 - Theme atmosphere
         timeout-minutes: 5
         run: node tests/browser-theme-atmosphere.mjs
 
-      - name: Browser gate 8/14 - Mega Board portfolio
+      - name: Browser gate 9/15 - Mega Board portfolio
         timeout-minutes: 5
         run: node tests/browser-mega-board-portfolio.mjs
 
-      - name: Browser gate 9/14 - Mega Board auction
+      - name: Browser gate 10/15 - Mega Board auction
         timeout-minutes: 5
         run: node tests/browser-mega-auction-real-react.mjs
 
-      - name: Browser gate 10/14 - Mobile lobby and Test Lab
+      - name: Browser gate 11/15 - Mobile lobby and Test Lab
         timeout-minutes: 5
         run: node tests/browser-mobile-lobby-testlab-layout.mjs
 
-      - name: Browser gate 11/14 - Mega Board mobile overlays
+      - name: Browser gate 12/15 - Mega Board mobile overlays
         timeout-minutes: 5
         run: npm run test:browser:mega-mobile-overlays
 
-      - name: Browser gate 12/14 - Mega Board mobile integration
+      - name: Browser gate 13/15 - Mega Board mobile integration
         timeout-minutes: 5
         run: npm run test:browser:mobile-integration
 
-      - name: Browser gate 13/14 - Control state
+      - name: Browser gate 14/15 - Control state
         timeout-minutes: 5
         run: node tests/browser-control-state.mjs
 
-      - name: Browser gate 14/14 - Control branding
+      - name: Browser gate 15/15 - Control branding
         timeout-minutes: 5
         run: node tests/browser-control-branding.mjs
 

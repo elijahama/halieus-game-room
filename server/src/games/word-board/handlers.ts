@@ -1,4 +1,4 @@
-import { publicProgressionPlayer, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { publicProgressionPlayer, seatAccessError, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -90,8 +90,32 @@ export function getWordBoardRoomCount(){return [...rooms.values()].filter((room)
 export function getWordBoardChatIdentity(c:string,socketId:string){const room=rooms.get(cleanCode(c));if(!room)return null;const p=room.players.find((x)=>x.id===socketId&&x.isConnected);if(p)return{name:p.name,role:"player" as const};const s=room.spectators.get(socketId);return s?{name:s,role:"spectator" as const}:null;}
 export function registerWordBoardHandlers(io:Server,socket:Socket){
  socket.on("word-board:create",(payload:any,ack:(r:any)=>void)=>{const c=cleanCode(payload?.code)||token().slice(0,6);if(rooms.has(c)&&rooms.get(c)?.phase!=="finished")return ack({ok:false,reason:"That Word Board room already exists."});const n=cleanName(payload?.playerName);if(!n)return ack({ok:false,reason:"Enter a player name."});const p:Player={id:socket.id,reconnectToken:token(),name:n,isHost:true,isAi:false,aiDifficulty:null,isConnected:true,seat:0,score:0,rackCount:0,rack:[],result:null};const room:Room={code:c,createdAt:Date.now(),startedAt:null,updatedAt:Date.now(),phase:"lobby",matchMode:mode(payload?.matchMode),dictionaryMode:payload?.dictionaryMode==="challenge"?"challenge":payload?.dictionaryMode==="open"?"open":"standard",players:[p],spectators:new Map(),board:makeBoard(),bag:makeBag(),currentPlayerId:null,winnerPlayerId:null,consecutivePasses:0,status:"Waiting for another player.",actionSequence:0,actionLog:[],challenge:null};rooms.set(c,room);emit(io,room);ack({ok:true,code:c,playerId:p.id,reconnectToken:p.reconnectToken,state:publicState(room,p.id,false)});});
- socket.on("word-board:join",(payload:any,ack:(r:any)=>void)=>{const room=rooms.get(cleanCode(payload?.code));if(!room)return ack({ok:false,reason:"Word Board room not found."});if(room.phase!=="lobby"||room.players.length>=4)return ack({ok:false,reason:"That Word Board table is full or already started."});const n=cleanName(payload?.playerName);if(!n)return ack({ok:false,reason:"Enter a player name."});const p:Player={id:socket.id,reconnectToken:token(),name:n,isHost:false,isAi:false,aiDifficulty:null,isConnected:true,seat:room.players.length,score:0,rackCount:0,rack:[],result:null};room.players.push(p);emit(io,room);ack({ok:true,code:room.code,playerId:p.id,reconnectToken:p.reconnectToken,state:publicState(room,p.id,false)});});
- socket.on("word-board:reconnect",(payload:any,ack:(r:any)=>void)=>{const room=rooms.get(cleanCode(payload?.code));const t=typeof payload?.reconnectToken==="string"?payload.reconnectToken.trim().toUpperCase():"";const p=room?.players.find((x)=>x.reconnectToken===t&&!x.isAi);if(!room||!p)return ack({ok:false,reason:"That saved Word Board seat is not available."});const old=p.id;p.id=socket.id;p.isConnected=true;if(room.currentPlayerId===old)room.currentPlayerId=p.id;if(room.winnerPlayerId===old)room.winnerPlayerId=p.id;if(room.challenge?.moverId===old)room.challenge.moverId=p.id;if(room.challenge?.nextPlayerId===old)room.challenge.nextPlayerId=p.id;emit(io,room);ack({ok:true,code:room.code,playerId:p.id,reconnectToken:p.reconnectToken,state:publicState(room,p.id,false)});});
+ socket.on("word-board:join",(payload:any,ack:(r:any)=>void)=>{const room=rooms.get(cleanCode(payload?.code));if(!room)return ack({ok:false,reason:"Word Board room not found."});if(room.phase!=="lobby"||room.players.length>=4)return ack({ok:false,reason:"That Word Board table is full or already started."});const n=cleanName(payload?.playerName);if(!n)return ack({ok:false,reason:"Enter a player name."});
+  const seatError = seatAccessError(room.players, socket.id);
+  if (seatError) return ack({ ok: false, reason: seatError });
+  room.spectators.delete(socket.id);
+  const p:Player={id:socket.id,reconnectToken:token(),name:n,isHost:false,isAi:false,aiDifficulty:null,isConnected:true,seat:room.players.length,score:0,rackCount:0,rack:[],result:null};room.players.push(p);emit(io,room);ack({ok:true,code:room.code,playerId:p.id,reconnectToken:p.reconnectToken,state:publicState(room,p.id,false)});});
+ socket.on("word-board:reconnect",(payload:any,ack:(r:any)=>void)=>{const room=rooms.get(cleanCode(payload?.code));const t=typeof payload?.reconnectToken==="string"?payload.reconnectToken.trim().toUpperCase():"";const p=room?.players.find((x)=>x.reconnectToken===t&&!x.isAi);if(!room||!p)return ack({ok:false,reason:"That saved Word Board seat is not available."});
+  const seatError = seatAccessError(room.players, socket.id, p);
+  if (seatError) return ack({ ok: false, reason: seatError });
+  room.spectators.delete(socket.id);
+  const old = p.id;
+  p.id = socket.id;
+  p.isConnected = true;
+  if (room.currentPlayerId === old) room.currentPlayerId = p.id;
+  if (room.winnerPlayerId === old) room.winnerPlayerId = p.id;
+  const pending = room.challenge;
+  if (pending && old !== p.id) {
+    // A challenge restores every seat, including players who did not move.
+    // Move both private snapshots with the verified seat on every reconnect.
+    if (pending.moverId === old) pending.moverId = p.id;
+    if (pending.nextPlayerId === old) pending.nextPlayerId = p.id;
+    pending.racksBefore[p.id] = pending.racksBefore[old];
+    pending.scoresBefore[p.id] = pending.scoresBefore[old];
+    delete pending.racksBefore[old];
+    delete pending.scoresBefore[old];
+  }
+  emit(io,room);ack({ok:true,code:room.code,playerId:p.id,reconnectToken:p.reconnectToken,state:publicState(room,p.id,false)});});
  socket.on("word-board:spectate",(payload:any,ack:(r:any)=>void)=>{const room=rooms.get(cleanCode(payload?.code));if(!room)return ack({ok:false,reason:"Word Board room not found."});room.spectators.set(socket.id,cleanName(payload?.playerName)||"Spectator");emit(io,room);ack({ok:true,state:publicState(room,null,true)});});
  socket.on("word-board:add-ai",(payload:any,ack:(r:any)=>void)=>{const room=rooms.get(cleanCode(payload?.code));const host=room?.players.find((x)=>x.id===socket.id&&x.isHost);if(!room||!host)return ack({ok:false,reason:"Only the host can add AI."});if(room.phase!=="lobby"||room.players.length>=4)return ack({ok:false,reason:"Word Board supports up to four players."});const used=new Set(room.players.map((p)=>p.name));const n=AI_NAMES.find((x)=>!used.has(x))??`Word AI ${room.players.length}`;room.players.push({id:`wb-ai-${token()}`,reconnectToken:"",name:n,isHost:false,isAi:true,aiDifficulty:difficulty(payload?.difficulty),isConnected:true,seat:room.players.length,score:0,rackCount:0,rack:[],result:null});emit(io,room);ack({ok:true});});
  socket.on("word-board:remove-ai",(payload:any,ack:(r:any)=>void)=>{const room=rooms.get(cleanCode(payload?.code));const host=room?.players.find((x)=>x.id===socket.id&&x.isHost);if(!room||!host||room.phase!=="lobby")return ack({ok:false,reason:"Only the host can remove AI before play."});room.players=room.players.filter((x)=>!(x.id===payload?.playerId&&x.isAi));room.players.forEach((p,i)=>p.seat=i);emit(io,room);ack({ok:true});});

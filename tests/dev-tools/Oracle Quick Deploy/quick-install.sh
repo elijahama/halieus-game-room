@@ -69,6 +69,18 @@ if ! id "$SERVICE_USER" >/dev/null 2>&1; then
   exit 1
 fi
 
+# Provision this credential separately, before activation. Never generate or
+# print it during a routine update; the app and local installer share the file.
+MAINTENANCE_AUTH_FILE="$ENV_DIR/maintenance-auth.header"
+if [[ ! -f "$MAINTENANCE_AUTH_FILE" || -L "$MAINTENANCE_AUTH_FILE" ]] ||
+   [[ "$(stat -c '%u' "$MAINTENANCE_AUTH_FILE")" != "0" ||
+      "$(stat -c '%g' "$MAINTENANCE_AUTH_FILE")" != "$(id -g "$SERVICE_USER")" ||
+      ! "$(stat -c '%a' "$MAINTENANCE_AUTH_FILE")" =~ ^(440|640)$ ]] ||
+   ! runuser -u "$SERVICE_USER" -- node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");if(!/^Authorization: Bearer [a-f0-9]{64}\n?$/.test(s))process.exit(1)' "$MAINTENANCE_AUTH_FILE" >/dev/null 2>&1; then
+  echo "Private maintenance credential is missing or invalid; stop and use approved provisioning." >&2
+  exit 1
+fi
+
 STAGE="$(mktemp -d /tmp/halieus-stage.XXXXXX)"
 trap 'rm -rf "$STAGE"' EXIT
 unzip -q "$SOURCE_ZIP" -d "$STAGE/source"
@@ -217,8 +229,13 @@ verify_live_rooms_idle() {
     echo "[STOPPED] Oracle /health is unreachable at 127.0.0.1:3000 before $gate. Live room occupancy cannot be verified; production was not changed." >&2
     return 1
   fi
-  if ! printf '%s' "$health_json" | node "$CANDIDATE_DIR/scripts/assert-release-idle.mjs"; then
-    echo "[STOPPED] Oracle /health did not confirm an idle Game Room before $gate. Active or unverifiable rooms prevent deployment." >&2
+  local check
+  if ! check="$(printf '%s' "$health_json" | node "$CANDIDATE_DIR/scripts/assert-release-idle.mjs" "$gate" 2>&1)"; then
+    if [[ "$check" == "[STOPPED] Oracle room check failed"* ]]; then
+      printf '%s\n' "$check" >&2
+    else
+      echo "[STOPPED] Oracle room check unavailable before $gate. Production remains running." >&2
+    fi
     return 1
   fi
 }
@@ -231,16 +248,17 @@ fi
 verify_live_rooms_idle "maintenance announcement"
 MAINTENANCE_GRACE_SECONDS="${MAINTENANCE_GRACE_SECONDS:-12}"
 MAINTENANCE_JSON="$(node -e 'const version=process.argv[1];const seconds=Number(process.argv[2])||12;process.stdout.write(JSON.stringify({state:"scheduled",reason:"HGR is about to restart for an update.",targetVersion:version,estimatedSeconds:seconds}))' "$EXPECTED_VERSION" "$MAINTENANCE_GRACE_SECONDS")"
-if curl -fsS -X POST   -H 'Content-Type: application/json'   --data "$MAINTENANCE_JSON"   http://127.0.0.1:3000/internal/maintenance >/dev/null 2>&1; then
+if curl -q --noproxy "*" -fsS --header @"$MAINTENANCE_AUTH_FILE" -X POST   -H 'Content-Type: application/json'   --data "$MAINTENANCE_JSON"   http://127.0.0.1:3000/internal/maintenance >/dev/null 2>&1; then
   echo "Connected players notified of the incoming HGR restart."
   sleep "$MAINTENANCE_GRACE_SECONDS"
 else
-  echo "Current server does not support maintenance notices yet; continuing activation."
+  echo 'Private maintenance announcement failed; stopping before activation.' >&2
+  exit 1
 fi
 
 # Recheck after the maintenance grace period, immediately before stopping production.
 if ! verify_live_rooms_idle "service activation"; then
-  curl --connect-timeout 4 --max-time 8 -fsS -X POST -H 'Content-Type: application/json' --data '{"state":"clear"}' http://127.0.0.1:3000/internal/maintenance >/dev/null 2>&1 || true
+  curl -q --noproxy "*" --header @"$MAINTENANCE_AUTH_FILE" --connect-timeout 4 --max-time 8 -fsS -X POST -H 'Content-Type: application/json' --data '{"state":"clear"}' http://127.0.0.1:3000/internal/maintenance >/dev/null 2>&1 || true
   echo "Activation cancelled; existing production service remains running." >&2
   exit 1
 fi

@@ -12,6 +12,7 @@
   let updateInFlight = false;
   let pendingRequestAction = null;
   let actorRole = null;
+  let updateBlocker = null;
   let relayUnavailable = false;
   let enrollmentSignature = "";
   const authorisationInFlight = new Set();
@@ -238,6 +239,12 @@
     // A local browser-window lifecycle request is NEVER a software update.
     const ready = !relayUnavailable && selectedDevice?.approval === "approved" && selectedDevice.online && selectedDevice.localControlOnline;
     const update = updateButton();
+    const notice = $("controlUpdateBlocker");
+    if (notice) {
+      const message = !busy && updateBlocker ? updateBlocker : "";
+      if (notice.textContent !== message) notice.textContent = message;
+      notice.hidden = !message;
+    }
     for (const button of lifecycleButtons()) {
       const enabled = ready && !busy && actorRole === "owner";
       button.disabled = !enabled;
@@ -249,15 +256,16 @@
         : "Owner approval and a connected local Control Agent are required.";
     }
     if (update) {
-      update.disabled = !ready || busy;
+      update.disabled = !ready || busy || Boolean(updateBlocker);
       update.dataset.updateState = updateBusy ? "running" : "idle";
       const copy = update.querySelector("small");
       if (copy && (ready || updateBusy || relayUnavailable)) copy.textContent = updateBusy ? updateProgressCopy(lastOperation)
         : relayUnavailable ? "Reconnecting to Control…"
-        : busy ? "Another owner-PC action is running" : "Ready · run the approved updater";
+        : busy ? "Another owner-PC action is running"
+          : updateBlocker ? (notice ? "Update blocked · see details below" : updateBlocker) : "Ready · run the approved updater";
       update.title = updateBusy ? "An update is already being tracked. See its progress above."
         : busy ? "Wait for the current owner-PC action to finish."
-          : ready ? "Update HGR on the owner PC" : "Approve enrollment and connect owner-PC Control first.";
+          : ready ? updateBlocker || "Update HGR on the owner PC" : "Approve enrollment and connect owner-PC Control first.";
     }
     const approve = $("approveCloudOwnerPc");
     if (approve) approve.disabled = !selectedDevice?.online || authorisationInFlight.has(selectedDevice?.deviceId);
@@ -510,7 +518,7 @@
       ? "Bridge disconnected"
       : controlConnected ? "Online" : "Control disconnected";
     if (button) {
-      button.disabled = !ready;
+      button.disabled = !ready || Boolean(updateBlocker);
       const copy = button.querySelector("small");
       if (copy) copy.textContent = ready
         ? "Runs the approved owner-PC updater"
@@ -519,7 +527,7 @@
     setReadiness(
       ready ? "Owner-PC Control ready" : bridgeConnected ? "Control Agent disconnected" : "Cloud bridge disconnected",
       ready
-        ? "Update HGR is enabled through the outbound owner-PC Control bridge. No arbitrary shell commands are accepted."
+        ? "The owner-PC Control bridge is connected. Check the Update tab for release readiness."
         : bridgeConnected
           ? "The enrolled PC bridge is connected, but the local HGR Control Agent is unavailable. The PC itself may be online."
           : "The website has not received a recent heartbeat from the Control bridge. This does not mean the PC is turned off.",
@@ -552,6 +560,7 @@
       ]);
       relayUnavailable = false;
       actorRole = status.actorRole || null;
+      updateBlocker = typeof status.updateBlocker === "string" ? status.updateBlocker : null;
       const cloudDevices = Array.isArray(status.devices) ? status.devices : [];
       renderDevice(chooseDevice(cloudDevices));
       renderPendingEnrollments(cloudDevices);
@@ -634,7 +643,7 @@
   async function startUpdate() {
     const button = updateButton();
     const device = selectedDevice;
-    if (relayUnavailable || updateInFlight || lastOperation?.state === "running" || !button || !device || device.approval !== "approved" || !device.online || !device.localControlOnline) return;
+    if (relayUnavailable || updateBlocker || updateInFlight || lastOperation?.state === "running" || !button || !device || device.approval !== "approved" || !device.online || !device.localControlOnline) return;
     const accepted = window.confirm("Update HGR from this owner PC now? This runs the normal validated HGR update + website deployment flow and may briefly restart the live site.");
     if (!accepted) return;
 

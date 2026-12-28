@@ -57,7 +57,8 @@
   .control-topbar .profile-chip>span:last-child{display:none}
   .control-topbar .control-game-room-return{display:none!important}
   .control-topbar #installControl:not([hidden]){
-    order:2;flex:1 1 100%;min-height:40px;font-size:11px
+    order:2;flex:0 1 auto;min-height:44px;min-width:0;padding-inline:9px;
+    font-size:11px;line-height:1.25;white-space:normal;overflow-wrap:anywhere
   }
   .control-section,.control-section>*{min-width:0}
   .hero-grid,.overview-grid,.games-layout{grid-template-columns:minmax(0,1fr)}
@@ -117,7 +118,7 @@
     border:1px solid rgba(162,186,230,.18);border-radius:12px;
     background:#1a2739;color:#e7eeff;font:inherit
   }
-  .control-mobile-more-grid button span{display:block;font-size:13px;font-weight:800}
+  .control-mobile-more-grid button span{display:block;font-size:13px;font-weight:800;overflow-wrap:anywhere}
   .control-mobile-more-grid button small{display:block;font-size:10px;line-height:1.4;color:#acbdd7;margin-top:3px}
   .control-mobile-more-grid button.is-active{border-color:#83a9ef;background:#263b58}
   .control-mobile-home-link{
@@ -146,6 +147,16 @@
   .metric-grid article,.performance-strip article{padding:11px 12px}
   .control-release-notice{padding:12px 14px}
 }
+/* Keep the install prompt from reserving the width of all three actions. */
+@media(max-width:539px){
+  .control-topbar .topbar-actions:has(#installControl:not([hidden])){
+    display:grid;width:clamp(116px,35vw,150px);
+    grid-template-columns:minmax(0,1fr) 44px;gap:6px
+  }
+  .control-topbar .profile-chip{grid-column:2}
+  .control-topbar #installControl:not([hidden]){grid-column:1/-1;width:100%}
+  .control-mobile-wordmark{overflow-wrap:anywhere}
+}
 @media(max-width:370px){
   .control-mobile-nav{padding-left:3px;padding-right:3px;gap:1px}
   .control-mobile-nav button b{font-size:9px}
@@ -154,6 +165,9 @@
   .control-mobile-heading{grid-template-columns:32px minmax(0,1fr);column-gap:6px}
   .control-mobile-headmark{width:32px;height:32px}
   .control-topbar .control-fullscreen-toggle:not([hidden]){max-width:82px;padding:7px 5px;font-size:10px}
+  .control-mobile-more-grid button{padding:9px}
+}
+@media(max-width:319px){
   .control-mobile-more-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){
@@ -274,6 +288,18 @@
   .control-mobile-nav button{min-height:44px;padding:3px 4px;flex-direction:row;gap:5px}
   .control-mobile-nav button svg{width:18px;height:18px}
   .control-main{padding-bottom:calc(72px + env(safe-area-inset-bottom))!important}
-  .control-mobile-more{bottom:calc(60px + env(safe-area-inset-bottom));max-height:calc(100dvh - 124px - env(safe-area-inset-bottom))}
+  .control-mobile-more{
+    bottom:calc(60px + env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 124px - env(safe-area-inset-bottom));
+    padding:8px 10px
+  }
+  .control-mobile-more-heading{margin-bottom:6px}
+  .control-mobile-more-grid{gap:6px}
+  .control-mobile-more-grid button{min-height:58px;padding:7px 8px}
+  .control-mobile-more-grid button span{font-size:12px}
+  .control-mobile-home-link{margin-top:6px}
+  @media(min-width:480px){
+    .control-mobile-more-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  }
   .operation-toast.is-minimized[data-corner^="bottom"]{bottom:calc(60px + env(safe-area-inset-bottom))}
 }

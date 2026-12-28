@@ -10,8 +10,8 @@ const port=await new Promise((ok,fail)=>{const s=createServer();s.once("error",f
 const base="http://127.0.0.1:"+port;
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),sockets=[];
 let child,output="";
-async function boot(){
- output="";child=spawn(process.execPath,["--import","tsx",resolve(root,"server/src/index.ts")],{cwd:resolve(root,"server"),env:{...process.env,PORT:String(port),HALIEUS_DATA_DIR:data,HALIEUS_OWNER_BOOTSTRAP_FILE:resolve(data,"bootstrap.txt"),HGR_COUCH_COOP_PILOT:"1",HGR_TIC_TAC_TOE_COUCH_DEV:"1"},stdio:"pipe"});
+async function boot(pilot="1",ticTacToe="1"){
+ output="";child=spawn(process.execPath,["--import","tsx",resolve(root,"server/src/index.ts")],{cwd:resolve(root,"server"),env:{...process.env,PORT:String(port),HALIEUS_DATA_DIR:data,HALIEUS_OWNER_BOOTSTRAP_FILE:resolve(data,"bootstrap.txt"),HGR_COUCH_COOP_PILOT:pilot??undefined,HGR_TIC_TAC_TOE_COUCH_DEV:ticTacToe??undefined},windowsHide:true,stdio:"pipe"});
  child.stdout.on("data",d=>output+=d);child.stderr.on("data",d=>output+=d);
  for(let i=0;i<200;i++){if(child.exitCode!==null)assert.fail(output);try{if((await fetch(base+"/health")).ok)return;}catch{}await wait(100);}
  assert.fail("Server startup failed: "+output);
@@ -45,6 +45,34 @@ try{
  const oldSequence=state.actionSequence,oldSeats=state.seats,oldBoard=state.state.board;
  const checkpoint=await readFile(resolve(data,"couch","tic-tac-toe",room.code+".json"),"utf8");
  assert.equal(checkpoint.includes(room.reconnectToken),false);
+ // A saved board must stay dormant until both flags are explicitly enabled.
+ // Pass undefined through spawn to omit a flag even when the runner has it set.
+ for(const [pilot, game] of [[null,null],[null,"1"],["1",null],["1","0"]]){
+  await stop();
+  await boot(pilot,game);
+  h=await connect(owner.cookie);
+  g=await connect(guest.cookie);
+  assert.deepEqual(await ack(h,"couch:capability"),{enabled:pilot==="1",ticTacToe:false});
+  const denied=[
+   await pair(h,"create",{game:"tic-tac-toe",boardSize:3,matchMode:"casual"}),
+   await action(h,"recover",{code:room.code,token:room.reconnectToken}),
+   await action(h,"move",{code:room.code,index:4,sequence:oldSequence})
+  ];
+  for(const result of denied){
+   assert.equal(result.ok,false);
+   assert.equal(result.state,undefined);
+   assert.equal(result.room,undefined);
+  }
+  const status=await pair(g,"status",{code});
+  if(pilot==="1")assert.deepEqual(status,{ok:true,status:"expired"});
+  else assert.equal(status.ok,false);
+  const history=await get("/game-history",guest.cookie);
+  assert.ok(!history.matches.some(match=>match.gameId==="tic-tac-toe"));
+  await stop();
+  const saved=await readFile(resolve(data,"couch","tic-tac-toe",room.code+".json"),"utf8");
+  assert.ok(saved===checkpoint,"Disabled pilot changed the saved board");
+ }
+ console.log("PASS missing or disabled pilot flags preserve the untouched board and hide pairing and history");
  await stop();await boot();h=await connect(owner.cookie);g=await connect(guest.cookie);
  assert.equal(yes(await pair(g,"status",{code})).status,"paired");
  assert.equal((await action(g,"recover",{code:room.code,token:room.reconnectToken})).ok,false);

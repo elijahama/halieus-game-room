@@ -21,9 +21,11 @@ app.use(express.json());
 registerAccountRoutes(app);
 app.use((_req,res)=>res.json({ok:true}));
 const http=createServer(app), io=new Server(http);
+const roomEvents=Object.keys(accessGames).flatMap(game=>
+  ["create","join","spectate","watch","reconnect"].map(action=>(game==="mega-board"?"game":game)+":"+action));
 io.on("connection",socket=>{
   registerPlayerAccess(socket);
-  for(const event of ["game:create","poker:join","whot:spectate","whot:join","room-chat:send","game:reconnect","couch:pair"])
+  for(const event of [...roomEvents,"room-chat:send","couch:pair"])
     socket.on(event,(...args)=>args.at(-1)({ok:true}));
 });
 await new Promise(resolve=>http.listen(0,"127.0.0.1",resolve));
@@ -66,13 +68,19 @@ try {
   for(const route of ["/guilds/a/messages","/accounts/friends/requests","/accounts/game-requests","/accounts/game-invites","/feedback"])
     assert.equal((await api(route,player.cookie,{})).status,403,route);
   assert.equal((await api("/auth/status",player.cookie)).body.authenticated,true);
-  for(const game of Object.keys(accessGames).filter(game=>game!=="tic-tac-toe")) {
+  for(const game of Object.keys(accessGames)) {
     for(const [event,feature] of [["create","host"],["join","join"],["spectate","watch"]])
       assert.deepEqual(roomRequirements((game==="mega-board"?"game":game)+":"+event),[feature,game]);
   }
   client=connect("http://127.0.0.1:"+http.address().port,{transports:["websocket"],extraHeaders:{Cookie:player.cookie}});
   await new Promise((resolve,reject)=>{client.once("connect",resolve);client.once("connect_error",reject);});
   const send=(event,payload={})=>client.timeout(3000).emitWithAck(event,payload);
+  // These are middleware decisions. Each game's own eligibility and seat
+  // checks still run after an allowed request in the assembled server.
+  for(const event of roomEvents){
+    assert.equal((await send(event,{role:"owner"})).ok,event.endsWith(":reconnect"),event);
+  }
+  for(const action of ["create","request","approve"])assert.equal((await send("couch:pair",action)).ok,false);
   for(const event of ["game:create","poker:join","whot:spectate","room-chat:send"])
     assert.equal((await send(event,{role:"owner"})).ok,false,event);
   assert.equal((await send("couch:pair","create")).ok,false);
@@ -93,6 +101,9 @@ try {
   assert.deepEqual(updated.disabledFeatures,["guildChat","poker"]);
   assert.ok((await api("/admin/snapshot",owner.cookie)).body.audit.some(e=>e.targetId===id&&e.action==="account.access"));
   assert.equal((await set(owner.cookie,[])).status,200);
+  for(const event of roomEvents)assert.equal((await send(event)).ok,true,event);
+  for(const action of ["create","request","approve"])assert.equal((await send("couch:pair",action)).ok,true);
+  console.log("PASS access middleware for all 16 game IDs, 80 event combinations before and after policy changes and Couch pairing actions");
   assert.equal((await send("poker:join")).ok,true);
   await api("/auth/logout",player.cookie,{});
   assert.equal((await send("whot:join")).ok,false);

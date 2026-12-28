@@ -39,6 +39,14 @@ export function SoloTournamentPanel({ account, liveRooms, onCreateRoom, onOpenRo
     try { return await accountApi<T>(url, { ...init, cache: "no-store", signal: abort.signal }); }
     finally { window.clearTimeout(timeout); }
   }
+  async function copyInvitation(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      setNotice("Invitation ID copied.");
+    } catch {
+      setNotice("Select the invitation ID and copy it manually.");
+    }
+  }
   async function refresh() {
     if (locked.current) return;
     const stamp = ++generation.current;
@@ -136,9 +144,10 @@ export function SoloTournamentPanel({ account, liveRooms, onCreateRoom, onOpenRo
         <header><h2>{t.name}</h2><span>{t.status==="seeded"?"In progress":t.status==="completed"?"Champion confirmed":t.status==="cancelled"?"Cancelled":"Registration open"}</span></header>
         <p>{t.format==="four-player-double-elimination"?"Double":"Single"} elimination · {t.entrantAccountIds.length}/4 players</p>
         <p className="hgr-solo-entrants">{t.entrantAccountIds.map((id,i)=><span key={id}>{i+1}. {label(t,id)}</span>)}</p>
-        <div className="hgr-solo-invite"><span>Invitation ID: <code>{t.id}</code></span>
-          <button className="button-muted" type="button" onClick={()=>void navigator.clipboard.writeText(t.id)
-            .then(()=>setNotice("Invitation ID copied.")).catch(()=>setNotice("Copy the invitation ID shown above."))}>Copy invitation</button></div>
+        {t.status === "registration" && t.entrantAccountIds.length < 4 &&
+          <div className="hgr-solo-invite"><span>Invitation ID: <code>{t.id}</code></span>
+            <button className="button-muted" type="button" onClick={()=>void copyInvitation(t.id)}>Copy invitation</button>
+          </div>}
         <div className="hgr-solo-actions">
           {host && t.status==="registration" && <button type="button" className="button-primary" disabled={busy || t.entrantAccountIds.length!==4}
             onClick={()=>void submit(base+"/seed",{},"Bracket started. Seed 1 faces 4; seed 2 faces 3.")}>Start bracket</button>}

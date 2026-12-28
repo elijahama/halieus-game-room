@@ -123,6 +123,81 @@ try{
     assert.deepEqual(errors,[],label+": page errors");
     await page.close();
   }
+  // Reproduce a browser offering installation while the fullscreen action is visible.
+  const touch=await browser.newPage({viewport:{width:320,height:568},hasTouch:true,reducedMotion:"reduce"});
+  await touch.goto(origin+"/control/");
+  await touch.addScriptTag({content:exposed});
+  await touch.addScriptTag({path:resolve(pub,"control/install.js")});
+  await touch.evaluate(async()=>{
+    document.getElementById("accessState").hidden=true;
+    window.__mobileControlAudit.bindUi();
+    document.getElementById("controlFullscreen").hidden=false;
+    const event=new Event("beforeinstallprompt",{cancelable:true});
+    window.promptCount=0;
+    event.prompt=async()=>{window.promptCount++};
+    event.userChoice=Promise.resolve({outcome:"dismissed"});
+    window.dispatchEvent(event);
+    await document.fonts.ready;
+  });
+  const more=touch.locator("#controlMobileMoreButton");
+  const menu=touch.locator("#controlMobileMore");
+  const install=touch.locator("#installControl");
+  assert.ok(await install.isVisible());
+  for(const [width,height] of [[320,568],[568,320],[480,320],[360,780],[780,360],[844,390],[915,412],[960,540],[390,844],[320,568]]){
+    const size=width+"x"+height;
+    await touch.setViewportSize({width,height});
+    const header=await touch.evaluate(()=>{
+      const box=selector=>document.querySelector(selector).getBoundingClientRect();
+      const title=box("#sectionTitle");
+      const buttons=["#controlFullscreen","#installControl","#profileChip"].map(selector=>{
+        const el=document.querySelector(selector),r=el.getBoundingClientRect();
+        return r.width>=44&&r.height>=44&&r.right<=innerWidth+1&&r.left>=0&&
+          el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      });
+      return {buttons,title:title.width,top:box(".control-topbar").height,
+        overlap:title.right>box(".topbar-actions").left+1,overflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    assert.ok(header.title>=96&&!header.overlap,size+": legible title beside the install offer");
+    assert.ok(header.top<=(width>=540?76:121),size+": topbar leaves room for content");
+    assert.ok(header.buttons.every(Boolean),size+": three clear 44px targets");
+    assert.ok(header.overflow<=1,size+": page stays inside viewport");
+    await more.tap();
+    const sheet=await menu.evaluate(el=>{
+      const nav=document.querySelector(".control-mobile-nav").getBoundingClientRect();
+      const box=el.getBoundingClientRect();
+      return {extra:el.scrollHeight-el.clientHeight,wide:el.scrollWidth-el.clientWidth,
+        clear:box.top>=0&&box.bottom<=nav.top+1,reachable:[...el.querySelectorAll("button,a")].every(item=>{
+          const r=item.getBoundingClientRect();
+          return r.height>=44&&r.width>=44&&item.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        })};
+    });
+    assert.ok(sheet.clear&&sheet.extra<=1&&sheet.wide<=1&&sheet.reachable,size+": More fits above navigation without another scroll "+JSON.stringify(sheet));
+    await menu.locator('[data-section="development"]').tap();
+    assert.equal(await touch.locator("#sectionTitle").textContent(),"Development activity");
+    assert.equal(await menu.isVisible(),false);
+  }
+  // With the keyboard reducing available height the last link must remain
+  // reachable even when the sheet genuinely needs to scroll.
+  for(const [width,height] of [[390,290],[568,220]]){
+    await touch.setViewportSize({width,height});
+    await more.tap();
+    const home=menu.getByRole("link",{name:"Open Game Room"});
+    await home.focus();
+    await home.scrollIntoViewIfNeeded();
+    assert.ok(await home.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.width>=44 && r.height>=44 && r.bottom<=innerHeight && el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }),"Last link remains visible and tappable on a short screen");
+    await touch.keyboard.press("Escape");
+    assert.equal(await menu.isVisible(),false);
+    assert.ok(await more.evaluate(el=>el===document.activeElement));
+  }
+  await touch.setViewportSize({width:320,height:568});
+  await install.tap();
+  assert.equal(await install.isVisible(),false);
+  assert.equal(await touch.evaluate(()=>window.promptCount),1);
+  await touch.close();
+  console.log("PASS Control install offer, fullscreen, profile and all More actions through ten phone and tablet sizes");
   console.log("PASS LP-inspired HGR Control mobile shell: 320/360/390 phone, 820/960 tablet, 1024/1440 desktop, 5 fixed tabs, More access to all sections, keyboard, fullscreen, safe area and no horizontal overflow");
 }finally{
   await browser.close();

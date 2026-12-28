@@ -1,6 +1,6 @@
 {
   "name": "halieus-game-room-client",
-  "version": "4.9.4",
+  "version": "4.9.5",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,9 +11,12 @@
     "prebuild": "node ../scripts/copy-approved-pwa-icon.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/exo-2": "6.0.1",
     "@fontsource-variable/fredoka": "5.3.0",
+    "@fontsource-variable/sora": "6.0.1",
     "@fontsource-variable/unbounded": "5.3.0",
     "@fontsource/alata": "5.3.0",
+    "@fontsource/michroma": "6.0.1",
     "@fontsource/righteous": "5.3.0",
     "@fontsource/varela-round": "5.3.0",
     "@vitejs/plugin-react": "5.2.0",

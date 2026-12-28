@@ -10,6 +10,28 @@ export function registerProgressionIdentity(socketId: string, identity: () => Id
 /** Server-internal authenticated socket identity, never derived from player-entered display names. */
 export function getProgressionSocketIdentity(socketId: string): Identity | null { return identities.get(socketId)?.() ?? null; }
 
+/** Reconnect tokens for guest seats remain portable. A signed-in seat also
+ * requires the original account, including when a family shares one device. */
+export function canRecoverPlayerSeat(player: { id: string; progressionIdentity?: Identity }, socketId: string): boolean {
+  const owner = player.progressionIdentity ?? getProgressionSocketIdentity(player.id);
+  return !owner || getProgressionSocketIdentity(socketId)?.accountId === owner.accountId;
+}
+
+/** Enforce one seat per socket and verified account before replacing AI,
+ * removing a spectator or changing any turn, hand or score references. */
+type ReservedSeat = Parameters<typeof roomHasReservedAccount>[0][number] & { progressionIdentity?: Identity };
+export function seatAccessError(players: readonly ReservedSeat[], socketId: string, recovering?: ReservedSeat): string | null {
+  if (recovering && !canRecoverPlayerSeat(recovering, socketId)) {
+    return "Sign in with the original account to recover this seat.";
+  }
+  const others = recovering ? players.filter(player => player !== recovering) : players;
+  const identity = getProgressionSocketIdentity(socketId);
+  if (others.some(player => player.id === socketId) || (identity && roomHasReservedAccount(others, identity.accountId))) {
+    return "You already have a seat in this room. Recover that seat to continue.";
+  }
+  return null;
+}
+
 /** For internal live-room social presence only: no name-matching, no AI, no guests.
  * Consumers MUST strip the resulting account IDs from general room listings.
  */

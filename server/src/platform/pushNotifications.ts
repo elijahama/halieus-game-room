@@ -171,6 +171,10 @@ export function registerPushRoutes(app: Express, accountFor: AccountResolver): v
     if (!device) {
       response.status(404).json({ok:false,reason:"This device has no active subscription for your account."});return;
     }
+    // Device enrolment can outlive the administrator role.
+    if (device.topics.includes("operations") && account.role !== "owner" && account.role !== "admin") {
+      response.status(403).json({ok:false,reason:"Control test alerts require an owner or administrator account."});return;
+    }
     const now=Date.now(),key=account.id+"|"+endpoint;
     if (now-(lastTestByDevice.get(key)??0)<30_000) {
       response.status(429).json({ok:false,reason:"A test was sent recently. Try again shortly."});return;
@@ -236,18 +240,20 @@ export async function sendHgrPush(accountIds: readonly string[], notice: HgrPush
     tag:String(notice.tag).slice(0,120),
     game: typeof notice.game === "string" ? notice.game.slice(0,40) : undefined,
   });
-  const expired=new Set<string>();
+  // The same endpoint can be re-enrolled while a gateway request is in flight.
+  // Only the exact subscription that received the failure may be retired.
+  const expired=new Set<DeviceSubscription>();
   await Promise.allSettled(subscriptions.map(async (item) => {
     try {
       await webPush.sendNotification({endpoint:item.endpoint,keys:item.keys},payload,{TTL:notice.topic==="operations"?300:7200,urgency:notice.topic==="operations"?"high":"normal"});
     } catch (e) {
       const status=typeof e==="object" && e && "statusCode" in e
         ? Number((e as {statusCode:unknown}).statusCode) : 0;
-      if (status===404 || status===410) expired.add(item.endpoint);
+      if (status===404 || status===410) expired.add(item);
     }
   }));
-  if (expired.size && state===s) {
-    state.subscriptions=state.subscriptions.filter(item=>!expired.has(item.endpoint));
+  if (state===s && s.subscriptions.some(item=>expired.has(item))) {
+    state.subscriptions=s.subscriptions.filter(item=>!expired.has(item));
     await save();
   }
 }

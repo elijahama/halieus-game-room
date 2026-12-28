@@ -1,3 +1,5 @@
+import { isPrivateMaintenanceAuthorized } from './platform/privateMaintenance.js';
+import { deploymentBlocker, unverifiedRooms } from "../../shared/platform/deployment-rooms.mjs";
 import { archiveCompletedMegaGame } from "./games/mega-board/utils/mega-history.js";
 import { registerGameHistoryRoutes } from "./platform/game-history.js";
 import { registerRankedMatchHistoryRoutes } from "./platform/ranked-match-history.js";
@@ -49,7 +51,7 @@ import { hasSparRecoverySeat, hasSparReservedAccount, getSparBulkRoomState, clos
 import { closeWordBoardRoom, hasWordBoardRecoverySeat, hasWordBoardReservedAccount, getWordBoardBulkRoomState, getWordBoardChatIdentity, getWordBoardLiveRoomSummaries, getWordBoardRoomCount, registerWordBoardHandlers } from "./games/word-board/handlers.js";
 import { closeBlackjackRoom, hasBlackjackRecoverySeat, hasBlackjackReservedAccount, getBlackjackBulkRoomState, getBlackjackChatIdentity, getBlackjackLiveRoomSummaries, getBlackjackRoomCount, registerBlackjackHandlers } from "./games/blackjack/rebuild.js";
 import { closeWhotRoom, hasWhotRecoverySeat, hasWhotReservedAccount, getWhotBulkRoomState, getWhotChatIdentity, getWhotLiveRoomSummaries, getWhotRoomCount, registerWhotHandlers } from "./games/whot/rebuild.js";
-import { finalizeSession, getSessionArchiveStatus } from "./platform/sessionArchive.js";
+import { finalizeSession, getSessionArchiveStatus, recoverPendingSessions } from "./platform/sessionArchive.js";
 import { APP_VERSION } from "../../shared/version.js";
 import { normaliseHgrPublicOrigin } from "./platform/publicOrigin.js";
 import { RELEASE_FINGERPRINT } from "../../shared/release.js";
@@ -68,6 +70,7 @@ import { registerSpeedDieHandlers } from "./games/mega-board/handlers/speedDieHa
 import { registerSessionHandlers } from "./games/mega-board/handlers/sessionHandlers.js";
 import { registerTradeHandlers } from "./games/mega-board/handlers/tradeHandlers.js";
 import { registerTurnHandlers } from "./games/mega-board/handlers/turnHandlers.js";
+import type { GameRoom } from "./games/mega-board/types/game.js";
 import { rooms } from "./games/mega-board/state/rooms.js";
 import { endRoom } from "./games/mega-board/utils/room-lifecycle.js";
 import { listSpectators, removeSpectator } from "./games/mega-board/state/spectators.js";
@@ -184,6 +187,28 @@ if (soloTournamentEnabled) {
 registerPushRoutes(app, getAuthenticatedAccount);
 registerFeedbackRoutes(app, getAuthenticatedAccount, hasAdminSession);
 
+// Live discovery omits disconnected players. Use the same unfinished room
+// inventory as the administrative preflight so a reconnect stays possible.
+// Mega Board also retains results until the host leaves.
+function deploymentRoomCounts() {
+  return {
+    roomCountSchema: 1,
+    activeRooms: rooms.size,
+    activePokerRooms: getPokerBulkRoomState().count,
+    activeBlackjackRooms: getBlackjackBulkRoomState().count,
+    activeWhotRooms: getWhotBulkRoomState().count,
+    activeClassicRooms: getClassicBulkRoomState().count,
+    activeLudoRooms: getLudoBulkRoomState().count,
+    activeConnectFourRooms: getConnectFourBulkRoomState().count,
+    activeHiddenDictatorRooms: getHiddenDictatorBulkRoomState().count,
+    activeWordArenaRooms: getWordArenaBulkRoomState().count,
+    activeAyoRooms: getAyoBulkRoomState().count,
+    activeSparRooms: getSparBulkRoomState().count,
+    activeWordBoardRooms: getWordBoardBulkRoomState().count,
+    activeTicTacToeCouchRooms: getTicTacToeCouchRoomCount(),
+  };
+}
+
 app.get(
   "/health",
   (
@@ -198,16 +223,8 @@ app.get(
     version: APP_VERSION,
     releaseFingerprint: RELEASE_FINGERPRINT,
     status: "online",
-    activeRooms: rooms.size,
-    activePokerRooms: getPokerRoomCount(),
-    activeBlackjackRooms: getBlackjackRoomCount(),
-    activeWhotRooms: getWhotRoomCount(),
-    activeClassicRooms: getClassicRoomCount(),
+    ...deploymentRoomCounts(),
     retiredModules: [],
-    activeLudoRooms: getLudoRoomCount(),
-    activeConnectFourRooms: getConnectFourRoomCount(),
-    activeHiddenDictatorRooms: getHiddenDictatorRoomCount(),
-    activeWordArenaRooms: getWordArenaRoomCount(),
     connectedClients: io.engine.clientsCount,
     uptimeSeconds: Math.floor(
       process.uptime(),
@@ -453,14 +470,10 @@ onPublicAccessChanged((state) => {
   }
 });
 
-function isLoopbackRequest(request: Request): boolean {
-  const address = request.socket.remoteAddress ?? "";
-  return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
-}
-
 app.post("/internal/maintenance", (request: Request, response: Response) => {
-  if (!isLoopbackRequest(request)) {
-    response.status(403).json({ ok: false, reason: "Maintenance control is loopback-only." });
+  response.setHeader("Cache-Control", "no-store");
+  if (!isPrivateMaintenanceAuthorized(request)) {
+    response.status(403).json({ ok: false, reason: "Private maintenance authorization required." });
     return;
   }
 
@@ -501,8 +514,10 @@ app.post("/internal/maintenance", (request: Request, response: Response) => {
 });
 
 const getMegaBoardLiveRoomCount = () => [...rooms.values()].filter((room) => room.gameState?.phase !== "finished" && room.players.some((player) => !player.isAi && player.isConnected && !player.hasLeft)).length;
+const isVisibleMegaBoardRoom = (room: GameRoom) =>
+  room.gameState?.phase !== "finished" && (room.players.some((player) => !player.isAi && player.isConnected && !player.hasLeft) || listSpectators(room.code).length > 0);
 const getMegaBoardLiveRoomSummaries = () => [...rooms.values()]
-  .filter((room) => room.gameState?.phase !== "finished" && (room.players.some((player) => !player.isAi && player.isConnected && !player.hasLeft) || listSpectators(room.code).length > 0))
+  .filter(isVisibleMegaBoardRoom)
   .map((room) => ({
     game: "mega-board" as const,
     gameTitle: "Mega Board",
@@ -608,6 +623,19 @@ const hasReservedGame = (accountId: string, exceptCouchCode?: string): boolean =
 const registerCouchSocket = createCouchSocketRegistration(io, accountId => hasReservedGame(accountId));
 configureAccountAdminRuntimeControls({
   getRoomCount: authoritativeRoomCount,
+  getUpdateBlocker: () => {
+    const blocker = deploymentBlocker({ status: "online", ...deploymentRoomCounts() });
+    if (!blocker || blocker === unverifiedRooms) return blocker;
+    const guidance = ["Check Live and let play finish. Disconnected players may still have a saved seat."];
+    const boards = [...rooms.values()];
+    if (boards.some(room => room.gameState?.phase !== "finished" && !isVisibleMegaBoardRoom(room))) {
+      guidance.push("A Mega Board room has no connected players or spectators. Players can check Continue game.");
+    }
+    if (boards.some(room => room.gameState?.phase === "finished")) {
+      guidance.push("A Mega Board result is still open. The host can leave the results screen.");
+    }
+    return [blocker, ...guidance].join(" ");
+  },
   getTicTacToeControlRooms:()=>getTicTacToeCouchBulkRoomState().rooms,
   getBulkRoomState: publicBulkRoomState,
   getLiveRooms: getAllLiveRoomSummaries,
@@ -789,6 +817,12 @@ io.on(
 );
 
 await loadAccountStore();
+try {
+  const receipts = await recoverPendingSessions();
+  if (receipts.repaired || receipts.pending) console.info("Session archive recovery", receipts);
+} catch {
+  console.error("Session archive recovery could not read the pending directory.");
+}
 
 await loadPublicAccessState();
 await loadGuildStore();
@@ -971,7 +1005,7 @@ if (canServeClient) {
   );
 }
 
-httpServer.listen(PORT, () => {
+httpServer.listen({ port: PORT, host: process.env.HALIEUS_BIND_HOST || undefined }, () => {
   if (pushAvailable && process.env.SERVE_CLIENT === "true") releaseAlertWake = startControlReleaseAlerts(id => {const account=getAccountSummaryById(id);return account?.role==="owner"||account?.role==="admin";}).wake;
   console.log(
     "🎮 Halieus Game Room Server",

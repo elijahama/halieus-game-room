@@ -1,5 +1,26 @@
 # Halieus Game Room Masterbook
 
+## 4.9.5 · 28 December 2026
+
+The Games library keeps the selected view and first game reachable after rotating a small phone. The Control update path checks unfinished rooms again when the owner PC picks up the operation. An empty public list alone cannot establish that the rooms are idle.
+
+### Appearance
+
+Signature is the default for Appearance, room options and tournaments. Unbounded stays on major headings, Michroma marks short navigation and section labels, Sora covers option controls and Exo 2 distinguishes compact data. Existing board lettering, brand marks and the separate Test Lab previews keep their treatment. Under **Appearance → Logo & readability → Menu fonts**, choose **Balanced HGR** to restore the earlier mix on this device.
+
+### Games and accounts
+
+- A Guild manager can replace a fixture after both original lobbies have been cancelled before play. The bracket verifies the cancellation against the original pairing and keeps any started or partially scored fixture attached. Missing results cannot establish a draw.
+- When both boards or a deciding game finish before a manager links the fixture, participant History and report downloads can show the verified link. The server checks the fixture, board, room lifetime, start time and participants. It keeps ownership data private and the saved replay unchanged. A legacy replay without sufficient evidence keeps its original details.
+- Changing permissions closes a restricted Guild view. Restoring access checks membership and Solo availability again. Solo and Guild tournaments show invitation codes only while registration has places. Players can select the code manually if clipboard access is unavailable.
+- A player who loses access can still use [Profile](HGR_PLAYER_ACCESS.md) to withdraw their own open Solo entry. A change of account or seeding during confirmation prevents withdrawal.
+- In Word Board, a reconnect while a challenge is pending carries the previous rack and score to the new connection. A successful challenge restores the board, bag, rack and points for each seat. A spectator still receives no rack.
+- The Control menu keeps all four extra actions in reach at 480 × 320. At reduced heights the last link is reachable by keyboard and Escape restores focus.
+- The compiled server carries the English Word Board dictionary and its copyright notice. The build copies those two files individually so player records in the source data directory stay out of the runtime assets.
+- Archive repair preserves existing results. Signed-in seats remain tied to the original account. A push subscription expiry retires the affected device registration.
+
+The [roadmap](HGR_DELIVERY_BATCHES_AND_TOURNAMENT_ROADMAP.md) still requires the 4.9.9 platform audit and owner acceptance of both live tournament formats before 5.0. Tournament standings stay independent of ordinary Ranked scoring.
+
 ## 4.9.4 - Board details, trade balances and Control progress
 
 See the [4.9.4 release notes](HGR_RELEASE_4.9.4.md) for player guidance and device checks.

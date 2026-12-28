@@ -21,6 +21,10 @@ In **Owner settings → Players**, open **Player access** beneath a player, adju
 
 ### Boundaries
 
+If Tournament Mode or Mega Board access is off, open **Profile**, expand **Limited account** and select **Check my Solo entries**. Only your own open registrations appear. Choose **Withdraw** and confirm to leave before seeding. Cancelling the prompt keeps your place. If another tab switches accounts, reopen Profile before trying again. If the host seeds the bracket while the prompt is open, the entry stays in the bracket. The list contains no other players or match records. This action cannot cancel a tournament you host, withdraw from a seeded fixture or restore permission to enter.
+
+For Ayo, Spar, Blackjack, Poker, WHOT, Ludo, Cheat, Dominoes, Hidden Dictator, Word Board, Anagrams Race, Word Game and Password, sign in to the original account on the device holding the saved seat. The server checks the account and the saved token. A second tab can recover the same seat. It cannot claim an extra one. An existing guest seat still uses its token.
+
 Limits follow a signed-in player account. They do not identify a person playing as a guest or under another account. Existing matches, recovery, withdrawal and sign-out remain available. Restricting an account will not eject a player, close a room or erase data. Finish active fixtures before revoking access to tournament management.
 
 Only the owner can set limits. Owner and administrator accounts cannot be limited. Remove player limits before promoting an account. Existing accounts and invitations without limits retain normal access. The server checks new requests and socket actions against the current saved policy. Open screens refresh on the existing 20-second heartbeat while connected. Server checks still apply if a browser has stale controls.

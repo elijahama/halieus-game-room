@@ -1,4 +1,4 @@
-import { roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { seatAccessError, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 // Halieus Game Room 3.6.7 — isolated Blackjack rebuild engine.
 // This module is the active implementation; pre-3.6.7 source is retained only under docs/archive.
 import { randomBytes } from "node:crypto";
@@ -332,7 +332,8 @@ export function registerBlackjackHandlers(io: Server, socket: Socket): void {
   socket.on("blackjack:join", (payload: any, ack: (response: any) => void) => {
     const room = rooms.get(normaliseCode(payload?.code)); const name = normaliseName(payload?.playerName);
     if (!room) return ack({ ok: false, reason: "Blackjack room not found." });
-    if (room.players.some(p => p.id === socket.id)) return ack({ ok: false, reason: "You already have a seat at this table." });
+    const seatError = seatAccessError(room.players, socket.id);
+    if (seatError) return ack({ ok: false, reason: seatError });
     if (room.phase === "finished") return ack({ ok: false, reason: "This table has ended." });
     if (room.phase === "playing" || room.phase === "dealer") return ack({ ok: false, reason: "Wait for the current round or use recovery/spectate." });
     if (!name) return ack({ ok: false, reason: "A valid name is required." });
@@ -346,7 +347,8 @@ export function registerBlackjackHandlers(io: Server, socket: Socket): void {
   socket.on("blackjack:reconnect", (payload: any, ack: (response: any) => void) => {
     const room = rooms.get(normaliseCode(payload?.code)); const key = typeof payload?.reconnectToken === "string" ? payload.reconnectToken.trim().toUpperCase() : ""; const player = room?.players.find((p) => p.reconnectToken === key && !p.isAi);
     if (!room || !player) return ack({ ok: false, reason: "Blackjack recovery key not found." });
-    if (room.players.some(p => p !== player && p.id === socket.id)) return ack({ ok: false, reason: "You already have another Blackjack seat." });
+    const seatError = seatAccessError(room.players, socket.id, player);
+    if (seatError) return ack({ ok: false, reason: seatError });
     room.spectators.delete(socket.id);
     const previousId = player.id; player.id = socket.id; player.isConnected = true; if (normaliseName(payload?.playerName)) player.name = normaliseName(payload.playerName);
     if (room.currentTurnPlayerId === previousId) room.currentTurnPlayerId = player.id;

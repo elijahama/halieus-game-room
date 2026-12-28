@@ -21,3 +21,5 @@
 .hgr-solo h2{font-size:1.25rem}
 .hgr-solo h3{font-size:1.05rem}
 .hgr-solo button{font:inherit}
+
+.hgr-solo-invite code{user-select:all;-webkit-user-select:all}

@@ -290,6 +290,15 @@ export function createSoloTournamentRegistrationCoordinator(
       .sort((a,b) => b.updatedAt-a.updatedAt)
       .slice(0,50).map(t => copy(t));
   }
+  function registrations(accountId: string) {
+    ensureLoaded();
+    if (!validAccountId(accountId)) return [];
+    // Filter before projecting. The usual 50-row history window could hide a
+    // pending registration after a long series of completed brackets.
+    return [...tournaments.values()]
+      .filter(t => t.status === "registration" && t.hostAccountId !== accountId && t.entrantAccountIds.includes(accountId))
+      .map(({ id, name }) => ({ id, name }));
+  }
   function create(accountId: string, title: unknown, format: unknown = "four-player-single-elimination") {
     return change(current => {
       if (!validAccountId(accountId)) throw new SoloTournamentError(401, "Sign in first.");
@@ -605,7 +614,7 @@ export function createSoloTournamentRegistrationCoordinator(
       return {next,value:update};
     });
   }
-  return { load, recoverPendingResets, visible, create, join, leave, seed, bindRoom, approvePrestartReset, boundRoom, startBlock, recordFinishedGame, completedReplay, cancel };
+  return { load, recoverPendingResets, visible, registrations, create, join, leave, seed, bindRoom, approvePrestartReset, boundRoom, startBlock, recordFinishedGame, completedReplay, cancel };
 }
 // One shared live coordinator; HTTP, game:start and join protection must agree.
 let liveSoloCoordinator: ReturnType<typeof createSoloTournamentRegistrationCoordinator> | null = null;
@@ -635,7 +644,7 @@ export function registerSoloTournamentRegistrationRoutes(app:Express, authentica
   // Same coordinator is read by live lobby/AI/start/reconnect guards.
   const coordinator=liveSoloCoordinator ?? createSoloTournamentRegistrationCoordinator();
   liveSoloCoordinator = coordinator;
-  const handler=(action:(r:Request, id:string)=>Promise<unknown>|unknown)=>
+  const handler=(action:(r:Request, id:string)=>Promise<unknown>|unknown, view:"bracket"|"registrations"|"receipt"="bracket")=>
     async (request:Request,response:Response)=>{
       const account=authenticate(request);
       if (!account) {response.status(401).json({ok:false,reason:"Sign in first."});return;}
@@ -651,19 +660,34 @@ export function registerSoloTournamentRegistrationRoutes(app:Express, authentica
           if(!match){response.status(403).json({ok:false,reason:"Cross-site tournament changes are forbidden."});return;}
         }
       }
+      // The cookie can change in another tab while confirmation is open.
+      // A supplied identity is a precondition only. Always act as the session.
+      const expected = view === "receipt" ? request.body?.expectedAccountId : request.get("X-HGR-Expected-Account");
+      if ((view === "receipt" || (view === "registrations" && expected !== undefined)) && expected !== account.id) {
+        response.status(409).json({ok:false,reason:"Your account changed. Reopen Profile and check your entries."});
+        return;
+      }
       try {
         await coordinator.load();
         const result=await action(request,account.id);
+        response.setHeader("Cache-Control", "no-store");
+        if (view !== "bracket") {
+          response.json(view === "registrations" ? {ok:true,registrations:result} : {ok:true});
+          return;
+        }
         const rows = Array.isArray(result) ? result : [result];
         const ids = rows.flatMap(row => (row as SoloTournament | null)?.entrantAccountIds ?? []);
         const names = Object.fromEntries([...new Set(ids)].map(id => [id, lookupAccount?.(id)?.displayName]).filter(([,name]) => name));
-        response.setHeader("Cache-Control", "no-store");
         response.json({ok:true,tournament:result,names});
       } catch(error) {
         response.status(error instanceof SoloTournamentError ? error.statusCode : 503)
           .json({ok:false,reason:error instanceof SoloTournamentError ? error.message:"Solo registration store unavailable."});
       }
     };
+  // A player can withdraw their own unseeded entry after a policy change.
+  // Keep the full bracket routes, host controls and participant names gated.
+  app.get("/accounts/solo-registrations",handler((_r,a)=>coordinator.registrations(a),"registrations"));
+  app.post("/accounts/solo-registrations/:id/withdraw",handler((r,a)=>coordinator.leave(a,String(r.params.id)),"receipt"));
   app.get("/tournaments/solo",handler((_r,account)=>coordinator.visible(account)));
   app.post("/tournaments/solo",handler((r,a)=>coordinator.create(a,r.body?.name,r.body?.format)));
   app.post("/tournaments/solo/:id/join",handler((r,a)=>coordinator.join(a,String(r.params.id))));

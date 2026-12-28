@@ -1,7 +1,8 @@
 import { ThemeButton } from "./ThemeButton";
 import { HalieusBrandMark } from "./HalieusBrandMark";
 import type { HgrLogoPreset } from "../../../../shared/platform/brand";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { currentOptionType, saveOptionType, watchOptionType } from "../optionType";
 import {
   readDensity,
   readLogoPreset,
@@ -28,6 +29,7 @@ export function DisplaySettingsPanel({
   onToggleFullscreen,
   showFullscreen = true,
 }: DisplaySettingsPanelProps) {
+  const optionType = useSyncExternalStore(watchOptionType, currentOptionType);
   const [textScale, setTextScale] = useState<HalieusTextScale>(() => readTextScale());
   const [density, setDensity] = useState<HalieusDensity>(() => readDensity());
   const [logoPreset, setLogoPreset] = useState<HgrLogoPreset>(() => readLogoPreset());
@@ -75,7 +77,7 @@ export function DisplaySettingsPanel({
       </div>
 
       <details className="halieus-advanced-appearance">
-        <summary><strong>Logo &amp; readability</strong><small>Logo style, text size and interface density</small></summary>
+        <summary><strong>Logo &amp; readability</strong><small>Logo style, fonts, text size and spacing</small></summary>
         <div className="halieus-advanced-appearance-content">
       <div className="halieus-display-group halieus-display-group-logo">
         <header>
@@ -131,6 +133,16 @@ export function DisplaySettingsPanel({
 
       <div className="halieus-display-group halieus-display-group-readability">
         <header><div><strong>Readability</strong><small>Shared player settings used across the Game Room and in-game menus.</small></div></header>
+        <div className="halieus-preference-row hgr-type-choice">
+          <span><strong>Menu fonts</strong><small>Appearance, room options and tournaments</small></span>
+          <div role="group" aria-label="Menu fonts">
+            {(["signature", "balanced"] as const).map(value =>
+              <button type="button" key={value} className={optionType === value ? "is-active" : ""}
+                aria-pressed={optionType === value} onClick={() => saveOptionType(value)}>
+                {value === "signature" ? "Signature" : "Balanced HGR"}
+              </button>)}
+          </div>
+        </div>
         <div className="halieus-preference-row">
           <span><strong>Text size</strong><small>Small, standard or large interface text</small></span>
           <div role="group" aria-label="Text size">

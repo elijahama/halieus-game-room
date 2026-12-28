@@ -199,16 +199,18 @@ export function HomeScreen(props: HomeScreenProps) {
   const [personalStats, setPersonalStats] = useState<HalieusPersonalStats>(EMPTY_STATS);
   const [quickPlay, setQuickPlay] = useState<HalieusQuickPlayProfile>({ preferences: [] });
   const [dataError, setDataError] = useState("");
+  const limits = account?.disabledFeatures ?? [];
+  const tournamentOff = limits.includes("tournaments") || limits.includes("mega-board");
   const [soloAvailable, setSoloAvailable] = useState(false);
   useEffect(() => {
     setSoloAvailable(false);
-    if (!account || betaMode) return;
+    if (!account || betaMode || tournamentOff) return;
     const controller = new AbortController();
     void accountApi<{solo:boolean}>("/tournaments/capabilities", {signal:controller.signal,cache:"no-store"})
       .then(result => { if (!controller.signal.aborted) setSoloAvailable(result.solo === true); })
       .catch(() => {});
     return () => controller.abort();
-  }, [account?.id, betaMode]);
+  }, [account?.id, betaMode, tournamentOff]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [selectedPlayerStats, setSelectedPlayerStats] = useState<HalieusPersonalStats>(EMPTY_STATS);
   const [playerStatsLoading, setPlayerStatsLoading] = useState(false);
@@ -267,12 +269,10 @@ export function HomeScreen(props: HomeScreenProps) {
   const selectedRankedFormat = rankedFormatFor(selectedGame);
   const selectedPlayer = directory.find((entry) => entry.id === selectedPlayerId) ?? null;
   const gameAccent = selected.accent;
-  const limits = account?.disabledFeatures ?? [];
   const gameOff = limits.some(key => key === selectedGame);
   const hostOff = gameOff || limits.includes("host");
   const seatOff = gameOff || limits.includes("join");
   const watchOff = gameOff || limits.includes("watch");
-  const tournamentOff = limits.includes("tournaments") || limits.includes("mega-board");
   const guildOff = limits.includes("guilds");
   useEffect(() => {
     if ((view === "guilds" && guildOff) || (view === "tournaments" && tournamentOff)) setView("home");
@@ -1679,7 +1679,7 @@ export function HomeScreen(props: HomeScreenProps) {
               </>}
             </article>
           </div> : <>
-            <header className="halieus-page-heading"><div><p>HALIEUS SOCIAL</p><h1>Friends</h1><span>Friendships and guild membership are separate. Browse each list below, or add someone by their @handle.</span></div><button type="button" className="button-outline halieus-open-guilds" onClick={() => { setView("guilds"); setSelectedPlayerId(null); }}>Guilds →</button></header>
+            <header className="halieus-page-heading"><div><p>HALIEUS SOCIAL</p><h1>Friends</h1><span>Friendships and guild membership are separate. Browse each list below, or add someone by their @handle.</span></div>{!guildOff && <button type="button" className="button-outline halieus-open-guilds" onClick={() => { setView("guilds"); setSelectedPlayerId(null); }}>Guilds →</button>}</header>
             <section className="halieus-friends-access">
               <form className="halieus-add-friend" onSubmit={(event) => void addFriendByHandle(event)}>
                 <label htmlFor="halieus-friend-handle">Add someone by their exact @handle</label>

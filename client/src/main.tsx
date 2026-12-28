@@ -34,6 +34,7 @@ import "./styles/hgr-4.5.5r-invitation-dropdown.css";
 import "./styles/hgr-4.5.5s-guild-message-notices.css";
 import "./styles/hgr-4.6-gallery-experiment.css";
 import "./styles/hgr-library-discovery.css";
+import "./styles/hgr-device-library.css";
 import "./styles/hgr-flat-mobile-join.css";
 import "./styles/hgr-account-workspace.css";
 import "./styles/hgr-mega-portfolio-clipping-hotfix.css";
@@ -45,6 +46,13 @@ import "./styles/hgr-desktop-scaled-viewport.css";
 import "./styles/hgr-shared-game-menu.css";
 import "./styles/hgr-poker-responsive-betting.css";
 import "./styles/hgr-intro-viewport-hotfix.css";
+import "@fontsource/michroma/latin-400.css";
+import "@fontsource-variable/sora/wght.css";
+import "@fontsource-variable/exo-2/wght.css";
+import "./styles/hgr-option-type.css";
+import { applyOptionType, readOptionType } from "./platform/optionType";
+
+applyOptionType(readOptionType());
 
 // Keep exact release identity available to diagnostics without permanently
 // stamping it onto the visible website. Players can open Build Info on demand.

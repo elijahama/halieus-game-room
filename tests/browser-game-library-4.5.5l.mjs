@@ -85,6 +85,66 @@ try{
   assert.match(session,/^halieus_session=/);
 
   browser=await chromium.launch({headless:true});
+  // Rotate a single session. A width-only overflow check misses a catalogue
+  // entirely below the fold, or a card covered by fixed bottom navigation.
+  {
+    const ctx=await browser.newContext({viewport:{width:320,height:568},hasTouch:true,reducedMotion:"reduce"});
+    await ctx.addCookies([{name:"halieus_session",value:session.slice("halieus_session=".length),
+      domain:"127.0.0.1",path:"/",httpOnly:true,sameSite:"Lax"}]);
+    await ctx.addInitScript(()=>sessionStorage.setItem("halieus-intro-seen-v4","1"));
+    const page=await ctx.newPage();
+    await page.goto(url,{waitUntil:"domcontentloaded"});
+    await openGames(page);
+    const sizes=[[320,568],[568,320],[320,520],[360,640],[640,360],[360,740],[740,360],
+      [360,780],[780,360],[375,667],[667,375],[384,854],[854,384],[390,844],[844,390],
+      [412,915],[915,412],[430,932],[600,960],[960,600],[768,1024],[1024,768],[1024,600],
+      [820,1180],[1180,820],[912,1368],[1368,912],[1280,720],[1366,768],[1440,900],[1920,1080]];
+    for(const [width,height] of sizes){
+      await page.setViewportSize({width,height});
+      await page.evaluate(async()=>{
+        await document.fonts.ready;
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+        // Let the existing header finish its transition after orientation changes.
+        const bar=document.querySelector(".halieus-mobile-bar");
+        const transitions=bar?.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition) ?? [];
+        await Promise.allSettled(transitions.map(a=>a.finished));
+      });
+      const metrics=await page.evaluate(()=>{
+        const toolbar=document.querySelector(".halieus-mobile-bar");
+        if(toolbar?.offsetWidth){
+          const title=toolbar.querySelector(".halieus-mobile-brand strong");
+          const brand=title.closest("button").getBoundingClientRect();
+          const actions=toolbar.querySelector(".halieus-mobile-actions").getBoundingClientRect();
+          if(brand.right>actions.left || title.scrollWidth>title.clientWidth+1 ||
+              title.scrollHeight>title.clientHeight+2 || title.getBoundingClientRect().right>actions.left ||
+              actions.right>innerWidth+1) throw Error("Header collision at "+innerWidth);
+          for(const button of toolbar.querySelectorAll("button")){
+            if(button.offsetWidth && (button.offsetHeight<44 || button.offsetWidth<44))
+              throw Error("Small toolbar target at "+innerWidth+" "+button.className);
+          }
+        }
+        const games=document.querySelector(".view-games");
+        const card=games.querySelector(".halieus-library-card");
+        const label=card.querySelector("strong").getBoundingClientRect();
+        const bar=document.querySelector(".halieus-mobile-nav")?.getBoundingClientRect();
+        const floor=bar?.height ? bar.top : innerHeight;
+        const top=card.getBoundingClientRect().top;
+        const hit=document.elementFromPoint(label.x+label.width/2,label.y+label.height/2);
+        const controls=document.querySelectorAll(".view-games .halieus-game-layout-switch button, .view-games .hgr-library-search-panel :is(button,input), .view-games > .button-outline, .halieus-mobile-account");
+        const small=[...controls].filter(el=>el.offsetWidth&&(el.offsetHeight<44||el.offsetWidth<44));
+        return {top:Math.round(top),bottom:Math.ceil(label.bottom),floor:Math.floor(floor),
+          hit:card.contains(hit),undersized:small.map(el=>el.textContent.trim()),
+          overflow:document.documentElement.scrollWidth-innerWidth};
+      });
+      const context=width+"x"+height+" "+JSON.stringify(metrics);
+      assert.ok(metrics.bottom<=metrics.floor && metrics.floor-metrics.top>=44,context);
+      assert.ok(metrics.hit,context);
+      assert.deepEqual(metrics.undersized,[],context);
+      assert.ok(metrics.overflow<=1,context);
+      console.log("PASS game visible and tappable",context);
+    }
+    await ctx.close();
+  }
   for(const width of [320,360,390,430,820,980,981,1440]){
     const ctx=await browser.newContext({viewport:{width,height:width<500?844:900}});
     await ctx.addCookies([{name:"halieus_session",value:session.slice("halieus_session=".length),

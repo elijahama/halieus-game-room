@@ -1,4 +1,4 @@
-import { roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { seatAccessError, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -451,7 +451,8 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
     if (!room) return acknowledge({ ok: false, reason: "That poker room does not exist." });
     if (!name) return acknowledge({ ok: false, reason: "Player name is required." });
     if (room.started) return acknowledge({ ok: false, reason: "This table has already started. Use your saved poker recovery key to rejoin." });
-    if (room.players.some(player => player.id === socket.id)) return acknowledge({ ok: false, reason: "You already have a seat at this table." });
+    const seatError = seatAccessError(room.players, socket.id);
+    if (seatError) return acknowledge({ ok: false, reason: seatError });
     if (room.players.some((player) => !player.isAi && player.name.toLowerCase() === name.toLowerCase())) return acknowledge({ ok: false, reason: "That name is already in use at this table. Use the recovery key to reclaim that seat." });
     if (room.players.length >= MAX_PLAYERS) {
       const aiIndex = room.players.map((player,index)=>({player,index})).reverse().find(({player})=>player.isAi)?.index ?? -1;
@@ -493,7 +494,8 @@ export function registerPokerHandlers(io: Server, socket: Socket): void {
     const room = pokerRooms.get(code);
     const player = room?.players.find((candidate) => candidate.reconnectToken === token && !candidate.isAi);
     if (!room || !player) return acknowledge({ ok: false, reason: "Poker recovery session not found." });
-    if (room.players.some(seat => seat !== player && seat.id === socket.id)) return acknowledge({ ok: false, reason: "You already have another seat at this table." });
+    const seatError = seatAccessError(room.players, socket.id, player);
+    if (seatError) return acknowledge({ ok: false, reason: seatError });
     room.spectators.delete(socket.id);
     const oldId = player.id;
     player.id = socket.id;

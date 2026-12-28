@@ -73,20 +73,38 @@ function newMatch(id: HgrGuildTournamentMatch["id"], home: string | null, away: 
   return { id, round: id === "final" ? "final" : id === "winners-final" ? "winners" : id.startsWith("losers-") ? "losers" : id==="grand-final" ? "grand-final" : id==="reset-final" ? "reset-final" : "semifinal", homeGuildId: home, awayGuildId: away,
     fixtureId: null, status: home && away ? "ready" : "awaiting-teams", winnerGuildId: null };
 }
-function verifiedWinner(fixture: HgrGuildFixture | null, home: string, away: string, startedAt: number | null): string | null {
-  if (!fixture || !startedAt || fixture.createdAt < startedAt ||
+function safeCancellation(f: HgrGuildFixture, match: HgrGuildTournamentMatch, start: number | null) {
+  // Only the fixture coordinator can cancel both original lobbies before play.
+  // A missing record or partial result must never count as a cancellation.
+  return match.status === "playing" && f.status === "cancelled" && !!start &&
+    f.id === match.fixtureId && f.homeGuildId !== f.awayGuildId &&
+    [f.homeGuildId, f.awayGuildId].includes(match.homeGuildId!) &&
+    [f.homeGuildId, f.awayGuildId].includes(match.awayGuildId!) &&
+    Number.isSafeInteger(f.createdAt) && f.createdAt >= start &&
+    Number.isSafeInteger(f.cancelledAt) && f.cancelledAt! >= f.createdAt &&
+    !f.tiebreaker && !f.homeBoardWins && !f.awayBoardWins &&
+    (f.boardResults === undefined || (Array.isArray(f.boardResults) && !f.boardResults.length)) &&
+    Array.isArray(f.boards) && f.boards.length === 2 &&
+    f.boards.every(b => b?.boardMatchId && b.roomCode && Number.isSafeInteger(b.roomCreatedAt) &&
+      b.roomCreatedAt > 0 && b.roomCreatedAt <= f.cancelledAt!) &&
+    f.boards[0].boardMatchId !== f.boards[1].boardMatchId && f.boards[0].roomCode !== f.boards[1].roomCode;
+}
+
+// Undefined means incomplete evidence. Only a verified 1–1 split returns null.
+function verifiedWinner(fixture: HgrGuildFixture | null, home: string, away: string, startedAt: number | null): string | null | undefined {
+  if (!fixture || !startedAt || !Number.isSafeInteger(fixture.createdAt) || fixture.createdAt < startedAt ||
       fixture.status !== "completed" || fixture.boardResults?.length !== 2 ||
       !fixture.boards || fixture.boards.length !== 2 ||
       new Set([fixture.homeGuildId, fixture.awayGuildId]).size !== 2 ||
       ![fixture.homeGuildId, fixture.awayGuildId].includes(home) ||
-      ![fixture.homeGuildId, fixture.awayGuildId].includes(away)) return null;
+      ![fixture.homeGuildId, fixture.awayGuildId].includes(away)) return undefined;
   const expectedBoardIds = new Set(fixture.boards.map(board => board.boardMatchId));
   const receipts = fixture.boardResults;
   if (expectedBoardIds.size !== 2 || receipts.some(row =>
       !expectedBoardIds.has(row.boardMatchId) || ![home, away].includes(row.winnerGuildId) ||
       !Number.isSafeInteger(row.gameStartedAt) || row.gameStartedAt < startedAt ||
-      !Number.isSafeInteger(row.completedAt) || row.completedAt < startedAt) ||
-      new Set(receipts.map(row => row.boardMatchId)).size !== 2) return null;
+      !Number.isSafeInteger(row.completedAt) || row.completedAt < row.gameStartedAt) ||
+      new Set(receipts.map(row => row.boardMatchId)).size !== 2) return undefined;
   const homeWins = receipts.filter(row => row.winnerGuildId === home).length;
   const awayWins = receipts.filter(row => row.winnerGuildId === away).length;
   if (homeWins===2) return home;
@@ -208,7 +226,7 @@ export function createGuildTournamentCoordinator(
         throw new TournamentError(403, "Only a competing Guild manager may bind this match.");
       }
       const game = fixture(fixtureId);
-      if (!game || !t.startedAt || !Number.isSafeInteger(game.createdAt) || game.createdAt < t.startedAt ||
+      if (!game || game.id !== fixtureId || !t.startedAt || !Number.isSafeInteger(game.createdAt) || game.createdAt < t.startedAt ||
           !["rooms-bound", "completed"].includes(game.status) || game.boards?.length !== 2 ||
           ![match.homeGuildId, match.awayGuildId].includes(game.homeGuildId) ||
           ![match.homeGuildId, match.awayGuildId].includes(game.awayGuildId) ||
@@ -234,8 +252,17 @@ export function createGuildTournamentCoordinator(
         for (const match of matches) {
           if (!match.fixtureId || match.status === "completed" || !match.homeGuildId || !match.awayGuildId) continue;
           const receipt = fixture(match.fixtureId);
+          if (!receipt || receipt.id !== match.fixtureId) continue;
+          if (safeCancellation(receipt, match, t.startedAt)) {
+            match.fixtureId = null;
+            match.status = "ready";
+            match.winnerGuildId = null;
+            changed = true;
+            continue;
+          }
           const winner = verifiedWinner(receipt, match.homeGuildId, match.awayGuildId, t.startedAt);
-          const status = winner ? "completed" : receipt?.status === "completed" ? "tied" : "playing";
+          if (winner === undefined) continue;
+          const status = winner ? "completed" : "tied";
           if (match.status !== status || match.winnerGuildId !== winner) {
             match.status = status; match.winnerGuildId = winner; changed = true;
           }

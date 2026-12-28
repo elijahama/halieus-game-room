@@ -14,9 +14,9 @@ import {
   type HalieusCloudControlRequest,
 } from "../../../shared/platform/control-cloud.js";
 import type { Request as ExpressRequest } from "express";
-import { getAuthenticatedAccount, getAccountSummaryById } from "./accounts.js";
+import { getAuthenticatedAccount, getAccountSummaryById, getUpdateBlocker } from "./accounts.js";
 import { sendHgrPush } from "./pushNotifications.js";
-import { expireUnreportedUpdates } from "./control-operation-recovery.js";
+import { CONTROL_CONFIRMATION_MS, expireUnreportedUpdates } from "./control-operation-recovery.js";
 import { getHalieusDataRoot } from "./dataPaths.js";
 import { storeRelaySnapshot } from "./control-development-relay.js";
 
@@ -74,7 +74,7 @@ interface ConfirmationRecord {
 }
 
 const ONLINE_WINDOW_MS = 20_000;
-const CONFIRMATION_TTL_MS = 30_000;
+const CONFIRMATION_TTL_MS = CONTROL_CONFIRMATION_MS;
 const MAX_PENDING_DEVICES = 8;
 const MAX_REQUEST_HISTORY = 40;
 const MAX_BODY_BYTES = 8 * 1024;
@@ -412,12 +412,32 @@ async function handlePoll(request: IncomingMessage, response: ServerResponse): P
   if (!auth) { sendJson(response, 403, { ok: false, reason: "Approved Control Agent credential required." }); return; }
 
   const result = await mutateStore((store) => {
-    const device = store.devices.find((candidate) => candidate.deviceId === auth.device.deviceId)!;
+    const device = store.devices.find((candidate) => candidate.deviceId === auth.device.deviceId);
+    if (!device || device.approval !== "approved" || !safeHashMatches(device.secretHash, boundedText(body.secret, 256))) return null;
     device.lastSeenAt = new Date().toISOString();
     const queued = store.requests
       .filter((entry) => entry.deviceId === device.deviceId && ["update", "start", "restart", "close"].includes(entry.action) && entry.state === "queued")
       .sort((left, right) => left.requestedAt.localeCompare(right.requestedAt))[0] ?? null;
     if (!queued) return null;
+    if (expireUnreportedUpdates([queued], Date.now())) {
+      return { request: null, notification: { ...queued } };
+    }
+    // A poll can arrive long after confirmation. Never park a blocked update
+    // for automatic launch when a player leaves or an admin regains access.
+    const actor = queued.requestedByAccountId && getAccountSummaryById(queued.requestedByAccountId);
+    const reason = !device.localControlOnline ? "Reconnect Control and confirm the action again."
+      : queued.action === "update"
+        ? !actor || (actor.role !== "owner" && actor.role !== "admin")
+          ? "An active owner or administrator must confirm this update again."
+          : getUpdateBlocker()
+        : !actor || actor.role !== "owner" ? "The owner must confirm this action again." : null;
+    if (reason) {
+      queued.state = "rejected";
+      queued.updatedAt = device.lastSeenAt;
+      queued.phase = queued.action === "update" ? "Update stopped before dispatch" : "Window action stopped before dispatch";
+      queued.reason = reason;
+      return { request: null, notification: { ...queued } };
+    }
     queued.state = "running";
     queued.dispatchedAt = new Date().toISOString();
     queued.updatedAt = queued.dispatchedAt;
@@ -430,9 +450,10 @@ async function handlePoll(request: IncomingMessage, response: ServerResponse): P
       action: queued.action,
       requestedAt: queued.requestedAt,
     };
-    return cloudRequest;
+    return { request: cloudRequest, notification: null };
   });
-  sendJson(response, 200, { ok: true, request: result });
+  sendJson(response, 200, { ok: true, request: result?.request ?? null });
+  if (result?.notification) notifyOperationUpdate(result.notification);
 }
 
 async function handleProgress(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -460,7 +481,8 @@ async function handleProgress(request: IncomingMessage, response: ServerResponse
     const operation = store.requests.find((entry) => entry.requestId === requestId && entry.deviceId === auth.device.deviceId);
     if (!operation) return { found: false, notification: null };
     // Late bridge reports must never reopen a completed or timed-out request.
-    if (operation.state !== "running" && operation.state !== "queued") return { found: true, notification: null };
+    if (operation.state === "queued") return { found: true, conflict: true, notification: null };
+    if (operation.state !== "running") return { found: true, notification: null };
     if(taskTelemetry&&(operation.action!=="update"||operation.localOperationId&&operation.localOperationId!==localOperationId||
         !acceptIsolatedTaskTelemetry(operation.taskTelemetry,taskTelemetry)))return {found:true,conflict:true,notification:null};
     if(operation.taskTelemetry&&operation.localOperationId!==localOperationId)return {found:true,conflict:true,notification:null};
@@ -522,6 +544,7 @@ async function handleStatus(request: IncomingMessage, response: ServerResponse):
     ok: true,
     protocol: HGR_CONTROL_CLOUD_PROTOCOL,
     actorRole: actor.role,
+    updateBlocker: getUpdateBlocker(),
     devices: store.devices.map((device) => ({
       deviceId: device.deviceId,
       machineName: device.machineName,
@@ -597,6 +620,8 @@ async function handleConfirmUpdate(request: IncomingMessage, response: ServerRes
   const deviceId = boundedText(body.deviceId, 96);
   const ready = await ensureUpdateReady(deviceId);
   if (!ready.ok) { sendJson(response, ready.status, { ok: false, reason: ready.reason }); return; }
+  const blocker = getUpdateBlocker();
+  if (blocker) { sendJson(response, 409, { ok: false, reason: blocker }); return; }
   const confirmationId = randomBytes(24).toString("base64url");
   confirmations.set(hashSecret(confirmationId), {
     actorId: actor.id,
@@ -635,6 +660,10 @@ async function handleQueueUpdate(request: IncomingMessage, response: ServerRespo
   if (!ready.ok) { sendJson(response, ready.status, { ok: false, reason: ready.reason }); return; }
 
   const operation = await mutateStore((store) => {
+    // A room can open while the owner is confirming or while another request is saving.
+    const blocker = getUpdateBlocker();
+    if (blocker) return { blocked: blocker };
+    if (latestLiveRequest(store)) return { blocked: "Another Control operation is already running." };
     const now = new Date().toISOString();
     const entry: StoredRequest = {
       requestId: randomUUID(),
@@ -652,7 +681,8 @@ async function handleQueueUpdate(request: IncomingMessage, response: ServerRespo
     };
     store.requests.unshift(entry);
     return entry;
-  });
+  }, result => !("blocked" in result));
+  if ("blocked" in operation) { sendJson(response, 409, { ok: false, reason: operation.blocked }); return; }
   sendJson(response, 202, { ok: true, operation: publicOperation(operation) });
 }
 
@@ -715,6 +745,7 @@ async function handleQueueLifecycle(request: IncomingMessage, response: ServerRe
     const now = new Date().toISOString();
     const operation: StoredRequest = {
       requestId: randomUUID(), deviceId, action, state: "queued", requestedAt: now,
+      requestedByAccountId: actor.id,
       dispatchedAt: null, updatedAt: now, phase: "Waiting for approved owner PC",
       progress: 0, reason: null, localOperationId: null,
     };
