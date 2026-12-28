@@ -45,11 +45,11 @@ import "./styles/hgr-mega-mode-picker.css";
 import "./styles/hgr-desktop-scaled-viewport.css";
 import "./styles/hgr-shared-game-menu.css";
 import "./styles/hgr-poker-responsive-betting.css";
-import "./styles/hgr-intro-viewport-hotfix.css";
 import "@fontsource/michroma/latin-400.css";
 import "@fontsource-variable/sora/wght.css";
 import "@fontsource-variable/exo-2/wght.css";
 import "./styles/hgr-option-type.css";
+import "./styles/hgr-intro-viewport-hotfix.css";
 import { applyOptionType, readOptionType } from "./platform/optionType";
 
 applyOptionType(readOptionType());

@@ -27,7 +27,7 @@ fi
 
 require_runtime() {
   local missing=0
-  for cmd in unzip curl rsync node npm systemctl sha256sum; do
+  for cmd in unzip curl rsync node npm systemctl sha256sum cmp; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
       echo "Missing required runtime command: $cmd" >&2
       missing=1
@@ -176,7 +176,15 @@ CANDIDATE_DIR="${APP_DIR}.candidate-${STAMP}"
 BACKUP_DIR="${APP_DIR}.backup-${STAMP}"
 rm -rf "$CANDIDATE_DIR"
 mkdir -p "$CANDIDATE_DIR"
-rsync -a --delete --exclude 'server/data/' "$SOURCE_ROOT/" "$CANDIDATE_DIR/"
+# Exclude the mutable source directory at the transfer root. A basename match
+# also discarded server/dist/server/data and left Word Board on its fallback.
+rsync -a --delete --exclude '/server/data/' "$SOURCE_ROOT/" "$CANDIDATE_DIR/"
+for asset in scowl-en-us.dic SCOWL-COPYRIGHT.txt; do
+  if ! cmp -s "$SOURCE_ROOT/server/data/word-board/$asset" "$CANDIDATE_DIR/server/dist/server/data/word-board/$asset"; then
+    echo "Word Board asset missing or changed during staging: $asset" >&2
+    exit 1
+  fi
+done
 
 mkdir -p "$DATA_DIR" "$DATA_DIR/accounts" "$DATA_DIR/sessions" "$DATA_DIR/mega-board" "$DATA_DIR/feedback"
 chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"
