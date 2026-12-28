@@ -14,16 +14,30 @@ try {
     loader:{".svg":"dataurl",".png":"dataurl",".webp":"dataurl",".jpg":"dataurl",".jpeg":"dataurl"},
     define:{"process.env.NODE_ENV":'"production"',"import.meta.env.VITE_SERVER_URL":'""'} });
   browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
-  for(const [width,role] of [[320,"owner"],[820,"owner"],[320,"admin"],[390,"owner"],[820,"admin"],[1280,"owner"],[390,"player"]]){
+  for(const [width,role] of [[320,"owner"],[820,"owner"],[320,"admin"],[390,"owner"],[820,"admin"],[1280,"owner"],[390,"player"],[320,"player"]]){
     const page=await browser.newPage({viewport:{width,height:850}});
     page.setDefaultTimeout(7000);
     const player={id:"qa-player",role:"player",status:"active",username:"test-user",displayName:"Test User",
       avatar:"TU",playerColor:"#2563eb",createdAt:1793270000000,lastLoginAt:null,disabledFeatures:[]};
     let invite;
+    let withdrawals=0, race=false;
+    const longName="Championship".repeat(4);
+    const limited=role==="player" && width===320;
     const errors=[];
     page.on("pageerror",x=>errors.push(x.message));
     await page.route("http://account.test/**", route=>{
       const path=new URL(route.request().url()).pathname;
+      if(path==="/accounts/solo-registrations"){
+        assert.equal(route.request().headers()["x-hgr-expected-account"],"qa-owner");
+        return route.fulfill({json:{ok:true,registrations:withdrawals?[]:[{id:"cup1",name:longName}]}});
+      }
+      if(path==="/accounts/solo-registrations/cup1/withdraw"){
+        assert.equal(route.request().method(),"POST");
+        assert.deepEqual(route.request().postDataJSON(),{expectedAccountId:"qa-owner"});
+        if(race)return route.fulfill({status:409,json:{reason:"Cannot abandon a seeded bracket."}});
+        withdrawals++;
+        return route.fulfill({json:{ok:true}});
+      }
       if(path==="/admin/accounts/qa-player/access"){
         player.disabledFeatures=route.request().postDataJSON().disabledFeatures;
         return route.fulfill({json:{ok:true,disabledFeatures:player.disabledFeatures}});
@@ -40,12 +54,13 @@ try {
       if(path!=="/")return route.fulfill({json:{ok:true}});
       return route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main id="root"></main></body></html>'});
     });
-    await page.goto("http://account.test/?role="+role);
+    await page.goto("http://account.test/?role="+role+(limited?"&limited=1":""));
     await page.addStyleTag({path:join(root,"client/src/index.css")});
     await page.addStyleTag({path:join(root,"client/src/styles/hgr-theme.css")});
     await page.addStyleTag({path:join(root,"client/src/styles/hgr-4.5.1.css")});
     await page.addStyleTag({path:bundle.replace(/\.js$/,".css")});
     await page.addStyleTag({path:join(root,"client/src/styles/hgr-account-workspace.css")});
+    await page.addStyleTag({path:join(root,"client/src/styles/hgr-design-v1.css")});
     await page.addScriptTag({path:bundle});
     const dialog=page.getByRole("dialog",{name:"Halieus account"});
     await dialog.waitFor();
@@ -53,6 +68,35 @@ try {
     assert.equal(await personal.getByRole("tab").count(),5,"Exactly five personal sections");
     assert.equal(await personal.getByRole("tab",{name:/Profile/}).getAttribute("aria-selected"),"true");
     assert.equal(await dialog.getByRole("heading",{name:"Your Halieus identity"}).count(),1);
+    if(limited){
+      await dialog.getByText(/Limited account/).click();
+      await dialog.getByRole("button",{name:"Check my Solo entries"}).click();
+      const leave=dialog.getByRole("button",{name:"Withdraw from "+longName});
+      await leave.waitFor();
+      const visible=await leave.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return r.x>=0 && r.right<=innerWidth+1 && r.height>=44 && el.scrollWidth<=el.clientWidth+1;
+      });
+      assert.ok(visible,"Long Solo names must wrap inside the withdrawal control at 320px");
+      page.once("dialog",prompt=>prompt.dismiss());
+      await leave.click();
+      assert.equal(withdrawals,0);
+      race=true;
+      page.once("dialog",prompt=>prompt.accept());
+      await leave.click();
+      await dialog.getByText("Cannot abandon a seeded bracket.").waitFor();
+      assert.equal(await leave.count(),0);
+      assert.equal(withdrawals,0);
+      race=false;
+      await dialog.getByRole("button",{name:"Check my Solo entries"}).click();
+      page.once("dialog",prompt=>prompt.accept());
+      await leave.click();
+      await dialog.getByText("Withdrawn from "+longName+".").waitFor();
+      assert.equal(withdrawals,1);
+      assert.equal(await leave.count(),0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      console.log("PASS limited account at 320px can cancel or confirm a Solo withdrawal without opening a bracket");
+    }
     await personal.getByRole("tab",{name:/Appearance/}).click();
     await dialog.getByRole("heading",{name:"Appearance"}).first().waitFor();
     assert.equal(await dialog.getByRole("heading",{name:"Your Halieus identity"}).count(),0,"Profile form hidden on another section");

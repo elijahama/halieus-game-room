@@ -51,6 +51,19 @@ try {
     await page.goto("http://hgr.test");
     await page.addStyleTag({content:css});await page.addScriptTag({content:built.outputFiles[0].text});
     await page.getByText("No tournaments yet.",{exact:false}).waitFor();
+    const copy = page.getByRole("button",{name:"Copy invitation"});
+    rows=[{id:"pending",name:"Open Cup",status:"registration",format:"four-player-single-elimination",
+      entrantAccountIds:["A","B"],hostAccountId:"A",matches:[]}];
+    const refresh=page.getByRole("button",{name:"Refresh tournaments"});
+    await refresh.click();
+    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:undefined}));
+    await copy.click();
+    await page.getByText("Select the invitation ID and copy it manually.").waitFor();
+    assert.ok(await page.getByText("pending",{exact:true}).isVisible());
+    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async id=>window.copied=id}}));
+    await copy.click();
+    await page.getByText("Invitation ID copied.").waitFor();
+    assert.equal(await page.evaluate(()=>window.copied),"pending");
     await page.getByLabel("Tournament name",{exact:true}).fill("November Mega Board");
     await page.getByRole("button",{name:"Create tournament",exact:true}).click();
     await page.getByText("Saving…",{exact:true}).waitFor();
@@ -58,9 +71,13 @@ try {
     for(let i=0;i<50&&!releaseCreate;i++)await new Promise(r=>setTimeout(r,20));
     assert.equal(posts.length,1);assert.equal(posts[0].body.format,"four-player-double-elimination");
     releaseCreate();
-    await page.getByRole("button",{name:"Start bracket"}).click();
+    const start=page.getByRole("button",{name:"Start bracket"});
+    await page.getByRole("heading",{name:"November Mega Board"}).waitFor();
+    assert.equal(await copy.count(),0,"A full bracket must stop advertising invitations");
+    await start.click();
     await page.getByRole("region",{name:"Grand Final reset",exact:true}).waitFor();
     assert.equal(await page.locator(".hgr-solo-match").count(),7);
+    assert.equal(await copy.count(),0);
     const semi=page.getByRole("region",{name:"Semifinal 1",exact:true});
     await semi.getByRole("button",{name:"Create match room"}).click();
     assert.equal(await page.evaluate(()=>window.createdRoom),true);

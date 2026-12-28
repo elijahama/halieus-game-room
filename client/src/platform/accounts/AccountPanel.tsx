@@ -1,4 +1,5 @@
 import { AccessOptions, PlayerAccess } from "./PlayerAccess";
+import { SoloWithdrawal } from "./SoloWithdrawal";
 import { accessNames, type PlayerLimit } from "../../../../shared/platform/playerAccess";
 import { GameHistory } from "./GameHistory";
 import { AchievementBar } from "../components/AchievementBar";
@@ -436,6 +437,8 @@ export function AccountPanel({ feedbackFocusId, account, onClose, onAccountChang
             <summary>Limited account · {account.disabledFeatures.length} off</summary>
             <p>Disabled by the owner</p>
             <ul>{account.disabledFeatures.map(key=><li key={key}>{accessNames[key]}</li>)}</ul>
+            {account.disabledFeatures.some(key => key === "tournaments" || key === "mega-board") &&
+              <SoloWithdrawal key={account.id} accountId={account.id} />}
           </details>}
           <label>Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={40} /><small className="account-field-help">Shown to other players in Halieus and in games.</small></label>
           <div className="account-username-setting"><span><strong>Sign-in username</strong><small>@{account.username}</small></span><button type="button" className="button-outline" onClick={() => { setEditingUsername(!editingUsername); setUsername(account.username); }}>{editingUsername ? "Cancel edit" : "Edit username"}</button></div>

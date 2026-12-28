@@ -6,6 +6,19 @@ import { validateIsolatedTaskTelemetry, ISOLATED_TASK_LABELS } from '../shared/p
 import { expireUnreportedUpdates } from '../server/src/platform/control-operation-recovery.ts';
 
 const now=Date.now(), old=new Date(now-56*60*1000).toISOString();
+for(const action of ["update", "start", "restart", "close"]) {
+  const queued = {state:"queued",action,updatedAt:new Date(now).toISOString(),phase:"Waiting",requestedAt:new Date(now-29_999).toISOString()};
+  assert.equal(expireUnreportedUpdates([queued],now),false);
+  assert.equal(expireUnreportedUpdates([queued],now+1),true);
+  assert.equal(queued.state,"rejected");
+  assert.match(queued.reason,/Nothing was sent/);
+  assert.equal(expireUnreportedUpdates([queued],now+2),false);
+  for (const requestedAt of [null,"bad time",new Date(now+1).toISOString()]) {
+    const invalid = {...queued,state:"queued",requestedAt};
+    assert.ok(expireUnreportedUpdates([invalid],now));
+    assert.equal(invalid.state,"rejected");
+  }
+}
 const entries=['running','succeeded','failed','queued'].map(state=>({state,updatedAt:old,phase:'original',reason:null}));
 entries.push({state:'running',updatedAt:new Date(now-1000).toISOString(),phase:'fresh',reason:null});
 assert.equal(expireUnreportedUpdates(entries,now),true,"Persist newly expired receipts");

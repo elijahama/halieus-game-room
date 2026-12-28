@@ -1,4 +1,4 @@
-import {captureProgression, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import {captureProgression, seatAccessError, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -502,6 +502,8 @@ export function registerClassicTableHandlers(io: Server, socket: Socket): void {
       const room = rooms.get(normaliseCode(payload?.code)); const name = normaliseName(payload?.playerName); if (!room || room.game !== game) return ack({ ok: false, reason: `${game === "cheat" ? "Cheat" : "Dominoes"} room not found.` });
       if (room.phase !== "lobby") return ack({ ok: false, reason: "This game has already started. Rejoin with your recovery key or spectate." });
       if (!name) return ack({ ok: false, reason: "A valid name is required." });
+      const seatError = seatAccessError(room.players, socket.id);
+      if (seatError) return ack({ ok: false, reason: seatError });
       if (room.players.some((player) => !player.isAi && player.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, reason: "That name is already seated. Use the recovery key for that seat." });
       if (room.players.length >= MAX_PLAYERS[game]) {
         const aiIndex = room.players.map((player, index) => ({ player, index })).reverse().find(({ player }) => player.isAi)?.index ?? -1;
@@ -519,6 +521,8 @@ export function registerClassicTableHandlers(io: Server, socket: Socket): void {
     socket.on(`${game}:reconnect`, (payload: any, ack: (response: any) => void) => {
       const room = rooms.get(normaliseCode(payload?.code)); const key = typeof payload?.reconnectToken === "string" ? payload.reconnectToken.trim().toUpperCase() : ""; const player = room?.players.find((candidate) => candidate.reconnectToken === key && !candidate.isAi);
       if (!room || room.game !== game || !player) return ack({ ok: false, reason: "Recovery key not found." });
+      const seatError = seatAccessError(room.players, socket.id, player);
+      if (seatError) return ack({ ok: false, reason: seatError });
       const previousId = player.id;
       player.id = socket.id; player.isConnected = true; if (normaliseName(payload?.playerName)) player.name = normaliseName(payload.playerName);
       if (room.currentTurnPlayerId === previousId) room.currentTurnPlayerId = player.id;

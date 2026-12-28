@@ -1,4 +1,4 @@
-import { publicProgressionPlayer, getProgressionSocketIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { publicProgressionPlayer, getProgressionSocketIdentity, seatAccessError, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { existingDailyWordAttempt, reserveDailyWordAttempt } from "../../platform/dailyWordAttempt.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
@@ -191,6 +191,9 @@ function registerGame(io:Server,socket:Socket,game:WordArenaGameId){
     if(room.phase!=="lobby"||room.players.length>=maxPlayers)return ack({ok:false,reason:`That ${title} room is full or already started.`});
     const n=playerName(payload?.playerName);
     if(!n)return ack({ok:false,reason:"Enter a player name."});
+    const seatError = seatAccessError(room.players, socket.id);
+    if (seatError) return ack({ ok: false, reason: seatError });
+    room.spectators.delete(socket.id);
     const usedSeats=new Set(room.players.map(p=>p.seat));
     let seat=0; while(usedSeats.has(seat))seat++;
     const violetCount=room.players.filter(x=>x.team==="violet").length;const goldCount=room.players.filter(x=>x.team==="gold").length;const team:PasswordTeam|null=game==="password"?(violetCount<=goldCount?"violet":"gold"):null;
@@ -205,6 +208,9 @@ function registerGame(io:Server,socket:Socket,game:WordArenaGameId){
     const t=typeof payload?.reconnectToken==="string"?payload.reconnectToken.trim().toUpperCase():"";
     const p=room?.players.find(x=>!x.isAi&&x.reconnectToken===t);
     if(!room||!p)return ack({ok:false,reason:`That saved ${title} seat is not available.`});
+    const seatError = seatAccessError(room.players, socket.id, p);
+    if (seatError) return ack({ ok: false, reason: seatError });
+    room.spectators.delete(socket.id);
     const old=p.id;p.id=socket.id;p.isConnected=true;
     if(room.winnerPlayerId===old)room.winnerPlayerId=p.id;
     if(room.roundWinnerPlayerId===old)room.roundWinnerPlayerId=p.id;

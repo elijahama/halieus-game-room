@@ -5,6 +5,7 @@ import {resolve} from "node:path";
 import {readFile,mkdir} from "node:fs/promises";
 import {eliminationMatchPlan} from "../shared/platform/fourEntrantBracket.ts";
 const root=resolve(import.meta.dirname,"..");
+const invitationId="c0fb8266-afc2-4d0d-aa19-da4b6efe1b2e";
 const source=`import React,{useState,useEffect} from "react";import {createRoot}from"react-dom/client";
 import{GuildTournamentBracketPanel}from"./client/src/platform/components/GuildTournamentBracketPanel";
 import{GuildTiebreakerPanel}from"./client/src/platform/components/GuildTiebreakerPanel";
@@ -18,7 +19,7 @@ const built=await build({stdin:{contents:source,loader:"tsx",resolveDir:root},bu
 const css=(await Promise.all(["index.css","platform/components/TournamentStandings.css","styles/hgr-design-v1.css","styles/hgr-part17.css","styles/hgr-4.5.1.css"].map(file=>readFile(resolve(root,"client/src",file),"utf8")))).join("\n");
 const browser=await chromium.launch({headless:true,executablePath:process.env.HGR_BROWSER_EXECUTABLE||undefined});
 try{
-  for(const width of [390,820,1440])for(const theme of ["light","dark"]){
+  for(const width of [320,390,820,1440])for(const theme of ["light","dark"]){
     const page=await browser.newPage({viewport:{width,height:950},reducedMotion:"reduce"});
     const errors=[],posts=[];page.on("pageerror",e=>errors.push(e.message));
     let rows=[],fixture={id:"fixture-one",homeGuildId:"A",awayGuildId:"D",homeLineups:[["A1"],["A2"]],awayLineups:[["D1"],["D2"]],status:"completed",homeBoardWins:1,awayBoardWins:1,tiebreaker:{homeAccountId:null,awayAccountId:"D2",board:null,result:null}};
@@ -26,7 +27,7 @@ try{
     await page.route("**/guild-tournaments**",async route=>{
       const req=route.request();if(req.method()==="GET")return route.fulfill({json:{ok:true,tournaments:rows,names:{D:"LongGuildName".repeat(3)}}});
       const url=new URL(req.url()).pathname,body=JSON.parse(req.postData()||"{}");posts.push({url,body});
-      if(url==="/guild-tournaments")rows=[{id:"guild-cup",name:body.name,format:body.format,hostGuildId:"A",entrants:["A","B","C","D"],status:"registration",matches:[]}];
+      if(url==="/guild-tournaments")rows=[{id:invitationId,name:body.name,format:body.format,hostGuildId:"A",entrants:["A","B","C"],status:"registration",matches:[]}];
       else if(url.endsWith("/start")){rows[0].status="active";rows[0].startedAt=2;rows[0].matches=eliminationMatchPlan(true,rows[0].entrants,[]).map(m=>({id:m.id,round:m.round,homeGuildId:m.homeId,awayGuildId:m.awayId,status:m.homeId?"ready":"awaiting-teams",fixtureId:null,winnerGuildId:null}));}
       else throw new Error("Unexpected bracket route "+url);
       return route.fulfill({json:{ok:true,tournament:rows[0]}});
@@ -45,8 +46,39 @@ try{
     await page.getByLabel("Tournament name",{exact:true}).fill("November Guild Cup");
     await page.getByLabel("Guild bracket format").selectOption("four-guild-double-elimination");
     await page.getByRole("button",{name:"Create tournament",exact:true}).click();
+    const copy=page.getByRole("button",{name:"Copy invitation ID",exact:true});
+    const code=page.getByText(invitationId,{exact:true});
+    await copy.waitFor();
+    await code.waitFor();
+    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:undefined}));
+    await copy.click();
+    const fallback=page.getByText("Select the invitation ID and copy it manually.");
+    await fallback.waitFor();
+    assert.equal(await code.evaluate(e=>getComputedStyle(e).userSelect),"all");
+    await page.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"No overflow with an open Guild invitation");
+    await page.evaluate(()=>{
+      document.documentElement.style.fontSize="";
+      Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async id=>{window.copiedId=id;}}});
+    });
+    await copy.click();
+    const success=page.getByText("Invitation ID copied.",{exact:true});
+    await success.waitFor();
+    assert.equal(await page.evaluate(()=>window.copiedId),invitationId);
+    await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error("denied");};});
+    await copy.click();
+    await fallback.waitFor();
+    const start=page.getByRole("button",{name:"Start tournament",exact:true});
+    assert.equal(await start.isDisabled(),true);
+    rows[0].entrants.push("D");
+    await page.getByRole("button",{name:"Refresh brackets"}).click();
+    await page.getByText(/Teams: 4\/4/).waitFor();
+    assert.equal(await copy.count(),0,"A full field cannot take another Guild");
+    assert.equal(await code.count(),0);
+    assert.equal(await fallback.count(),0);
     await page.getByRole("button",{name:"Start tournament",exact:true}).click();
     await page.getByRole("region",{name:"Grand Final reset",exact:true}).waitFor();
+    assert.equal(await copy.count(),0,"Live brackets do not offer invitations");
     assert.equal(posts[0].body.format,"four-guild-double-elimination");
     const contrast=await page.evaluate(()=>{
       const rgb=value=>value.match(/[0-9.]+/g).slice(0,3).map(Number);

@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 const root=resolve(import.meta.dirname,"..");
 const pub=resolve(root,"client/public");
 const baseHtml=await readFile(resolve(pub,"control/index.html"),"utf8");
-assert.match(baseHtml,/mobile-layout\.css\?v=lp-layout-mobile-2-ops1/,"Updated PWA mobile CSS URL must invalidate an older browser style cache.");
+assert.match(baseHtml,/mobile-layout\.css\?v=4\.9\.5-compact-actions-2/,"Updated PWA mobile CSS URL must invalidate an older browser style cache.");
 const html=baseHtml.replace(/<script\b[^>]*src=[^>]*><\/script>/gi,"");
 const mainScript=await readFile(resolve(pub,"control/control.js"),"utf8");
 const script=mainScript.replace("  void initialise();",

@@ -108,6 +108,8 @@ jobs:
         run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-auction
       - name: Run npm run test:browser:mega-spectator
         run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-spectator
+      - name: Check Games on phones and tablets through rotation
+        run: node scripts/run-validation-with-retry.mjs node tests/browser-game-library-4.5.5l.mjs
       - name: Run npm run test:browser:mega-portrait
         run: node scripts/run-validation-with-retry.mjs npm run test:browser:mega-portrait
       - name: Run npm run test:browser:mega-compact

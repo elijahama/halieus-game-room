@@ -1,4 +1,4 @@
-import { getProgressionSocketIdentity, publicProgressionPlayer, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { canRecoverPlayerSeat, getProgressionSocketIdentity, publicProgressionPlayer, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -46,6 +46,8 @@ export function registerAyoHandlers(io:Server,socket:Socket){
    return ack({ok:false, reason:"You already have a seat at this board."});
  const n=cleanName(payload?.playerName);if(!n)return ack({ok:false,reason:"Enter a player name."});const p:Player={id:socket.id,reconnectToken:token(),name:n,isHost:false,isAi:false,aiDifficulty:null,isConnected:true,seat:1,captured:0,result:null};room.spectators.delete(socket.id);room.players.push(p);emit(io,room);ack({ok:true,code:room.code,playerId:p.id,reconnectToken:p.reconnectToken,state:state(room,p.id,false)});});
  socket.on("ayo:reconnect",(payload:any,ack:(r:any)=>void)=>{if(typeof ack!=="function")return;const room=rooms.get(cleanCode(payload?.code));const t=typeof payload?.reconnectToken==="string"?payload.reconnectToken.trim().toUpperCase():"";const p=room?.players.find((x)=>x.reconnectToken===t&&!x.isAi);if(!room||!p)return ack({ok:false,reason:"That saved Ayo seat is not available."});const account = getProgressionSocketIdentity(socket.id);
+ if (!canRecoverPlayerSeat(p, socket.id))
+   return ack({ok:false, reason:"Sign in to the original Ayo account to recover this seat."});
  const others = room.players.filter(other => other !== p);
  if (others.some(other => other.id === socket.id) || (account && roomHasReservedAccount(others, account.accountId)))
    return ack({ok:false, reason:"You already have another seat at this board."});

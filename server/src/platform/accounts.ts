@@ -1,3 +1,4 @@
+import { unverifiedRooms } from "../../../shared/platform/deployment-rooms.mjs";
 import type { Socket } from "socket.io";
 import { accessMessage, parseLimits, type PlayerLimit } from "../../../shared/platform/playerAccess.js";
 import { httpRequirements, roomRequirements } from "./playerAccess.js";
@@ -137,6 +138,7 @@ let saveQueue: Promise<void> = Promise.resolve();
 const authAttempts = new Map<string, { count: number; resetAt: number }>();
 
 interface AccountAdminRuntimeControls {
+  getUpdateBlocker?: () => string | null;
   getRoomCount: () => number;
   getLiveRooms: () => HalieusLiveRoomSummary[];
   getTicTacToeControlRooms?: () => {game:string;code:string;createdAt:number;startedAt:number|null}[];
@@ -150,6 +152,14 @@ let adminRuntimeControls: AccountAdminRuntimeControls | null = null;
 
 export function configureAccountAdminRuntimeControls(controls: AccountAdminRuntimeControls): void {
   adminRuntimeControls = controls;
+}
+
+export function getUpdateBlocker(): string | null {
+  try {
+    return adminRuntimeControls?.getUpdateBlocker ? adminRuntimeControls.getUpdateBlocker() : unverifiedRooms;
+  } catch {
+    return unverifiedRooms;
+  }
 }
 
 function allowAuthAttempt(request: Request, response: Response, bucket: string, limit = 12, windowMs = 15 * 60 * 1000): boolean {

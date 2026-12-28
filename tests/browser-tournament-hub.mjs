@@ -14,10 +14,12 @@ const source = `
     spectatable:code==="WATCH", joinable:code==="WAIT"
   }));
   window.actions=[];
-  createRoot(document.querySelector("main")).render(
-    <TournamentHub account={{id:"p1",displayName:"One"}} soloAvailable liveRooms={rooms}
+  const root = createRoot(document.querySelector("main"));
+  window.permissions = disabledFeatures => root.render(
+    <TournamentHub account={{id:"p1",displayName:"One",disabledFeatures}} soloAvailable liveRooms={rooms}
       onOpenLiveRoom={(room,action)=>window.actions.push([room.code,action])}/>
   );
+  window.permissions([]);
 `;
 const built = await build({stdin:{contents:source, loader:"tsx", resolveDir:root}, bundle:true,
   write:false, format:"iife", jsx:"automatic", loader:{".css":"empty"},
@@ -130,6 +132,17 @@ try {
   await page.keyboard.press("End");
   await card("first").waitFor();
   assert.ok(await guildChoice.evaluate(el=>el===document.activeElement));
+  const priorDetails=details;
+  await page.evaluate(()=>window.permissions(["guilds"]));
+  await page.locator(".hgr-solo").waitFor();
+  assert.ok(await guildChoice.isDisabled());
+  assert.equal(await card("first").count(),0);
+  assert.equal(await button("Guild tournaments →").count(),0);
+  await page.evaluate(()=>window.permissions([]));
+  await button("Guild tournaments →").waitFor();
+  await guildChoice.click();
+  await card("first").waitFor();
+  assert.equal(details,priorDetails+1,"Restored permission must recheck membership");
   assert.equal(posts.length,2);
   assert.deepEqual(errors,[]);
   console.log("PASS Tournament Mode: separate fixture drafts, verified room actions, keyboard, membership recovery and 12 size/text combinations");

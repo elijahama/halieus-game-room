@@ -8,6 +8,12 @@ const noop=()=>{};
 const sessionDefaults=Object.fromEntries(["savedSession","pokerSavedSession","blackjackSavedSession","whotSavedSession","ludoSavedSession","connectFourSavedSession","ayoSavedSession","sparSavedSession","wordBoardSavedSession","hiddenDictatorSavedSession"].map(key=>[key,null]));
 const recoveryDefaults=Object.fromEntries(["recoveryCode","pokerRecoveryCode","blackjackRecoveryCode","whotRecoveryCode","ludoRecoveryCode","connectFourRecoveryCode","ayoRecoveryCode","sparRecoveryCode","wordBoardRecoveryCode","hiddenDictatorRecoveryCode"].map(key=>[key,""]));
 function Fixture(){
+ const [access, setAccess] = useState<string[] | null>(null);
+ (window as any).changeAccess = setAccess;
+ const account = React.useMemo(() => access === null ? null : {
+   id:"qa-one", username:"fixture", displayName:"Fixture Player", role:"player",
+   avatar:"FP",playerColor:"#2563eb",disabledFeatures:access,
+ },[access]);
  const [game,setGame]=useState<GameSelection>("mega-board"),[mode,setMode]=useState<"casual"|"ranked"|"blitz">("casual"),[beta,setBeta]=useState(new URLSearchParams(location.search).has("beta")),[jackpot,setJackpot]=useState(false);
  const [name,setName]=useState("Fixture Player"),[code,setCode]=useState("QAONLY");
  const [modes,setModes]=useState<Record<string,"casual"|"ranked">>({});
@@ -15,7 +21,7 @@ function Fixture(){
  const selected=(key:string)=>modes[key]??"casual";
  const props={...sessionDefaults,...recoveryDefaults,connectionStatus:"Connected",selectedGame:game,playerName:name,roomCode:code,ranked:!beta&&mode==="ranked",blitz:mode==="blitz",freeParkingJackpotEnabled:jackpot,message:"",
  pokerStartingChips:5000,pokerSmallBlind:25,pokerBigBlind:50,pokerVariant:"texas-holdem",pokerMatchMode:selected("poker"),whotMatchMode:selected("whot"),ludoMatchMode:selected("ludo"),blackjackMatchMode:selected("blackjack"),connectFourMatchMode:selected("connect-four"),connectFourBestOf:3,ayoMatchMode:selected("ayo"),hiddenDictatorMatchMode:selected("hidden-dictator"),
- isCreating:false,isJoining:false,isRecovering:false,darkMode:true,account:null,betaMode:beta,theme,themeMode:"dark",themeProfileId:"default",
+ isCreating:false,isJoining:false,isRecovering:false,darkMode:true,account,betaMode:beta,theme,themeMode:"dark",themeProfileId:"default",
  classicRecoveryCodes:{cheat:"",dominoes:""},classicSavedSessions:{cheat:null,dominoes:null},classicMatchModes:{cheat:selected("cheat"),dominoes:selected("dominoes")},wordArenaSavedSessions:{"word-game":null,password:null,"anagrams-race":null},wordArenaRecoveryCodes:{"word-game":"",password:"","anagrams-race":""},
  onGameSelect:setGame,onPlayerNameChange:setName,onRoomCodeChange:setCode,onGenerateRoomCode:()=>setCode("QAONLY"),onMatchModeChange:(value:typeof mode)=>{if(beta&&value==="ranked")return;setMode(value);if(value==="ranked")setJackpot(false);},onExitBetaMode:()=>setBeta(false),onFreeParkingJackpotChange:setJackpot,
  onPokerMatchModeChange:(v:"casual"|"ranked")=>choose("poker",v),onWhotMatchModeChange:(v:"casual"|"ranked")=>choose("whot",v),onLudoMatchModeChange:(v:"casual"|"ranked")=>choose("ludo",v),onBlackjackMatchModeChange:(v:"casual"|"ranked")=>choose("blackjack",v),onConnectFourMatchModeChange:(v:"casual"|"ranked")=>choose("connect-four",v),onAyoMatchModeChange:(v:"casual"|"ranked")=>choose("ayo",v),onHiddenDictatorMatchModeChange:(v:"casual"|"ranked")=>choose("hidden-dictator",v),onClassicMatchModeChange:choose,

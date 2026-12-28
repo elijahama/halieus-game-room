@@ -1,0 +1,54 @@
+/* Limit the mix to the options surfaces. Board art, cards, branding and
+   admin font comparisons keep their own typography. */
+html[data-option-type="signature"]:not([data-beta-font]) {
+  --hgr-option-label: "Sora Variable", "Varela Round", system-ui, sans-serif;
+  --hgr-option-section: "Michroma", "Sora Variable", system-ui, sans-serif;
+  --hgr-option-value: "Exo 2 Variable", "Alata", system-ui, sans-serif;
+}
+html[data-option-type="signature"]:not([data-beta-font])
+  :is(.halieus-display-settings, .halieus-game-options, .hgr-tournament-hub, .halieus-join-modal)
+  :is(button, label, input, select, option, textarea, summary, p, small, strong, :where(.halieus-rule-note)) {
+  font-family: var(--hgr-option-label) !important;
+  letter-spacing: -.012em;
+}
+html[data-option-type="signature"]:not([data-beta-font])
+  :is(.halieus-display-settings, .hgr-tournament-hub)
+  :is(.halieus-display-group > header, .halieus-advanced-appearance > summary,
+      .hgr-tournament-format-tabs button, .halieus-logo-preset-group > header) strong {
+  font-family: var(--hgr-option-section) !important;
+  font-weight: 400;
+  letter-spacing: .01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+html[data-option-type="signature"]:not([data-beta-font])
+  :is(.halieus-display-settings, .halieus-game-options, .hgr-tournament-hub, .halieus-join-modal)
+  :is(input[type="number"], output, code, .hgr-standings li span, .halieus-display-group > header > span,
+      .hgr-tournament-format-tabs button small, .halieus-preference-row small) {
+  font-family: var(--hgr-option-value) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+/* Use the space available inside the settings panel, including a narrow
+   account sheet on a wide display. Never squeeze two options into three cells. */
+.halieus-display-settings .halieus-display-group-readability .halieus-preference-row {
+  grid-template-columns: minmax(0, 1fr) !important;
+  min-width: 0;
+  gap: 6px !important;
+}
+.halieus-display-settings .halieus-preference-row > [role="group"] {
+  display: flex !important;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
+}
+.halieus-display-settings .halieus-preference-row > [role="group"] button {
+  flex: 1 0 auto;
+  width: auto !important;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

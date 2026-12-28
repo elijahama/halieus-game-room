@@ -25,7 +25,15 @@ export function TournamentHub({
   account, soloAvailable, liveRooms, onCreateRoom,
   onOpenLiveRoom, onOpenGuilds,
 }: TournamentHubProps) {
-  const [format, setFormat] = useState<TournamentFormat>("solo");
+  const [choice, setFormat] = useState<TournamentFormat>("solo");
+  const guildOff = !!account.disabledFeatures?.includes("guilds");
+  const format = guildOff ? "solo" : choice;
+  useEffect(() => {
+    if (guildOff && choice === "guild") {
+      setFormat("solo");
+      soloButton.current?.focus();
+    }
+  }, [guildOff, choice]);
   const soloButton = useRef<HTMLButtonElement>(null);
   const guildButton = useRef<HTMLButtonElement>(null);
   const [guilds, setGuilds] = useState<HalieusGuildSummary[] | null>(null);
@@ -43,6 +51,8 @@ export function TournamentHub({
   useEffect(() => {
     if (format !== "guild") {
       setGuilds(null);
+      setSelectedGuildId("");
+      setGuildError("");
       return;
     }
     const controller = new AbortController();
@@ -119,11 +129,11 @@ export function TournamentHub({
           <strong>Solo</strong>
           <small>Four players</small>
         </button>
-        <button ref={guildButton} disabled={account.disabledFeatures?.includes("guilds")} type="button" aria-pressed={format === "guild"}
+        <button ref={guildButton} disabled={guildOff} type="button" aria-pressed={format === "guild"}
           className={format === "guild" ? "is-active" : ""}
           onClick={() => setFormat("guild")}>
           <strong>Guild</strong>
-          <small>{account.disabledFeatures?.includes("guilds") ? "Guild access is off" : "Two boards per fixture"}</small>
+          <small>{guildOff ? "Guild access is off" : "Two boards per fixture"}</small>
         </button>
       </div>
 
@@ -134,7 +144,7 @@ export function TournamentHub({
           : <section className="hgr-tournament-unavailable">
               <h2>Solo tournaments</h2>
               <p>Solo tournament registration is not enabled on this server yet. This is a separate format; you don't need to join a Guild to compete when it opens.</p>
-              <p>Guild fixtures remain available through the Guild format above.</p>
+              {!guildOff && <p>Guild fixtures remain available through the Guild format above.</p>}
             </section>)}
 
         {format === "guild" && (

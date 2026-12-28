@@ -23,6 +23,23 @@ function matchStatus(row: HgrGuildTournamentMatch) {
   }
 }
 
+function GuildInvitation({ id }: { id: string }) {
+  const [feedback, setFeedback] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id);
+      setFeedback("Invitation ID copied.");
+    } catch {
+      setFeedback("Select the invitation ID and copy it manually.");
+    }
+  }
+  return <>
+    <small>Invitation ID: <code style={{ overflowWrap: "anywhere", userSelect: "all" }}>{id}</code></small>{" "}
+    <button type="button" className="button-muted" onClick={() => void copy()}>Copy invitation ID</button>
+    {feedback && <small role="status">{feedback}</small>}
+  </>;
+}
+
 /** Brackets advance only from two real completed Mega Board fixture receipts.
  * These buttons never submit a winner, rating, points or simulated game result. */
 export function GuildTournamentBracketPanel({ account, guild }: Props) {
@@ -84,7 +101,7 @@ export function GuildTournamentBracketPanel({ account, guild }: Props) {
       <form className="halieus-guild-fixture-form" onSubmit={event => {
         event.preventDefault();
         void submit("/guild-tournaments", { guildId: guild.id, name: title.trim(), format },
-          "Tournament created. Copy the invitation ID and ask three Guild managers to register.");
+          "Guild tournament created.");
       }}>
         <h4>Host a four-Guild tournament</h4>
         <label>Tournament name
@@ -116,11 +133,8 @@ export function GuildTournamentBracketPanel({ account, guild }: Props) {
           ? "Registration" : tournament.status === "active" ? "Tournament live"
           : tournament.status === "completed" ? "Champion confirmed" : "Cancelled"}</span></header>
         <p>Teams: {tournament.entrants.length}/4 · {tournament.format==="four-guild-double-elimination"?"Double":"Single"} elimination · Two boards, then a third game if tied</p>
-        <small>Invitation ID: <code>{tournament.id}</code></small>{" "}
-        <button type="button" className="button-muted" onClick={() => {
-          void navigator.clipboard.writeText(tournament.id).then(() => setNotice("Tournament invitation ID copied."))
-            .catch(() => setNotice("Copy the invitation ID shown above."));
-        }}>Copy invitation ID</button>
+        {tournament.status === "registration" && tournament.entrants.length < 4 &&
+          <GuildInvitation id={tournament.id} />}
         {host && tournament.status === "registration" && <>
           <button type="button" className="button-primary" disabled={busy || tournament.entrants.length !== 4}
             onClick={() => void submit("/guild-tournaments/" + tournament.id + "/start", {},

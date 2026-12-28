@@ -31,7 +31,8 @@ export function archiveCompletedMegaGame(room: GameRoom, history = gameHistory, 
     const tournamentId = guild && getGuildTournamentForFixture(guild.fixtureId);
     if (solo) archive.tournament = solo;
     else if (guild && tournamentId) archive.tournament = { tournamentId, ...guild };
-    return history.record(archive, accountIds);
+    const proof = guild && !archive.tournament ? { ...guild, roomCreatedAt: room.createdAt } : undefined;
+    return history.record(archive, accountIds, proof);
   })();
   pending.set(state, operation);
   void operation.catch(() => pending.delete(state));

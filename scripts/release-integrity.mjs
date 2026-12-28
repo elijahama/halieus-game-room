@@ -74,9 +74,17 @@ const roots = [
   'tests/dev-tools/Oracle Quick Deploy',
 ];
 const singles = [
+  'scripts/copy-word-board-lexicon.mjs', 'tests/runtime-built-word-board.mjs', 'tests/fixtures/temporary-game-store.mjs',
+  'tests/runtime-word-board-challenge-recovery.mjs', 'tests/regression-cloud-lifecycle-4.5.6.mjs',
+  'tests/runtime-guild-tournament-cancellation.mjs', 'tests/runtime-tournaments-release-e2e.mjs',
+  'tests/runtime-tournament-regular-play.mjs', 'tests/browser-tournament-hub.mjs',
+  'tests/browser-solo-tournaments.mjs', 'tests/browser-control-mobile-lp-layout.mjs',
+  'tests/browser-account-workspace.mjs', 'tests/fixtures/account-workspace.tsx',
+  'docs/HGR_PLAYER_ACCESS.md', 'docs/HGR_DELIVERY_BATCHES_AND_TOURNAMENT_ROADMAP.md',
   'tests/runtime-control-update-progress.mjs', 'tests/runtime-active-match.mjs', 'tests/browser-active-match-notice.mjs',
   'tests/regression-active-match-wiring.mjs', 'tests/fixtures/active-match-notice.tsx',
   'docs/HGR_ACTIVE_GAME_RETURN.md', 'docs/HGR_PWA_NOTIFICATIONS.md',
+  'tests/browser-game-library-4.5.5l.mjs',
   'tests/browser-mega-compact-layout.mjs', 'tests/fixtures/mega-mobile-auction-real.tsx',
   'docs/HGR_VERSION_ROADMAP.md',
   'scripts/assert-release-idle.mjs', 'tests/regression-release-idle.mjs',

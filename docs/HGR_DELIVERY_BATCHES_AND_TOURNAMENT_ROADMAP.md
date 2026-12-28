@@ -1,5 +1,11 @@
 # HGR Delivery Timeline and Tournament Roadmap
 
+## Device order for 4.9.5
+
+1. Keep the first game reachable on small phones in both orientations. The browser test checks 31 sizes in one session with 44 px minimum primary controls, including the mobile toolbar.
+2. Check the full play cycle on phones and tablets, including property labels, prices, auctions, jail, menus, account controls, larger text and the on-screen keyboard. Include physical devices.
+3. Recheck desktop and large windows, then retain these checks for every candidate through the 4.9.9 platform audit. Check the Signature and Balanced HGR settings on both phone orientations.
+
 ## 4.9.3 · Tournament interface and player access
 
 [Review #302](https://github.com/elijahama/halieus-game-room/pull/302) combines the approved tournament interface scope with owner-managed player limits. The [test register](HGR_RECOVERY_REGISTER.md) tracks four competition formats, deciders, viewing permissions and seat recovery. Physical device checks and human finals remain open. The [4.9.3 candidate](HGR_RELEASE_4.9.3.md) leaves the 4.9.4 security and recovery milestone in place.

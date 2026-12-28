@@ -1,4 +1,4 @@
-import { getProgressionSocketIdentity, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
+import { getProgressionSocketIdentity, seatAccessError, roomHasReservedAccount, verifiedRoomAccountIds } from "../../platform/progression.js";
 import { randomBytes } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { HalieusLiveRoomSummary } from "../../../../shared/platform/live-games.js";
@@ -393,6 +393,8 @@ export function registerLudoHandlers(io: Server, socket: Socket): void {
     if (!room) return ack({ ok: false, reason: "Ludo room not found." });
     if (room.started) return ack({ ok: false, reason: "This Ludo game has started. Recover your seat or spectate." });
     if (!name) return ack({ ok: false, reason: "A valid name is required." });
+    const seatError = seatAccessError(room.players, socket.id);
+    if (seatError) return ack({ ok: false, reason: seatError });
     if (room.players.some((player) => !player.isAi && player.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, reason: "That name is already seated. Use its recovery key to rejoin." });
     if (room.players.length >= 4) { const aiIndex = room.players.map((player,index)=>({player,index})).reverse().find(({player})=>player.isAi)?.index ?? -1; if (aiIndex < 0) return ack({ ok:false, reason:"That Ludo room is full." }); room.players.splice(aiIndex,1); room.players.forEach((player,index)=>{player.seat=index; player.colour=COLOURS[index] ?? player.colour;}); }
     const colour = COLOURS[room.players.length] ?? "red";
@@ -404,6 +406,8 @@ export function registerLudoHandlers(io: Server, socket: Socket): void {
     const room = rooms.get(normaliseCode(payload?.code)); const reconnectToken = typeof payload?.reconnectToken === "string" ? payload.reconnectToken.trim().toUpperCase() : "";
     const player = room?.players.find((candidate) => candidate.reconnectToken === reconnectToken && !candidate.isAi);
     if (!room || !player) return ack({ ok: false, reason: "Ludo recovery key not found." });
+    const seatError = seatAccessError(room.players, socket.id, player);
+    if (seatError) return ack({ ok: false, reason: seatError });
     const previousPlayerId = player.id;
     player.id = socket.id;
     player.isConnected = true;

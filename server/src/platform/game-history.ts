@@ -7,13 +7,44 @@ import { replayAsPlainText, serializeHgrReplay, type HgrGameReplayArchive } from
 
 class InvalidReplayReceipt extends Error {}
 
+type GuildProof = { fixtureId: string; boardMatchId: string; roomCreatedAt: number };
+type Receipt = { gameId: HgrGameReplayArchive["gameId"]; matchId: string; owners: string[]; guildProof?: GuildProof };
+
+// A manager can bind an already finished fixture. Keep the archive immutable
+// and resolve only the exact server-confirmed board on a participant read.
+async function withGuildLink(archive: HgrGameReplayArchive, entry: Receipt): Promise<HgrGameReplayArchive> {
+  const proof = entry.guildProof;
+  if (archive.tournament || archive.gameId !== "mega-board" || !proof ||
+      typeof proof.fixtureId !== "string" || !proof.fixtureId ||
+      typeof proof.boardMatchId !== "string" || !proof.boardMatchId ||
+      !Number.isSafeInteger(proof.roomCreatedAt) || proof.roomCreatedAt <= 0 ||
+      archive.matchId !== `mega-${archive.roomCode}-${archive.startedAt}`) return archive;
+  const { getGuildTournamentForFixture } = await import("./guildTournaments.js");
+  const tournamentId = getGuildTournamentForFixture(proof.fixtureId);
+  if (!tournamentId) return archive;
+  const { getGuildFixtureForTournament } = await import("./guildFixtures.js");
+  const fixture = getGuildFixtureForTournament(proof.fixtureId);
+  if (!fixture || fixture.id !== proof.fixtureId ||
+      (fixture.status !== "rooms-bound" && fixture.status !== "completed")) return archive;
+  const decider = fixture.tiebreaker?.board?.boardMatchId === proof.boardMatchId;
+  const board = decider ? fixture.tiebreaker?.board : fixture.boards?.find(b => b.boardMatchId === proof.boardMatchId);
+  const result = decider ? fixture.tiebreaker?.result : fixture.boardResults?.find(r => r.boardMatchId === proof.boardMatchId);
+  if (!board || !result || result.boardMatchId !== board.boardMatchId ||
+      board.roomCode !== archive.roomCode || board.roomCreatedAt !== proof.roomCreatedAt ||
+      result.roomCode !== board.roomCode || result.roomCreatedAt !== board.roomCreatedAt ||
+      result.gameStartedAt !== archive.startedAt || !entry.owners.includes(result.winnerAccountId) ||
+      board.seatAccountIds.length !== entry.owners.length || result.placements.length !== entry.owners.length ||
+      !entry.owners.every(id => board.seatAccountIds.includes(id) && result.placements.some(p => p.accountId === id))) return archive;
+  return { ...archive, tournament: { tournamentId, fixtureId:proof.fixtureId, boardMatchId:proof.boardMatchId } };
+}
+
 // Private ownership receipts never leave the server or enter portable exports.
 export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
   const store = createHgrReplayStore(root);
   const receipts = path.join(root, "_ownership");
   let chain: Promise<unknown> = Promise.resolve();
   const key = (game: string, match: string) => createHash("sha256").update(game + ":" + match).digest("hex");
-  async function receipt(id: string): Promise<{ gameId: HgrGameReplayArchive["gameId"]; matchId: string; owners: string[] } | null> {
+  async function receipt(id: string): Promise<Receipt | null> {
     if (!/^[a-f0-9]{64}$/.test(id)) return null;
     try {
       const value = JSON.parse(await readFile(path.join(receipts, id + ".json"), "utf8"));
@@ -31,7 +62,8 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
       throw error;
     }
   }
-  async function record(archive: HgrGameReplayArchive, accountIds: string[]) {
+  async function record(archive: HgrGameReplayArchive, accountIds: string[], proof?: GuildProof) {
+    const guildProof = proof && !archive.tournament && archive.gameId === "mega-board" ? { ...proof } : undefined;
     // Freeze input before asynchronous I/O; a later reconnect cannot change this finish.
     const safe = JSON.parse(serializeHgrReplay(archive)) as HgrGameReplayArchive;
     const owners = [...new Set(accountIds.filter(id => typeof id === "string" && id.length > 0))].sort();
@@ -45,7 +77,7 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
       await mkdir(receipts, { recursive: true });
       const target = path.join(receipts, id + ".json");
       const temp = target + "." + randomUUID() + ".tmp";
-      await writeFile(temp, JSON.stringify({ gameId: safe.gameId, matchId: safe.matchId, owners }), { flag: "wx" });
+      await writeFile(temp, JSON.stringify({ gameId: safe.gameId, matchId: safe.matchId, owners, guildProof }), { flag: "wx" });
       try { await link(temp, target); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
       finally { await unlink(temp); }
@@ -57,7 +89,8 @@ export function createGameHistory(root = HGR_REPLAY_DIRECTORY) {
   async function get(accountId: string, id: string) {
     const entry = await receipt(id);
     if (!entry || !entry.owners.includes(accountId)) return null;
-    return store.get(entry.gameId, entry.matchId);
+    const archive = await store.get(entry.gameId, entry.matchId);
+    return archive && entry.guildProof ? withGuildLink(archive, entry) : archive;
   }
   async function list(accountId: string, offset = 0) {
     let files: string[];

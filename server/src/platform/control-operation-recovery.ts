@@ -1,4 +1,8 @@
+// Dispatch is deliberately short lived. A bridge that reconnects later
+// needs a new confirmation, even if it polls before the next status read.
+export const CONTROL_CONFIRMATION_MS = 30_000;
 interface TrackedUpdate {
+  requestedAt?: string;
   action?: string;
   state: string;
   updatedAt: string;
@@ -12,6 +16,16 @@ interface TrackedUpdate {
 export function expireUnreportedUpdates(operations: TrackedUpdate[], now: number): boolean {
   let expired = false;
   for (const operation of operations) {
+    if (operation.state === "queued" && ["update", "start", "restart", "close"].includes(operation.action || "")) {
+      const requested = Date.parse(operation.requestedAt || "");
+      if (Number.isFinite(requested) && requested <= now && now - requested < CONTROL_CONFIRMATION_MS) continue;
+      operation.state = "rejected";
+      operation.phase = "Confirmation expired before dispatch";
+      operation.reason = "Nothing was sent to the owner PC. Confirm again when the bridge is connected.";
+      operation.updatedAt = new Date(now).toISOString();
+      expired = true;
+      continue;
+    }
     if (operation.state !== "running") continue;
     const lastReport = Date.parse(operation.updatedAt);
     const lifecycle = ["start", "restart", "close"].includes(operation.action || "");
